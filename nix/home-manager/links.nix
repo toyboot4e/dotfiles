@@ -52,6 +52,7 @@ in
       "cargo" = link "tool/cargo";
       "mpv" = link "tool/mpv";
       "process-compose/settings.yaml" = link "tool/process-compose/settings.yaml";
+      "process-compose/theme.yaml" = link "tool/process-compose/theme.yaml";
       "ranger" = link "tool/ranger";
       "vim" = link "editor/vim";
       "nvim" = link "editor/nvim";
