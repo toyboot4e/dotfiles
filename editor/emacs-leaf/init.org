@@ -40,11 +40,61 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
 
 ;; FIXME: emacs-init-time is lying??
 (defun toy/after-startup ()
-  (message "Emacs ready in %s with %d garbage collections."
-           (emacs-init-time) gcs-done)
+  ;; Compute it directly: `emacs-init-time' loads time.el, which initializes image support (~5ms)
+  (message "Emacs ready in %.3f seconds with %d garbage collections."
+           (float-time (time-subtract after-init-time before-init-time)) gcs-done)
   ;; re-enable magic file name
   (setopt file-name-handler-alist my-saved-file-name-handler-alist))
 (add-hook 'emacs-startup-hook #'toy/after-startup)
+#+END_SRC
+
+*** Deferred setup
+
+Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the first redisplay, one per timer tick.
+
+#+BEGIN_SRC elisp
+(defvar toy/deferred nil)
+(defvar toy/deferred-started nil)
+
+(defmacro toy/defer (&rest body)
+  "Run BODY right after the first frame is drawn, or now if that already happened."
+  `(if toy/deferred-started
+       (progn ,@body)
+     (setq toy/deferred (nconc toy/deferred (list (lambda () ,@body))))))
+
+(defun toy/run-deferred ()
+  (when toy/deferred
+    (with-demoted-errors "toy/defer: %S"
+      (funcall (pop toy/deferred)))
+    (run-at-time 0 nil #'toy/run-deferred)))
+
+(add-hook 'emacs-startup-hook
+          (lambda ()
+            (setq toy/deferred-started t)
+            (run-at-time 0 nil #'toy/run-deferred))
+          90)
+#+END_SRC
+
+*** Byte compilation
+
+Startup loads =init.elc=, rebuilt in the background whenever it is missing. =early-init.el= deletes it when stale, so the first startup after a tangle runs the slower =init.el= and rebuilds it, and the next one is fast again.
+
+#+BEGIN_SRC elisp
+(defun toy/compile-init-async ()
+  (interactive)
+  (let ((default-directory user-emacs-directory))
+    (make-process
+     :name "compile-init"
+     :buffer " *compile-init*"
+     :noquery t
+     :command (list (expand-file-name invocation-name invocation-directory)
+                    "--batch" "-l" "early-init.el"
+                    "-f" "batch-byte-compile" "init.el"))))
+
+(add-hook 'emacs-startup-hook
+          (lambda ()
+            (unless (file-exists-p (expand-file-name "init.elc" user-emacs-directory))
+              (toy/compile-init-async))))
 #+END_SRC
 
 ** Reloading
@@ -55,7 +105,8 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
   (interactive)
   (require 'ob-tangle)
   (org-babel-tangle-file (concat user-emacs-directory "init.org"))
-  (load-file (concat user-emacs-directory "init.el")))
+  (load-file (concat user-emacs-directory "init.el"))
+  (toy/compile-init-async))
 #+END_SRC
 
 * Enviroments
@@ -94,7 +145,8 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
 ** y/n
 
 #+BEGIN_SRC elisp
-(fset 'yes-or-no-p 'y-or-n-p)
+;; Use this instead of `fset': redefining a primitive loads the native compiler for a trampoline (~12ms)
+(setopt use-short-answers t)
 #+END_SRC
 
 ** Initial scratch message
@@ -136,7 +188,40 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
                        ;; ("org" . "https://orgmode.org/elpa/")
                        ("melpa" . "https://melpa.org/packages/")
                        ("gnu" . "https://elpa.gnu.org/packages/")))
-  (package-initialize)
+
+  ;; Activate packages from one concatenated autoloads file instead of ~200
+  ;; package descriptors. Rebuild it whenever a package dir is added or removed:
+  ;; `auto-package-update' installs without refreshing it.
+  (setq package-quickstart t
+        package-quickstart-file (expand-file-name "var/package-quickstart.el" user-emacs-directory))
+  (if (and (file-exists-p package-quickstart-file)
+           (not (file-newer-than-file-p package-user-dir package-quickstart-file)))
+      (package-activate-all)
+    (package-initialize)
+    (package-quickstart-refresh))
+  ;; Declare it: `leaf-handler-package' reads it before package.el is loaded
+  (defvar package-archive-contents nil)
+
+  ;; Put builtin dirs before package dirs: otherwise every `require' of a builtin
+  ;; library probes ~200 package dirs first (~3ms each). Packages that override a
+  ;; builtin stay in front.
+  (defun toy/load-path-builtins-first ()
+    (require 'finder-inf)
+    (let ((root (file-name-as-directory (expand-file-name lisp-directory)))
+          (elpa (file-name-as-directory (expand-file-name package-user-dir)))
+          overrides builtins rest)
+      (dolist (dir load-path)
+        (let ((dir* (file-name-as-directory (expand-file-name dir))))
+          (cond
+           ((string-prefix-p root dir*) (push dir builtins))
+           ((and (string-prefix-p elpa dir*)
+                 (string-match "\\`\\([^/]+\\)-[^-/]+/" (substring dir* (length elpa)))
+                 (assq (intern (match-string 1 (substring dir* (length elpa))))
+                       package--builtins))
+            (push dir overrides))
+           (t (push dir rest)))))
+      (setq load-path (nconc (nreverse overrides) (nreverse builtins) (nreverse rest)))))
+  (toy/load-path-builtins-first)
 
   ;; Single package missing results in re-downloads of the entire archive.
   ;; Trust the cache for a day instead.
@@ -160,9 +245,12 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
     ;; FIXME: the custom value should be after `no-jittering'
     :custom ((leaf-defaults . '(:ensure t))))
 
-  (leaf leaf-keywords
-    :config
-    (leaf-keywords-init)))
+  ;; Load it at compile time only: only macro expansion needs it, and
+  ;; `leaf-keywords-init' requires every installed keyword backend (hydra, smartrep, grugru, ...).
+  (eval-when-compile
+    (leaf leaf-keywords
+      :config
+      (leaf-keywords-init))))
 
 ;; Soft: on a fresh `elpa', evil is installed later by `(leaf evil)'
 (eval-when-compile
@@ -240,8 +328,7 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
 ;; show tabs
 (setopt whitespace-style '(tabs  tab-mark))
 
-(require 'whitespace)
-(global-whitespace-mode 1)
+(toy/defer (global-whitespace-mode 1))
 
 ;; show matching parentheses
 (setq-default show-paren-delay 0)
@@ -344,7 +431,7 @@ Delete the border characers
 #+BEGIN_SRC elisp
 (setopt auto-revert-interval 3.0
         auto-revert-check-vc-info t)
-(global-auto-revert-mode)
+(toy/defer (global-auto-revert-mode))
 #+END_SRC
 
 *** Save cursor positions per file
@@ -441,8 +528,9 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
 (leaf undo-tree
   :custom (undo-tree-auto-save-history . nil)
   :init
-  (evil-set-undo-system 'undo-tree)
-  (global-undo-tree-mode))
+  (toy/defer
+   (evil-set-undo-system 'undo-tree)
+   (global-undo-tree-mode)))
 #+END_SRC
 
 ** evil-anzu
@@ -490,7 +578,7 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
   (define-and-bind-quoted-text-object "dollar" "$" "\\$" "\\$") ;; sometimes your have to escape the regex
   (define-and-bind-quoted-text-object "equals" "=" "=" "=")
 
-  (global-evil-surround-mode))
+  (toy/defer (global-evil-surround-mode)))
 #+END_SRC
 
 ** evil-embrace
@@ -503,8 +591,7 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
   (evil-embrace-evil-surround-keys . '(?\@ ?\| ?\/ ?\* ?\= ?\( ?\[ ?\{ ?\) ?\] ?\} ?\" ?\' ?< ?> ?b ?B ?t ?\C-\[ ?w ?W ?s ?p))
   ;;                                   ~~~~~~~~~~~~~~~~~~~ added. TODO: use push, but deduplicated
   :config
-  ?\| ?\/ ?\* ?\=
-  (evil-embrace-enable-evil-surround-integration))
+  (toy/defer (evil-embrace-enable-evil-surround-integration)))
 #+END_SRC
 
 ** expand-region
@@ -596,7 +683,7 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
   :url "https://github.com/Dewdrops/evil-exchange"
   :after evil
   :config
-  (evil-exchange-install))
+  (toy/defer (evil-exchange-install)))
 #+END_SRC
 
 ** evil-args
@@ -640,7 +727,7 @@ https://github.com/meain/evil-textobj-tree-sitter/tree/master?tab=readme-ov-file
   :config
   (evil-define-key 'normal 'toy/global-mode-map "gl" #'evil-lion-left "gL" #'evil-lion-right)
   (evil-define-key 'visual 'toy/global-mode-map "gl" #'evil-lion-left "gL" #'evil-lion-right)
-  (evil-lion-mode))
+  (toy/defer (evil-lion-mode)))
 #+END_SRC
 
 ** evil-matchit
@@ -649,7 +736,7 @@ https://github.com/meain/evil-textobj-tree-sitter/tree/master?tab=readme-ov-file
 (leaf evil-matchit
   :doc "Smarter `%` motion"
   :config
-  (global-evil-matchit-mode 1))
+  (toy/defer (global-evil-matchit-mode 1)))
 #+END_SRC
 
 ** evil-nerd-commenter
@@ -1064,7 +1151,7 @@ TODO
 #+BEGIN_SRC elisp
 ;; TODO: linuix o
 (leaf xclip
-  :config (xclip-mode))
+  :config (toy/defer (xclip-mode)))
 #+END_SRC
 
 ** Macrostep
@@ -1187,7 +1274,7 @@ Easy motion style jump.
   (diff-hl-change . '((t (:foreground "#c0b18b" :background "#c0b18b"))))
   (diff-hl-delete . '((t (:foreground "#d75f5f" :background "#d75f5f"))))
   :init
-  (global-diff-hl-mode)
+  (toy/defer (global-diff-hl-mode))
   :config
   (defun toy/on-diff-hl ()
     (unless (display-graphic-p) (diff-hl-margin-mode))
@@ -1257,7 +1344,6 @@ Easy motion style jump.
 #+BEGIN_SRC elisp
 (leaf doom-modeline
   :url "https://github.com/seagle0128/doom-modeline"
-  :after nerd-icons
   :custom
   (;; (doom-modeline-icon . t) ;; why error here?
    (doom-modeline-major-mode-icon . t)
@@ -1272,7 +1358,7 @@ Easy motion style jump.
         `(,(format "%s%%l %s%%c"
                    (char-to-string #xE0A1)
                    (char-to-string #xe0a3))))
-  (doom-modeline-mode))
+  (toy/defer (doom-modeline-mode)))
 #+END_SRC
 
 ** Eat terminal
@@ -1298,7 +1384,7 @@ Easy motion style jump.
                                    ("REMARK" success bold)
                                    ("DEPRECATED" font-lock-doc-face bold))))
   :config
-  (global-hl-todo-mode 1))
+  (toy/defer (global-hl-todo-mode 1)))
 #+END_SRC
 
 ** neotree
@@ -1430,7 +1516,7 @@ Easy motion style jump.
   (define-globalized-minor-mode toy/global-rainbow-delimiters-mode rainbow-delimiters-mode
     (lambda nil
       (rainbow-delimiters-mode 1)))
-  (toy/global-rainbow-delimiters-mode 1))
+  (toy/defer (toy/global-rainbow-delimiters-mode 1)))
 #+END_SRC
 
 ** rainbow-mode
@@ -1442,7 +1528,7 @@ Easy motion style jump.
   (define-globalized-minor-mode toy/global-rainbow-mode rainbow-mode
     (lambda nil
       (rainbow-mode 1)))
-  (toy/global-rainbow-mode 1))
+  (toy/defer (toy/global-rainbow-mode 1)))
 #+END_SRC
 
 ** zoom-window
@@ -3013,7 +3099,7 @@ https://github.com/armindarvish/consult-gh
 #+BEGIN_SRC elisp
 (leaf vertico
   :doc "Show minibuffer items in rows"
-  :hook (after-init-hook . vertico-mode)
+  :init (toy/defer (vertico-mode))
   :custom
   ((vertico-cycle . t)
    (vertico-count . 20)
@@ -3084,14 +3170,14 @@ https://github.com/armindarvish/consult-gh
 #+BEGIN_SRC elisp
 (leaf marginalia
   :doc "Richer annotations in minibuffer"
-  :hook (after-init-hook . marginalia-mode)
   :bind
   ;; press `C-q` to add/remove metadata
   (:minibuffer-local-map ("\C-q" . marginalia-cycle))
 
   :init
-  (marginalia-mode)
+  (toy/defer (marginalia-mode))
 
+  :config
   ;; automatically save the configuration
   (advice-add #'marginalia-cycle :after
               (lambda ()
@@ -3201,7 +3287,7 @@ FIXME
    (corfu-auto-prefix . 2))
 
   :config
-  (global-corfu-mode)
+  (toy/defer (global-corfu-mode))
 
   (with-eval-after-load 'orderless
     (add-hook 'corfu-mode-hook
@@ -3977,7 +4063,8 @@ Add the followings to the org file header:
 * Hydra
 
 #+BEGIN_SRC elisp
-(leaf hydra)
+(leaf hydra
+  :init (toy/defer (require 'hydra)))
 #+END_SRC
 
 ** Window move
@@ -3985,7 +4072,7 @@ Add the followings to the org file header:
 #+BEGIN_SRC elisp
 ;; builtin!
 (require 'winner)
-(winner-mode 1)
+(toy/defer (winner-mode 1))
 
 (leaf windswap
   ;; https://github.com/amnn/windswap
@@ -5040,7 +5127,7 @@ TODO: merge
                                      ("REMARK" success bold)
                                      ("DEPRECATED" font-lock-doc-face bold))))
     :config
-    (global-hl-todo-mode 1))
+    (toy/defer (global-hl-todo-mode 1)))
 #+END_SRC
 
 ** git-link
@@ -5128,7 +5215,7 @@ TODO: merge
 #+BEGIN_SRC elisp
 (leaf persistent-scratch
   :config
-  (persistent-scratch-setup-default))
+  (toy/defer (persistent-scratch-setup-default)))
 #+END_SRC
 
 ** popup
@@ -5144,7 +5231,7 @@ TODO: merge
   :leaf-defer nil
   :custom (projectile-enable-caching . nil)
   :config
-  (projectile-mode +1))
+  (toy/defer (projectile-mode +1)))
 #+END_SRC
 
 ** scratch-comment
@@ -5164,7 +5251,7 @@ TODO: merge
            (which-key-idle-secondary-delay . 0.01))
   :config
   (keymap-set help-map "M" 'which-key-show-major-mode)
-  (which-key-mode))
+  (toy/defer (which-key-mode)))
 #+END_SRC
 
 ** zig
@@ -5228,7 +5315,7 @@ TODO: merge
 #+BEGIN_SRC elisp
 (leaf beacon
   :config
-  (beacon-mode 1))
+  (toy/defer (beacon-mode 1)))
 #+END_SRC
 
 #+BEGIN_SRC elisp

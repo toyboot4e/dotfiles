@@ -5,6 +5,18 @@
 
 (setq package-enable-at-startup nil)
 
+;; Delete a stale init.elc: `load' would prefer it over a newer tangled init.el.
+(let ((elc (expand-file-name "init.elc" user-emacs-directory)))
+  (when (and (file-exists-p elc)
+             (file-newer-than-file-p (expand-file-name "init.el" user-emacs-directory) elc))
+    (delete-file elc)))
+
+;; Load bytecode instead of native code until startup ends: on macOS, dlopen of
+;; an .eln costs far more than reading its .elc, so this halves startup.
+;; Libraries loaded before the first frame (evil, ...) stay bytecode for the session.
+(setq load-no-native t)
+(add-hook 'emacs-startup-hook (lambda () (setq load-no-native nil)))
+
 ;; ;; Hide byte compile cache
 ;; ;; https://github.com/emacscollective/no-littering
 ;; (when (fboundp 'startup-redirect-eln-cache)
