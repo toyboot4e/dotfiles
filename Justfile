@@ -30,6 +30,13 @@ update-input name:
 [private]
 alias ui := update-input
 
+# tangles the Emacs init.org into init.el
+tangle:
+    emacs --batch -Q -l ob-tangle --eval '(org-babel-tangle-file "editor/emacs-leaf/init.org")'
+
+[private]
+alias t := tangle
+
 fetch:
     nix run github:berberman/nvfetcher
 
