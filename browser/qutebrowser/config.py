@@ -110,9 +110,6 @@ c.url.searchengines = {
 
 # c.aliases['pocket'] = 'open -t https://getpocket.com/edit?url={url}'
 
-# Download video with 720p (FIXME)
-c.aliases['dl'] = 'spawn youtube-dl {url} -o f"{DL_VIDEO_DIR}/%(title)s.%(ext)s"'
-
 # --------------------------------------------------------------------------------
 # Behaviors
 # --------------------------------------------------------------------------------
