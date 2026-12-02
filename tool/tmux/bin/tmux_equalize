@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Equalize pane sizes in a tmux window, keeping the pane-tree sidebar's width.
+
+`select-layout -E` spreads only the first enclosing split and would resize the
+sidebar too, so the layout is rebuilt from `#{window_layout}` instead.
+
+    tmux_equalize WINDOW
+"""
+
+import json
+import subprocess
+import sys
+
+
+def tmux(*args: str) -> str:
+    return subprocess.check_output(["tmux", *args], text=True).strip()
+
+
+def split_evenly(total: int, count: int) -> list[int]:
+    # One cell between neighbours goes to the border
+    available = total - (count - 1)
+    base, extra = divmod(available, count)
+    return [base + (1 if index < extra else 0) for index in range(count)]
+
+
+def place(cell: dict, x: int, y: int, width: int, height: int, fixed: dict[str, int]) -> None:
+    cell.update(x=x, y=y, w=width, h=height)
+    if cell["t"] == "p":
+        return
+    horizontal = cell["t"] == "h"
+    children = cell["c"]
+    total = width if horizontal else height
+    # The sidebar is a full-height column, so it is pinned only across widths
+    fixed_sizes = {
+        index: fixed[child["I"]] for index, child in enumerate(children) if horizontal and child.get("I") in fixed
+    }
+    flexible = [index for index in range(len(children)) if index not in fixed_sizes]
+    flexible_total = total - sum(fixed_sizes.values()) - len(fixed_sizes)
+    sizes = dict(fixed_sizes)
+    if flexible:
+        sizes.update(zip(flexible, split_evenly(flexible_total, len(flexible))))
+    offset = x if horizontal else y
+    for index, child in enumerate(children):
+        size = sizes[index]
+        if horizontal:
+            place(child, offset, y, size, height, fixed)
+        else:
+            place(child, x, offset, width, size, fixed)
+        offset += size + 1
+
+
+def main() -> None:
+    window = sys.argv[1]
+    layout = json.loads(tmux("display-message", "-p", "-t", window, "#{window_layout}"))
+    fixed = {}
+    for line in tmux("list-panes", "-t", window, "-F", "#{pane_id} #{pane_width} #{pane_title}").splitlines():
+        pane_id, width, title = (line.split(" ", 2) + [""])[:3]
+        if title == "Sidebar":
+            fixed[pane_id] = int(width)
+    root = layout["L"]
+    place(root, root["x"], root["y"], root["w"], root["h"], fixed)
+    tmux("select-layout", "-t", window, json.dumps(layout, separators=(",", ":")))
+
+
+if __name__ == "__main__":
+    main()
