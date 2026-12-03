@@ -117,16 +117,6 @@
     # dune_3
     # ocamlPackages.merlin
 
-    # Rust
-    (fenix.complete.withComponents [
-      "cargo"
-      "clippy"
-      "rust-src"
-      "rustc"
-      "rustfmt"
-      "rust-analyzer"
-    ])
-
     # Python
     python3
     ty
