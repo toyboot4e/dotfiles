@@ -27,6 +27,8 @@ in
     ".claude/settings.json" = link "tool/claude/settings.json";
     ".claude/hooks" = link "tool/claude/hooks";
 
+    ".local/bin/wt-core" = link "bin/wt/wt.ts";
+
     "${codeUserDir}/settings.json" = link "editor/vscode/settings.json";
     "${codeUserDir}/keybindings.json" = link "editor/vscode/keybindings.json";
 

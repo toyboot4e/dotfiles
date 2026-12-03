@@ -1,0 +1,165 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const script = join(import.meta.dir, "wt.ts");
+let root: string;
+let main: string;
+let env: Record<string, string>;
+
+function sh(cwd: string, ...cmd: string[]) {
+  const r = Bun.spawnSync(cmd, { cwd, env });
+  if (r.exitCode !== 0) throw new Error(`${cmd.join(" ")}: ${r.stderr.toString()}`);
+  return r.stdout.toString().trim();
+}
+
+function wt(cwd: string, ...args: string[]) {
+  const r = Bun.spawnSync([script, ...args], { cwd, env });
+  return { code: r.exitCode, out: r.stdout.toString().trim(), err: r.stderr.toString() };
+}
+
+function write(path: string, body: string, year?: number) {
+  writeFileSync(path, body);
+  if (year) utimesSync(path, new Date(year, 0, 1), new Date(year, 0, 1));
+}
+
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "wt-test-")));
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "direnv"), `#!/bin/sh\necho "$@" >> ${root}/direnv.log\n`);
+  chmodSync(join(bin, "direnv"), 0o755);
+  env = {
+    ...(process.env as Record<string, string>),
+    PATH: `${bin}:${process.env.PATH}`,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: "t@example.com",
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@example.com",
+  };
+  main = join(root, "app");
+  mkdirSync(main);
+  sh(main, "git", "init", "-q", "-b", "main");
+  write(join(main, ".gitignore"), ".envrc\n");
+  sh(main, "git", "add", ".");
+  sh(main, "git", "commit", "-q", "-m", "init");
+  sh(main, "git", "commit", "-q", "--allow-empty", "-m", "two");
+  for (const p of [".envrc", "Justfile", "conf/*.toml"]) sh(main, "git", "config", "--add", "wt.copy", p);
+  write(join(main, ".envrc"), "A=1\n");
+  write(join(main, "Justfile"), "r:\n");
+  mkdirSync(join(main, "conf"));
+  write(join(main, "conf", "local.toml"), "x\n");
+  write(join(main, "conf", "other.txt"), "x\n");
+});
+
+afterEach(() => rmSync(root, { recursive: true, force: true }));
+
+test("create prints the new worktree and copies wt.copy files", () => {
+  const r = wt(main, "feat/a");
+  const dir = join(root, "app-ws", "feat-a");
+  expect(r.code).toBe(0);
+  expect(r.out).toBe(dir);
+  expect(readFileSync(join(dir, ".envrc"), "utf8")).toBe("A=1\n");
+  expect(existsSync(join(dir, "Justfile"))).toBe(true);
+  expect(existsSync(join(dir, "conf", "local.toml"))).toBe(true);
+  expect(existsSync(join(dir, "conf", "other.txt"))).toBe(false);
+  expect(readFileSync(join(root, "direnv.log"), "utf8")).toBe(`allow ${dir}/.envrc\n`);
+});
+
+test("a new branch starts from the given start point", () => {
+  const dir = wt(main, "feat/a", "HEAD~1").out;
+  expect(sh(dir, "git", "log", "--format=%s", "-1")).toBe("init");
+});
+
+test("a start point for an existing branch is an error", () => {
+  sh(main, "git", "branch", "old");
+  const r = wt(main, "old", "HEAD~1");
+  expect(r.code).toBe(1);
+  expect(r.out).toBe("");
+  expect(r.err).toContain("already exists");
+  expect(existsSync(join(root, "app-ws", "old"))).toBe(false);
+});
+
+test("sync copies newer files from main and keeps newer worktree edits", () => {
+  const dir = wt(main, "feat/a").out;
+  expect(wt(dir, "-s").err).toBe("");
+  write(join(main, ".envrc"), "A=2\n", 2030);
+  write(join(dir, "Justfile"), "local\n", 2031);
+  const r = wt(dir, "-s");
+  expect(r.code).toBe(0);
+  expect(r.err).toContain("kept");
+  expect(readFileSync(join(dir, ".envrc"), "utf8")).toBe("A=2\n");
+  expect(readFileSync(join(dir, "Justfile"), "utf8")).toBe("local\n");
+});
+
+test("sync from the main checkout is refused", () => {
+  const r = wt(main, "-s");
+  expect(r.code).toBe(1);
+  expect(r.err).toContain("not in a linked worktree");
+});
+
+test("upload sends newer files to main and the other worktrees", () => {
+  const a = wt(main, "a").out;
+  const b = wt(main, "b").out;
+  write(join(a, ".envrc"), "A=3\n", 2030);
+  write(join(a, "conf", "new.toml"), "n\n");
+  expect(wt(a, "-u").code).toBe(0);
+  for (const dir of [main, b]) {
+    expect(readFileSync(join(dir, ".envrc"), "utf8")).toBe("A=3\n");
+    expect(readFileSync(join(dir, "conf", "new.toml"), "utf8")).toBe("n\n");
+  }
+  expect(wt(a, "-u").err).toBe("");
+});
+
+test("delete by branch keeps an unmerged branch", () => {
+  const dir = wt(main, "feat/a").out;
+  sh(dir, "git", "commit", "-q", "--allow-empty", "-m", "wip");
+  const r = wt(main, "-d", "feat/a");
+  expect(r.code).toBe(0);
+  expect(r.err).toContain("kept branch feat/a");
+  expect(existsSync(dir)).toBe(false);
+  expect(sh(main, "git", "branch", "--list", "feat/a")).not.toBe("");
+});
+
+test("delete from inside by folder name deletes a merged branch and prints main", () => {
+  const dir = wt(main, "feat/a").out;
+  const r = wt(dir, "-d", "feat-a");
+  expect(r.code).toBe(0);
+  expect(r.out).toBe(main);
+  expect(sh(main, "git", "branch", "--list", "feat/a")).toBe("");
+});
+
+test("delete refuses a dirty worktree unless forced by path", () => {
+  const dir = wt(main, "feat/a").out;
+  write(join(dir, "dirty"), "x");
+  const r = wt(main, "-d", "feat/a");
+  expect(r.code).toBe(1);
+  expect(r.err).toContain("dirty");
+  expect(existsSync(join(dir, "Justfile"))).toBe(true);
+  expect(wt(main, "-D", "../app-ws/feat-a/").code).toBe(0);
+  expect(existsSync(dir)).toBe(false);
+  expect(sh(main, "git", "branch", "--list", "feat/a")).toBe("");
+});
+
+test("delete refuses a worktree whose copy was edited", () => {
+  const dir = wt(main, "feat/a").out;
+  write(join(dir, ".envrc"), "A=9\n");
+  const r = wt(main, "-d", "feat/a");
+  expect(r.code).toBe(1);
+  expect(r.err).toContain("differs from main's");
+  expect(readFileSync(join(dir, ".envrc"), "utf8")).toBe("A=9\n");
+});
+
+test("delete with an unknown target fails", () => {
+  const r = wt(main, "-d", "nope");
+  expect(r.code).toBe(1);
+  expect(r.err).toContain("no linked worktree matches");
+});
+
+test("--linked lists linked worktrees for completion", () => {
+  const dir = wt(main, "feat/a").out;
+  expect(wt(main, "--linked").out).toBe(`feat/a\t${dir}`);
+});
