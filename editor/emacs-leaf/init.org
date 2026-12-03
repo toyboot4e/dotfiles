@@ -1487,6 +1487,11 @@ Easy motion style jump.
 
 #+BEGIN_SRC elisp
 (leaf nerd-icons
+  ;; Must load before magit draws icons: `magit--get-file-icon` wraps the call in
+  ;; `cl-letf` on `nerd-icons-dir-is-submodule`; if the autoload defines it inside,
+  ;; the restore leaves it void for the session.
+  :after magit
+  :require t
   :custom
   (magit-format-file-function . #'magit-format-file-nerd-icons))
 
