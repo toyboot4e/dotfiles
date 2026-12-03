@@ -29,15 +29,15 @@ super + shift + g
 
 # capture the current window
 super + shift + p
-  ~/dev/bash/toy-scripts/x11-screen -w ~/ss/new
+  ~/dotfiles/bin/x11-screen -w ~/ss/new
 
 # capture the whole screen
 super + shift + o
-  ~/dev/bash/toy-scripts/x11-screen -s ~/ss/new
+  ~/dotfiles/bin/x11-screen -s ~/ss/new
 
 # capture interactively
 super + shift + i
-  ~/ss/new~/dev/bash/toy-scripts/x11-screen -r ~/ss/new
+  ~/dotfiles/bin/x11-screen -r ~/ss/new
 
 # --------------------------------------------------------------------------------
 # Menus, metas

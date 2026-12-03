@@ -1,0 +1,32 @@
+#!/usr/bin/env -S bash -euE
+#
+# Take screen shot on X11 using `imagemagick`:
+# https://unix.stackexchange.com/questions/233345/how-can-i-easily-make-screenshots-of-screen-regions-on-arch-linux-with-i3-wm
+
+set -o pipefail
+
+if [ $# -eq 0 ] ; then
+    show_help
+    exit
+fi
+
+base_folder="${2:-$(pwd)}"
+outpath="${base_folder}/$(date '+%Y-%m-%d_%H-%M-%S').png"
+
+if [ "${1}" == '-s' ] ; then
+    # capture the whole screen
+    import -window root "${outpath}"
+elif [ "${1}" == '-w' ] ; then
+    # capther the active window
+    import -window "$(xdotool getactivewindow)" "${outpath}"
+elif [ "${1}" == '-r' ] ; then
+    # TODO: does it work?
+    # capture a user-selected region
+    import "${outpath}"
+else
+    echo "specify -w (window) or -r (region)" 1>&2
+fi
+
+# also copy to the clipboard
+xclip -selection clipboard -target image/png -i < "${outpath}"
+

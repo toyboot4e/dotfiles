@@ -1,0 +1,16 @@
+#!/usr/bin/env -S bash -euE -o pipefail
+
+if command -v pbcopy >/dev/null 2>&1; then
+    exec pbcopy
+elif [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v wl-copy >/dev/null 2>&1; then
+    exec wl-copy
+elif command -v xclip >/dev/null 2>&1; then
+    exec xclip -sel clip
+elif command -v xsel >/dev/null 2>&1; then
+    exec xsel --clipboard --input
+elif command -v wl-copy >/dev/null 2>&1; then
+    exec wl-copy
+else
+    echo "clip: no clipboard utility found (pbcopy, wl-copy, xclip, xsel)" >&2
+    exit 1
+fi

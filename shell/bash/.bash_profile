@@ -5,6 +5,7 @@ source ~/.bashrc
 
 _path "$HOME/bin"
 _path "$HOME/.local/bin"
+_path "$HOME/dotfiles/bin"
 
 _path "$HOME/.nix-profile/bin"
 _path "$HOME/.npm-global/bin"

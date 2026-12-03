@@ -1,0 +1,16 @@
+#!/usr/bin/env -S bash -euE -o pipefail
+
+if command -v pbpaste >/dev/null 2>&1; then
+    exec pbpaste
+elif [[ -n "${WAYLAND_DISPLAY:-}" ]] && command -v wl-paste >/dev/null 2>&1; then
+    exec wl-paste --no-newline
+elif command -v xclip >/dev/null 2>&1; then
+    exec xclip -o -sel clip
+elif command -v xsel >/dev/null 2>&1; then
+    exec xsel --clipboard --output
+elif command -v wl-paste >/dev/null 2>&1; then
+    exec wl-paste --no-newline
+else
+    echo "paste: no clipboard utility found (pbpaste, wl-paste, xclip, xsel)" >&2
+    exit 1
+fi

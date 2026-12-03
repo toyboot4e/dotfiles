@@ -30,6 +30,6 @@ Plugins are installed by home-manager (`nix/home-manager/programs/fish`). It gen
 Add to PATH permanently:
 
 ```sh
-$ fish_add_path -U ~/dev/bash/toy-scripts
+$ fish_add_path -U ~/dotfiles/bin
 ```
 
