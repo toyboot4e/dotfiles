@@ -88,6 +88,7 @@ in
 
     casks = [
       "1password-cli"
+      "anomaly-hex"
       "bitwarden"
       "claude-code@latest"
       "coteditor"
