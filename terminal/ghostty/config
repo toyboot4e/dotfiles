@@ -6,6 +6,9 @@ font-thicken = true
 font-feature = -calt, -liga, -dlig
 window-decoration = none
 
+# Equalize the paddings (remaining spaces)
+window-padding-balance = true
+
 background = #fafafa
 foreground = #000000
 cursor-color = #7ab8d9

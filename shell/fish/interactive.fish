@@ -43,6 +43,10 @@ if command -sq fzf
     # Overwrite the default tab completion with fzf:
     bind \t fish_complete_git_root
     bind -M insert \t fish_complete_git_root
+
+    # Worktrees of the current repository
+    bind ctrl-v 'wt; commandline -f repaint'
+    bind -M insert ctrl-v 'wt; commandline -f repaint'
 end
 
 # --------------------------------------------------------------------------------
