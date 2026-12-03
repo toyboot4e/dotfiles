@@ -177,6 +177,11 @@ in
       trackpad.TrackpadThreeFingerHorizSwipeGesture = 0;
       trackpad.TrackpadThreeFingerVertSwipeGesture = 0;
       CustomUserPreferences."com.apple.dock".showMissionControlGestureEnabled = false;
+      CustomUserPreferences."com.superlogical.rex" = {
+        "Workspace.animationStyle" = "off";
+        "Workspace.activePaneBorderTransition" = "off";
+        "Workspace.terminalCopyAnimation" = false;
+      };
       # Leave these keys to AeroSpace: "Switch to Desktop 1-9" (ctrl-1..9),
       # Spotlight (cmd-space) and Finder search (cmd-alt-space).
       # nix-darwin overwrites this whole dict, so shortcuts set in System Settings are lost on switch
