@@ -55,7 +55,7 @@ switch:
     fi
 
 [private]
-alias s := switch
+alias sw := switch
 
 boot:
     #!/usr/bin/env -S bash -euE
