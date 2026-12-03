@@ -88,7 +88,7 @@ alias l := link
 firefox-pull profile="":
     node browser/firefox/pull.mts {{quote(profile)}}
 
-# tangles Emacs init, links home-manager files and, on macOS, applies Hex vocabulary
+# tangles Emacs init, links home-manager files and, on macOS, applies Hex settings and vocabulary
 sync:
     #!/usr/bin/env -S bash -euE
     log="$(mktemp)"
@@ -105,9 +105,14 @@ sync:
 [private]
 alias sy := sync
 
-# applies tool/hex vocabulary to Hex
+# applies tool/hex settings and vocabulary to Hex
 [macos]
-hex: hex-vocabulary
+hex: hex-settings hex-vocabulary
+
+# applies tool/hex/settings.json to Hex
+[macos]
+hex-settings:
+    hex settings apply tool/hex/settings.json
 
 # adds tool/hex/vocabulary.txt terms to Hex's vocabulary
 [macos]
