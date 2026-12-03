@@ -77,7 +77,7 @@ Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the
 
 *** Byte compilation
 
-Startup loads =init.elc=, rebuilt in the background whenever it is missing. =early-init.el= deletes it when stale, so the first startup after a tangle runs the slower =init.el= and rebuilds it, and the next one is fast again.
+Startup loads =init.elc=. =just tangle= rebuilds it right after tangling. Otherwise =early-init.el= deletes it when stale, and Emacs rebuilds it in the background on the next startup, so only that startup runs the slower =init.el=.
 
 #+BEGIN_SRC elisp
 (defun toy/compile-init-async ()

@@ -30,9 +30,10 @@ update-input name:
 [private]
 alias ui := update-input
 
-# tangles the Emacs init.org into init.el
+# tangles the Emacs init.org into init.el and byte-compiles it
 tangle:
     emacs --batch -Q -l ob-tangle --eval '(org-babel-tangle-file "editor/emacs-leaf/init.org")'
+    cd editor/emacs-leaf && emacs --batch -l early-init.el -f batch-byte-compile init.el
 
 [private]
 alias t := tangle
@@ -87,25 +88,26 @@ alias l := link
 firefox-pull profile="":
     node browser/firefox/pull.mts {{quote(profile)}}
 
-# links home-manager files and, on macOS, applies Hex settings and vocabulary
+# tangles Emacs init, links home-manager files and, on macOS, applies Hex vocabulary
 sync:
     #!/usr/bin/env -S bash -euE
+    log="$(mktemp)"
+    trap 'rm -f "$log"' EXIT
+    just tangle > "$log" 2>&1 &
+    tangle=$!
     just link
     if [ $(uname) = Darwin ] ; then
         just hex
     fi
+    # The byte-compiler warnings are noise, so the tangle log is shown only on failure
+    wait "$tangle" || { cat "$log" >&2 ; exit 1 ; }
 
 [private]
 alias sy := sync
 
-# applies tool/hex settings and vocabulary to Hex
+# applies tool/hex vocabulary to Hex
 [macos]
-hex: hex-settings hex-vocabulary
-
-# applies tool/hex/settings.json to Hex; settings it doesn't name keep their values
-[macos]
-hex-settings:
-    hex settings apply tool/hex/settings.json
+hex: hex-vocabulary
 
 # adds tool/hex/vocabulary.txt terms to Hex's vocabulary
 [macos]
