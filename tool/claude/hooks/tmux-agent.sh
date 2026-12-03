@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Marks the agent's tmux pane with @agent = busy | done | wait; view.conf aggregates panes per window tab.
+#   tmux-agent.sh busy | done | wait | clear   (Claude Code hooks)
+#   tmux-agent.sh ack WINDOW                    (tmux hook: drop done/wait in a visited window)
+
+if [ "$1" = ack ]; then
+  for pane in $(tmux list-panes -t "$2" -F '#{?#{m/r:^(done|wait)$,#{@agent}},#{pane_id},}' 2>/dev/null); do
+    tmux set -pu -t "$pane" @agent
+  done
+  exit 0
+fi
+
+[ -n "$TMUX_PANE" ] || exit 0
+cat >/dev/null
+
+state=$1
+target=(-t "$TMUX_PANE")
+
+watched() {
+  [ "$(tmux display -p "${target[@]}" '#{&&:#{window_active},#{session_attached}}')" = 1 ]
+}
+
+chime() {
+  if command -v afplay >/dev/null; then
+    afplay "/System/Library/Sounds/$1.aiff" >/dev/null 2>&1 &
+  else
+    printf '\a' >"$(tmux display -p "${target[@]}" '#{pane_tty}')"
+  fi
+}
+
+case $state in
+  busy)
+    # Also fired per tool call: turns started without a prompt (resume, task notifications, wakeups) count too
+    tmux set -p "${target[@]}" @agent busy
+    ;;
+  done | wait)
+    if watched; then
+      tmux set -pu "${target[@]}" @agent
+    else
+      tmux set -p "${target[@]}" @agent "$state"
+      if [ "$state" = done ]; then chime Glass; else chime Funk; fi
+    fi
+    ;;
+  clear)
+    tmux set -pu "${target[@]}" @agent
+    ;;
+esac
+exit 0
