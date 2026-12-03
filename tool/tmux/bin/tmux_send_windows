@@ -2,9 +2,13 @@
 # Send windows picked in fzf (Tab marks several) to a session picked next, or to a new one named by the query.
 set -uo pipefail
 
+current=${1:-$(tmux display -p '#{window_id}')}
+list=$(tmux list-windows -a -F '#{window_id}	#{session_name}:#{window_index}  #{window_name}#{?#{&&:#{window_active},#{session_attached}}, *,}')
+pos=$(awk -F'\t' -v w="$current" '$1 == w { print NR; exit }' <<<"$list")
+
 windows=$(
-  tmux list-windows -a -F '#{window_id}	#{session_name}:#{window_index}  #{window_name}#{?#{&&:#{window_active},#{session_attached}}, *,}' |
-    fzf -m --reverse --delimiter='\t' --with-nth=2 --prompt='windows> ' --header='Tab: mark  Enter: choose destination' |
+  fzf -m --reverse --delimiter='\t' --with-nth=2 --prompt='windows> ' --header='Tab: mark  Enter: choose destination' \
+    --bind "load:pos(${pos:-1})" <<<"$list" |
     cut -f1
 )
 [ -n "$windows" ] || exit 0
