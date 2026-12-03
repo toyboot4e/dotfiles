@@ -34,6 +34,7 @@ set -x SHELL (which fish)
 
 if functions -q fzf_configure_bindings
     fzf_configure_bindings --directory=\co --git_log=\cx --git_status=\cs --processes= --variables=
+    set -g fzf_git_log_opts --layout=reverse
 end
 
 # fzf tab completion
