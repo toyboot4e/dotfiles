@@ -317,7 +317,8 @@ Startup loads =init.elc=, rebuilt in the background whenever it is missing. =ear
 
 #+BEGIN_SRC elisp
 ;; show line numbers
-(global-display-line-numbers-mode)
+(unless global-display-line-numbers-mode
+  (global-display-line-numbers-mode))
 
 ;; highlight current line
 ;; (global-hl-line-mode t)
