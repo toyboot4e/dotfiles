@@ -6,3 +6,5 @@ Claude Desktop: clawed desktop, cloud desktop, clod desktop
 nix-darwin: nix darwin, nix dubin, nicks darwin, nix darwen
 direnv: dir env, deer env, dear env, durenv
 nix-direnv: nix dir env, nix deer env, nix dear env, nicks direnv
+worktree: work tree, work-tree, walk tree, work three
+git worktree: git work tree, get work tree, git walk tree, get worktree
