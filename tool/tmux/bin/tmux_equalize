@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Equalize pane sizes in a tmux window, keeping the pane-tree sidebar's width.
+"""Equalize pane sizes in a tmux window.
 
-`select-layout -E` spreads only the first enclosing split and would resize the
-sidebar too, so the layout is rebuilt from `#{window_layout}` instead.
+`select-layout -E` spreads only the first enclosing split, so the layout is
+rebuilt from `#{window_layout}` instead.
 
-    tmux_equalize WINDOW
+    tmux_equalize WINDOW [x|y]   (both axes by default)
 """
 
 import json
@@ -23,42 +23,33 @@ def split_evenly(total: int, count: int) -> list[int]:
     return [base + (1 if index < extra else 0) for index in range(count)]
 
 
-def place(cell: dict, x: int, y: int, width: int, height: int, fixed: dict[str, int]) -> None:
+def place(cell: dict, x: int, y: int, width: int, height: int, axes: str) -> None:
     cell.update(x=x, y=y, w=width, h=height)
     if cell["t"] == "p":
         return
     horizontal = cell["t"] == "h"
-    children = cell["c"]
-    total = width if horizontal else height
-    # The sidebar is a full-height column, so it is pinned only across widths
-    fixed_sizes = {
-        index: fixed[child["I"]] for index, child in enumerate(children) if horizontal and child.get("I") in fixed
-    }
-    flexible = [index for index in range(len(children)) if index not in fixed_sizes]
-    flexible_total = total - sum(fixed_sizes.values()) - len(fixed_sizes)
-    sizes = dict(fixed_sizes)
-    if flexible:
-        sizes.update(zip(flexible, split_evenly(flexible_total, len(flexible))))
+    # Floating panes ("z") sit outside the tiling and keep their geometry
+    children = [child for child in cell["c"] if "z" not in child]
+    if ("x" if horizontal else "y") in axes:
+        sizes = split_evenly(width if horizontal else height, len(children))
+    else:
+        # Splits along the other axis keep their current sizes
+        sizes = [child["w" if horizontal else "h"] for child in children]
     offset = x if horizontal else y
-    for index, child in enumerate(children):
-        size = sizes[index]
+    for child, size in zip(children, sizes):
         if horizontal:
-            place(child, offset, y, size, height, fixed)
+            place(child, offset, y, size, height, axes)
         else:
-            place(child, x, offset, width, size, fixed)
+            place(child, x, offset, width, size, axes)
         offset += size + 1
 
 
 def main() -> None:
     window = sys.argv[1]
+    axes = sys.argv[2] if len(sys.argv) > 2 else "xy"
     layout = json.loads(tmux("display-message", "-p", "-t", window, "#{window_layout}"))
-    fixed = {}
-    for line in tmux("list-panes", "-t", window, "-F", "#{pane_id} #{pane_width} #{pane_title}").splitlines():
-        pane_id, width, title = (line.split(" ", 2) + [""])[:3]
-        if title == "Sidebar":
-            fixed[pane_id] = int(width)
     root = layout["L"]
-    place(root, root["x"], root["y"], root["w"], root["h"], fixed)
+    place(root, root["x"], root["y"], root["w"], root["h"], axes)
     tmux("select-layout", "-t", window, json.dumps(layout, separators=(",", ":")))
 
 
