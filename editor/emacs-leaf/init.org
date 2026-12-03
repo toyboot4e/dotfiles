@@ -1657,8 +1657,23 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
    (dired-vc-rename-file . t)
    ;; TODO: which is better?
    ;; (magit-diff-refine-hunk . 'all)
-   (magit-diff-refine-hunk . 't))
+   (magit-diff-refine-hunk . 't)
+   (magit-display-buffer-function . #'toy/magit-display-buffer)
+   (magit-bury-buffer-function . #'magit-restore-window-configuration))
   :config
+  (defun toy/magit-display-buffer (buffer)
+    "Fill the frame with a commit opened from the log; `q' restores the layout."
+    (if (and (not magit-display-buffer-noselect)
+             (eq (buffer-local-value 'major-mode buffer) 'magit-revision-mode))
+        (progn
+          ;; Magit skips saving the layout when the buffer is already shown,
+          ;; e.g. after a `SPC' preview
+          (when (get-buffer-window buffer (selected-frame))
+            (with-current-buffer buffer
+              (setq magit-previous-window-configuration (current-window-configuration))))
+          (display-buffer buffer '(magit--display-buffer-fullframe)))
+      (magit-display-buffer-traditional buffer)))
+
   (defun magit-rev-format (format &optional rev args)
     "lighter magit revision format"
     (let ((str (magit-git-string "log" "-1" "--no-patch"
@@ -4601,8 +4616,7 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 (defun toy/magit-frame ()
   (interactive)
   (require 'magit)
-  (let ((magit-display-buffer-function #'magit-display-buffer-fullframe-status-v1))
-    (ignore magit-display-buffer-function)
+  (dlet ((magit-display-buffer-function #'magit-display-buffer-fullframe-status-v1))
     (magit)))
 
 (defun toy/magit-tab ()
