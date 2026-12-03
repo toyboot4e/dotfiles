@@ -1,2 +1,5 @@
 # <term>: <sounds-like>, ...
 Magit: maggit, maggot, mag it
+Claude: clawed, claud, clod
+Claude Code: clawed code, cloud code, clod code
+Claude Desktop: clawed desktop, cloud desktop, clod desktop

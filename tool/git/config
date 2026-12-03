@@ -11,6 +11,7 @@
 
 [rebase]
     autostash = true # auto pop stash after rebasing
+	updateRefs = true
 
 [user]
     name = toyboot4e
