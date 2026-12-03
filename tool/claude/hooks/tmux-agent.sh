@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Marks the agent's tmux pane with @agent = busy | done | wait; view.conf aggregates panes per window tab.
-#   tmux-agent.sh busy | done | wait | clear   (Claude Code hooks)
+#   tmux-agent.sh busy | done | wait | idle | clear  (Claude Code hooks)
 #   tmux-agent.sh ack WINDOW                    (tmux hook: drop done/wait in a visited window)
 
 if [ "$1" = ack ]; then
@@ -51,6 +51,11 @@ case $state in
       tmux set -p "${target[@]}" @agent "$state" \; set -pu "${target[@]}" window-style
       if [ "$state" = done ]; then chime Hero; else chime Sosumi; fi
     fi
+    ;;
+  idle)
+    # Esc interrupts fire no hook; idle_prompt (~60 s later) is the first signal, and must not drop an unseen done/wait
+    [ "$(tmux show -pv "${target[@]}" @agent 2>/dev/null)" = busy ] || exit 0
+    tmux set -pu "${target[@]}" @agent \; set -pu "${target[@]}" window-style
     ;;
   clear)
     tmux set -pu "${target[@]}" @agent \; set -pu "${target[@]}" window-style

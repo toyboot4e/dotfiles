@@ -128,6 +128,16 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "matcher": "idle_prompt",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/hooks/tmux-agent.sh\" idle",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -136,6 +146,17 @@
           {
             "type": "command",
             "command": "bash \"$HOME/.claude/hooks/tmux-agent.sh\" clear",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$HOME/.claude/hooks/tmux-agent.sh\" done",
             "timeout": 5
           }
         ]
