@@ -48,7 +48,7 @@ switch:
     host="$(whoami)"
     if [ $(uname) = Darwin ] ; then
         sudo nix run nix-darwin --extra-experimental-features 'flakes nix-command' -- switch --flake .#$host --option sandbox false
-        just hex-vocabulary
+        just hex
     else
         sudo nixos-rebuild --flake .#$host switch
     fi
@@ -87,16 +87,25 @@ alias l := link
 firefox-pull profile="":
     node browser/firefox/pull.mts {{quote(profile)}}
 
-# links home-manager files and, on macOS, adds Hex vocabulary
+# links home-manager files and, on macOS, applies Hex settings and vocabulary
 sync:
     #!/usr/bin/env -S bash -euE
     just link
     if [ $(uname) = Darwin ] ; then
-        just hex-vocabulary
+        just hex
     fi
 
 [private]
 alias sy := sync
+
+# applies tool/hex settings and vocabulary to Hex
+[macos]
+hex: hex-settings hex-vocabulary
+
+# applies tool/hex/settings.json to Hex; settings it doesn't name keep their values
+[macos]
+hex-settings:
+    hex settings apply tool/hex/settings.json
 
 # adds tool/hex/vocabulary.txt terms to Hex's vocabulary
 [macos]
