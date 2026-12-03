@@ -48,6 +48,7 @@ switch:
     host="$(whoami)"
     if [ $(uname) = Darwin ] ; then
         sudo nix run nix-darwin --extra-experimental-features 'flakes nix-command' -- switch --flake .#$host --option sandbox false
+        just hex-vocabulary
     else
         sudo nixos-rebuild --flake .#$host switch
     fi
@@ -85,6 +86,30 @@ alias l := link
 # pulls live Tree Style Tab and Vimium settings into browser/firefox
 firefox-pull profile="":
     node browser/firefox/pull.mts {{quote(profile)}}
+
+# links home-manager files and, on macOS, adds Hex vocabulary
+sync:
+    #!/usr/bin/env -S bash -euE
+    just link
+    if [ $(uname) = Darwin ] ; then
+        just hex-vocabulary
+    fi
+
+[private]
+alias sy := sync
+
+# adds tool/hex/vocabulary.txt terms to Hex's vocabulary
+[macos]
+hex-vocabulary:
+    #!/usr/bin/env -S bash -euE
+    grep -vE '^\s*(#|$)' tool/hex/vocabulary.txt | while IFS= read -r line ; do
+        term="$(sed -E 's/^\s*([^:]*[^: ])\s*:.*/\1/' <<< "$line")"
+        spellings="$(sed -E 's/^[^:]*:\s*//; s/\s*,\s*/,/g; s/\s+$//' <<< "$line")"
+        hex vocabulary add "$term" --sounds-like "$spellings"
+    done
+
+[private]
+alias hv := hex-vocabulary
 
 # remove `plover.cfg` to avoid home-manager conflict
 rm:
