@@ -22,6 +22,9 @@ function wt --description 'Create a git worktree under <repo>-ws/, or pick one a
     set -l dir $main-ws/(string replace -a / - -- $branch)
     if git -C $main show-ref --verify --quiet refs/heads/$branch
         git -C $main worktree add $dir $branch
+    else if test (count $argv) -eq 1; and test -n "$(git -C $main for-each-ref --count=1 "refs/remotes/*/$branch")"
+        # git DWIMs this into a local branch tracking <remote>/<branch>
+        git -C $main worktree add $dir $branch
     else
         git -C $main worktree add -b $branch $dir $argv[2..]
     end
