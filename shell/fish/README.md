@@ -9,6 +9,22 @@ Plugins are installed by home-manager (`nix/home-manager/programs/fish`). It gen
 - [fzf.fish](https://github.com/PatrickF1/fzf.fish)
 - [fish-ghq](https://github.com/decors/fish-ghq)
 
+## Key bindings
+
+| Key     | Action                                                                  | Source              |
+|---------|-------------------------------------------------------------------------|---------------------|
+| `C-g`   | Jump to a ghq repository (worktrees under `<repo>-ws/` included)        | fish-ghq            |
+| `C-v`   | Jump to a worktree of the current repository                            | `functions/wt.fish` |
+| `C-x`   | Search git log                                                          | fzf.fish            |
+| `C-s`   | Search git status                                                       | fzf.fish            |
+| `C-o`   | Search directories                                                      | fzf.fish            |
+| `C-t`   | Search files                                                            | fzf                 |
+| `C-r`   | Search history                                                          | fzf                 |
+| `Tab`   | Complete with fzf when ambiguous; expands `:/path` to `<git root>/path` | `root_comp.fish`    |
+| `S-Tab` | Complete with fzf                                                       | fzf                 |
+
+`wt <branch> [base]` creates a worktree at `<repo>-ws/<branch>` beside the main checkout and moves into it.
+
 ## Path
 
 Add to PATH permanently:
