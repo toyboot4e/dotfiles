@@ -4979,11 +4979,13 @@ TODO: merge
 (defun toy/proj-find ()
   "Find a file from project files."
   (interactive)
+  (require 'consult)
   (consult-fd (consult--project-root) ". "))
 
 (defun toy/proj-grep ()
   "Find a file from project files."
   (interactive)
+  (require 'consult)
   (consult-ripgrep (consult--project-root) " . "))
 
 (evil-define-key 'normal 'toy/global-mode-map
