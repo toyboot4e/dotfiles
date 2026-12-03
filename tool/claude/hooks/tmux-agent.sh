@@ -16,6 +16,10 @@ cat >/dev/null
 state=$1
 target=(-t "$TMUX_PANE")
 
+# Tints over the terminal's #fafafa background
+busy_style='bg=#edf7f5'
+flash_style='bg=#bff0e6'
+
 watched() {
   [ "$(tmux display -p "${target[@]}" '#{&&:#{window_active},#{session_attached}}')" = 1 ]
 }
@@ -28,21 +32,28 @@ chime() {
   fi
 }
 
+flash() {
+  tmux set -p "${target[@]}" window-style "$flash_style"
+  (sleep 0.3; tmux set -pu "${target[@]}" window-style) >/dev/null 2>&1 </dev/null &
+}
+
 case $state in
   busy)
     # Also fired per tool call: turns started without a prompt (resume, task notifications, wakeups) count too
-    tmux set -p "${target[@]}" @agent busy
+    tmux set -p "${target[@]}" @agent busy \; set -p "${target[@]}" window-style "$busy_style"
     ;;
   done | wait)
     if watched; then
       tmux set -pu "${target[@]}" @agent
+      flash
+      chime Morse
     else
-      tmux set -p "${target[@]}" @agent "$state"
-      if [ "$state" = done ]; then chime Glass; else chime Funk; fi
+      tmux set -p "${target[@]}" @agent "$state" \; set -pu "${target[@]}" window-style
+      if [ "$state" = done ]; then chime Hero; else chime Sosumi; fi
     fi
     ;;
   clear)
-    tmux set -pu "${target[@]}" @agent
+    tmux set -pu "${target[@]}" @agent \; set -pu "${target[@]}" window-style
     ;;
 esac
 exit 0
