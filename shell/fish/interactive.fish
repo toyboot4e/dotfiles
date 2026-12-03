@@ -197,6 +197,8 @@ _alias batman man
 
 # _alias hub h
 _alias git g
+_alias claude cl
+_alias claude clc 'claude --continue'
 
 _alias googler gg
 _alias gnuplot gp
