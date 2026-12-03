@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Send windows picked in fzf (Tab marks several) to a session picked next, or to a new one named by the query.
+set -uo pipefail
+
+windows=$(
+  tmux list-windows -a -F '#{window_id}	#{session_name}:#{window_index}  #{window_name}#{?#{&&:#{window_active},#{session_attached}}, *,}' |
+    fzf -m --reverse --delimiter='\t' --with-nth=2 --prompt='windows> ' --header='Tab: mark  Enter: choose destination' |
+    cut -f1
+)
+[ -n "$windows" ] || exit 0
+
+# --print-query: line 1 is the query, line 2 the match (absent when the query names a new session)
+picked=$(tmux list-sessions -F '#{session_name}' |
+  fzf --reverse --print-query --prompt='to session> ' --header='Enter: pick, or type a new session name')
+dest=$(sed -n 2p <<<"$picked")
+[ -n "$dest" ] || dest=$(sed -n 1p <<<"$picked")
+[ -n "$dest" ] || exit 0
+
+placeholder=
+if ! tmux has-session -t "=$dest" 2>/dev/null; then
+  placeholder=$(tmux new-session -d -s "$dest" -P -F '#{window_id}')
+fi
+
+for window in $windows; do
+  tmux move-window -s "$window" -t "=$dest:"
+done
+
+[ -z "$placeholder" ] || tmux kill-window -t "$placeholder"
