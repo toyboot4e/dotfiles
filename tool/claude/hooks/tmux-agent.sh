@@ -47,11 +47,10 @@ case $state in
     if watched; then
       tmux set -pu "${target[@]}" @agent
       flash "$TMUX_PANE"
-      chime Morse
     else
       tmux set -p "${target[@]}" @agent "$state" \; set -pu "${target[@]}" window-style
-      if [ "$state" = done ]; then chime Hero; else chime Sosumi; fi
     fi
+    if [ "$state" = done ]; then chime Hero; else chime Sosumi; fi
     ;;
   idle)
     # Esc interrupts fire no hook; idle_prompt (~60 s later) is the first signal, and must not drop an unseen done/wait
