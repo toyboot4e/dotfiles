@@ -28,7 +28,11 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
         user-mail-address "toyboot4e@gmail.com")
 
 (when (version< emacs-version "27.1") (error "Update your Emacs!"))
-(setopt vc-follow-symlinks t)
+(setopt vc-follow-symlinks t
+        ;; perf: drop VC checks other than Git
+        vc-handled-backends '(Git))
+;; perf: ignore `.git/` because it's apparently not tracked by git
+(setq vc-ignore-dir-regexp (concat vc-ignore-dir-regexp "\\|/\\.git/"))
 #+END_SRC
 
 ** Startup
@@ -1679,6 +1683,17 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
           (display-buffer buffer '(magit--display-buffer-fullframe)))
       (magit-display-buffer-traditional buffer)))
 
+  ;; perf: cache git queries while opening a commit; outside `magit-refresh' each
+  ;; `magit-toplevel' call spawns three git processes (~50 per commit)
+  (defun toy/magit-with-refresh-cache (fn &rest args)
+    (defvar magit--refresh-cache)
+    (if magit--refresh-cache
+        (apply fn args)
+      (let ((magit--refresh-cache (list (cons 0 0))))
+        (apply fn args))))
+  (dolist (f '(magit-run-git-with-editor magit-commit-diff git-commit-setup))
+    (advice-add f :around #'toy/magit-with-refresh-cache))
+
   (defun magit-rev-format (format &optional rev args)
     "lighter magit revision format"
     (let ((str (magit-git-string "log" "-1" "--no-patch"
@@ -2185,6 +2200,13 @@ TODO
 
 #+BEGIN_SRC elisp
 (leaf go-mode
+  :init
+  ;; perf: don't load go-mode on the first file visit; the autoloaded `go--is-go-asm'
+  ;; in `magic-mode-alist' pulls in go-mode and ffap, which spawns gcc and g++
+  (defun toy/go-asm-p ()
+    (and buffer-file-name (string-suffix-p ".s" buffer-file-name) (go--is-go-asm)))
+  (setq magic-mode-alist (assq-delete-all 'go--is-go-asm magic-mode-alist))
+  (add-to-list 'magic-mode-alist (cons #'toy/go-asm-p #'go-asm-mode))
   :config
   (add-hook 'go-mode-hook
             ;; FIXME: it would work even if it's not in `go-mode`
