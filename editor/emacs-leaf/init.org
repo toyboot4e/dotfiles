@@ -2203,6 +2203,7 @@ TODO
   :init
   ;; perf: don't load go-mode on the first file visit; the autoloaded `go--is-go-asm'
   ;; in `magic-mode-alist' pulls in go-mode and ffap, which spawns gcc and g++
+  ;; https://github.com/dominikh/go-mode.el/issues/455
   (defun toy/go-asm-p ()
     (and buffer-file-name (string-suffix-p ".s" buffer-file-name) (go--is-go-asm)))
   (setq magic-mode-alist (assq-delete-all 'go--is-go-asm magic-mode-alist))
