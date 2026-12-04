@@ -26,8 +26,11 @@ cat >/dev/null
 state=$1
 target=(-t "$TMUX_PANE")
 
+# A client showing the pane's window counts only while the terminal app has focus; else client-focus-in acks later
 watched() {
-  [ "$(tmux display -p "${target[@]}" '#{&&:#{window_active},#{session_attached}}')" = 1 ]
+  local window
+  window=$(tmux display -p "${target[@]}" '#{window_id}')
+  tmux list-clients -F "#{?#{&&:#{m:*focused*,#{client_flags}},#{==:#{window_id},$window}},1,}" | grep -q 1
 }
 
 chime() {
