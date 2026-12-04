@@ -93,9 +93,9 @@
     root = rev-parse --show-toplevel
     exe = "config --global alias.exec '!exec '"
     # partial add
-    p = "! _f() { git add -N \"$1\" && git add -p \"$1\" ; } ; _f"
-    rename = "! _f() { git mv \"$1\"{,/../\"$2\"} ; } ; _f"
-    pu = "! _f() { { out=$(git push \"$@\" 2>&1) || printf '%s\\n' \"$out\" >&2; } & } ; _f"
+    p = "!f() { git add -N \"$1\" && git add -p \"$1\" ; } ; f"
+    rename = "!f() { git mv \"$1\"{,/../\"$2\"} ; } ; f"
+    pu = "!f() { { out=$(git push \"$@\" 2>&1) || printf '%s\\n' \"$out\" >&2; } & } ; f"
 
 [pager]
     log  = nl -v 0 | less -iMRX
