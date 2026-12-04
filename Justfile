@@ -118,6 +118,7 @@ hex-settings:
 [macos]
 hex-vocabulary:
     #!/usr/bin/env -S bash -euE
+    hex start > /dev/null
     grep -vE '^\s*(#|$)' tool/hex/vocabulary.txt | while IFS= read -r line ; do
         term="$(sed -E 's/^\s*([^:]*[^: ])\s*:.*/\1/' <<< "$line")"
         spellings="$(sed -E 's/^[^:]*:\s*//; s/\s*,\s*/,/g; s/\s+$//' <<< "$line")"
