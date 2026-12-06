@@ -25,12 +25,16 @@
 ;;     (expand-file-name  "var/eln-cache/" user-emacs-directory))))
 
 (progn ;; Hide some builtin UI
-  ;; GUI
-  (when initial-window-system
-    (scroll-bar-mode -1)
-    (tool-bar-mode -1))
-
-  (menu-bar-mode -1)
+  ;; Frame parameters rather than the modes: frames are created without the bars instead of
+  ;; built with them and then redrawn
+  (push '(menu-bar-lines . 0) default-frame-alist)
+  (push '(tool-bar-lines . 0) default-frame-alist)
+  (push '(vertical-scroll-bars) default-frame-alist)
+  (setq menu-bar-mode nil
+        tool-bar-mode nil
+        scroll-bar-mode nil)
+  ;; Keep the frame size when fonts or bars change
+  (setq frame-inhibit-implied-resize t)
   (blink-cursor-mode -1)
 
   (setq inhibit-startup-message t    ; don't show welcome screen
