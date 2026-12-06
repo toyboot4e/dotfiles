@@ -3429,7 +3429,7 @@ FIXME
   ;; Let's use logical lines. Line wrapping does not work well with Japanese text,
   ;; inserting needless whitespaces in output:
   (visual-line-mode)
-  (setopt fill-column 100)
+  (setq-local fill-column 100)
   ;; (turn-on-auto-fill)
   )
 #+END_SRC
