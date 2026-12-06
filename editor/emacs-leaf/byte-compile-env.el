@@ -4,6 +4,8 @@
 ;; functions and variables of lazily loaded packages, nor those defined inside `leaf'
 ;; blocks, which aren't at top level.
 
+(setq byte-compile-docstring-max-column 120)
+
 (load (expand-file-name "init.el" user-emacs-directory) nil t)
 
 (with-temp-buffer
