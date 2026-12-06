@@ -530,8 +530,9 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
 
 #+BEGIN_SRC elisp
 (leaf evil
-  :leaf-defer nil
-  :commands evil-define-key
+  :init
+  ;; perf: load evil after the first frame (~130ms)
+  (toy/defer (evil-mode 1))
   :custom
   (;; free `z` for background
    (evil-toggle-key . "")
@@ -544,10 +545,7 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
    (evil-want-Y-yank-to-eol . t)
    ;; else
    (evil-move-cursor-back . t)
-   (evil-search-module quote evil-search))
-
-  :config
-  (evil-mode 1))
+   (evil-search-module quote evil-search)))
 #+END_SRC
 
 ** dmacro
@@ -577,8 +575,9 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
   :custom (undo-tree-auto-save-history . nil)
   :init
   (toy/defer
-   (evil-set-undo-system 'undo-tree)
-   (global-undo-tree-mode)))
+   (global-undo-tree-mode)
+   (with-eval-after-load 'evil
+     (evil-set-undo-system 'undo-tree))))
 #+END_SRC
 
 ** evil-anzu
@@ -634,6 +633,7 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
 
 #+BEGIN_SRC elisp
 (leaf evil-embrace
+  :after evil
   :url "https://github.com/cute-jumper/evil-embrace.el"
   :doc "more to `evil-surround'"
   :custom
@@ -741,6 +741,7 @@ Typical combo is =gxia=.
 
 #+BEGIN_SRC elisp
 (leaf evil-args
+  :after evil
   :doc "Add `a'rgument text object"
   :config
   ;; bind evil-args text objects
@@ -783,6 +784,7 @@ https://github.com/meain/evil-textobj-tree-sitter/tree/master?tab=readme-ov-file
 
 #+BEGIN_SRC elisp
 (leaf evil-matchit
+  :after evil
   :doc "Smarter `%` motion"
   :config
   (toy/defer (global-evil-matchit-mode 1)))
@@ -800,6 +802,7 @@ https://github.com/meain/evil-textobj-tree-sitter/tree/master?tab=readme-ov-file
 
 #+BEGIN_SRC elisp
 (leaf evil-string-inflection
+  :after evil
   :doc "Add `g~` operator to cycle through string cases"
   :url "https://github.com/ninrod/evil-string-inflection")
 #+END_SRC
@@ -846,9 +849,10 @@ https://github.com/meain/evil-textobj-tree-sitter/tree/master?tab=readme-ov-file
 *** Buffers
 
 #+BEGIN_SRC elisp
-(evil-ex-define-cmd "Bd" #'kill-current-buffer)
-(evil-ex-define-cmd "BD" #'kill-current-buffer)
-(evil-ex-define-cmd "hs" #'evil-window-split)
+(with-eval-after-load 'evil
+  (evil-ex-define-cmd "Bd" #'kill-current-buffer)
+  (evil-ex-define-cmd "BD" #'kill-current-buffer)
+  (evil-ex-define-cmd "hs" #'evil-window-split))
 #+END_SRC
 
 *** Configuration loading
@@ -856,22 +860,24 @@ https://github.com/meain/evil-textobj-tree-sitter/tree/master?tab=readme-ov-file
 Abbreviations (=:ed= and =:so=)
 
 #+BEGIN_SRC elisp
-(evil-ex-define-cmd
- "ed" (lambda nil
-        (interactive)
-        (evil-edit
-         (concat user-emacs-directory "init.org"))))
-(evil-ex-define-cmd "so" #'toy/reload)
+(with-eval-after-load 'evil
+  (evil-ex-define-cmd
+   "ed" (lambda nil
+          (interactive)
+          (evil-edit
+           (concat user-emacs-directory "init.org"))))
+  (evil-ex-define-cmd "so" #'toy/reload))
 #+END_SRC
 
 *** Bookmarks
 
 #+BEGIN_SRC elisp
-(evil-ex-define-cmd "o"
-                    (lambda nil
-                        (interactive)
-                        (evil-edit
-                         (concat org-directory "/journal.org"))))
+(with-eval-after-load 'evil
+  (evil-ex-define-cmd "o"
+                      (lambda nil
+                          (interactive)
+                          (evil-edit
+                           (concat org-directory "/journal.org")))))
 #+END_SRC
 
 *** Quits
@@ -896,9 +902,10 @@ Abbreviations (=:ed= and =:so=)
 
 ;; [Evil] do not quit Emacs if we have remaning tab[s]
 ;; NOTE: this is not perfect, e.g., when we press `C-w q`
-(evil-ex-define-cmd "q[uit]" 'toy/evil-quit)
-(evil-ex-define-cmd "wq" 'toy/evil-save-and-quit)
-(evil-ex-define-cmd "qa[ll]" 'toy/evil-quit-all)
+(with-eval-after-load 'evil
+  (evil-ex-define-cmd "q[uit]" 'toy/evil-quit)
+  (evil-ex-define-cmd "wq" 'toy/evil-save-and-quit)
+  (evil-ex-define-cmd "qa[ll]" 'toy/evil-quit-all))
 #+END_SRC
 
 * Custom functions
@@ -1985,9 +1992,10 @@ FIXME: Not working under Evil
                         ((t
                           (:background "#458588"))))
   :defer-config
-  (evil-define-key 'normal lsp-ui-imenu-mode-map
-    (kbd "TAB") #'lsp-ui-imenu--view
-    (kbd "RET") #'lsp-ui-imenu--visit)
+  (with-eval-after-load 'evil
+    (evil-define-key 'normal lsp-ui-imenu-mode-map
+      (kbd "TAB") #'lsp-ui-imenu--view
+      (kbd "RET") #'lsp-ui-imenu--visit))
   (advice-add 'lsp-ui-imenu--visit :after
               (lambda (&rest _)
                 (toy/smart-recenter))))
@@ -2308,9 +2316,10 @@ Thanks: `https://www.masteringemacs.org/article/executing-shell-commands-emacs'"
      (lsp-haskell-plugin-eval-config-diff . nil))
     :url "https://github.com/emacs-lsp/lsp-haskell")
 
-  (evil-define-key 'normal 'haskell-mode-map
-    (kbd "C-c h") #'consult-hoogle
-    (kbd "C-c f") #'ormolu-format-buffer)
+  (with-eval-after-load 'evil
+    (evil-define-key 'normal 'haskell-mode-map
+      (kbd "C-c h") #'consult-hoogle
+      (kbd "C-c f") #'ormolu-format-buffer))
 
   ;; The `o` / `O` fix works anyways:
   ;; https://emacs.stackexchange.com/a/35877
@@ -2328,9 +2337,10 @@ Thanks: `https://www.masteringemacs.org/article/executing-shell-commands-emacs'"
     (evil-append-line nil)
     (haskell-indentation-newline-and-indent))
 
-  (evil-define-key 'normal haskell-mode-map
-    "o" 'haskell-evil-open-below
-    "O" 'haskell-evil-open-above))
+  (with-eval-after-load 'evil
+    (evil-define-key 'normal haskell-mode-map
+      "o" 'haskell-evil-open-below
+      "O" 'haskell-evil-open-above)))
 #+END_SRC
 
 ** Html
@@ -3468,11 +3478,12 @@ FIXME
 
   ;; TODO: Replace with `embark' (probably).
   ;; TODO: Use `corfu' and `cape' rather than direct call.
-  (evil-define-key 'insert 'global
-    (kbd "C-y") #'tempel-complete
-    ;; (kbd "C-l") #'tempel-insert
-    ;; (kbd "C-t") #'tempel-expand
-    )
+  (with-eval-after-load 'evil
+    (evil-define-key 'insert 'global
+      (kbd "C-y") #'tempel-complete
+      ;; (kbd "C-l") #'tempel-insert
+      ;; (kbd "C-t") #'tempel-expand
+      ))
 
   ;; ;; FIXME: not working since it's not a mode?
   ;; (evil-define-key 'insert 'tempel-map
@@ -3821,37 +3832,38 @@ Add the followings to the org file header:
 
 #+BEGIN_SRC elisp
 ;; paragraph move
-(evil-define-key 'normal org-mode-map
-  "{" #'evil-backward-paragraph
-  "}" #'evil-forward-paragraph)
+(with-eval-after-load 'evil
+  (evil-define-key 'normal org-mode-map
+    "{" #'evil-backward-paragraph
+    "}" #'evil-forward-paragraph)
 
-(evil-define-key 'visual org-mode-map
-  "{" #'evil-backward-paragraph
-  "}" #'evil-forward-paragraph)
+  (evil-define-key 'visual org-mode-map
+    "{" #'evil-backward-paragraph
+    "}" #'evil-forward-paragraph)
 
-;; shift-left/right in insert mode
-(evil-define-key 'insert org-mode-map
-  (kbd "S-<left>") #'org-shiftleft
-  (kbd "S-<right>") #'org-shiftright)
+  ;; shift-left/right in insert mode
+  (evil-define-key 'insert org-mode-map
+    (kbd "S-<left>") #'org-shiftleft
+    (kbd "S-<right>") #'org-shiftright)
 
-;; fold
-(evil-define-key 'normal org-mode-map
-  "za" #'org-cycle
-  "zR" #'org-fold-show-all
-  ;; close/open
-  "zC" #'org-fold-hide-sublevels
-  "zO" #'org-fold-show-subtree
-  ;; fold at level
-  "z1" (_fn (outline-hide-sublevels 1))
-  "z2" (_fn (outline-hide-sublevels 2))
-  "z3" (_fn (outline-hide-sublevels 3))
-  "z4" (_fn (outline-hide-sublevels 4))
-  "z5" (_fn (outline-hide-sublevels 5))
-  "z6" (_fn (outline-hide-sublevels 6))
-  "z7" (_fn (outline-hide-sublevels 7))
-  "z8" (_fn (outline-hide-sublevels 8))
-  "z9" (_fn (outline-hide-sublevels 9))
-  "z0" #'evil-open-folds)
+  ;; fold
+  (evil-define-key 'normal org-mode-map
+    "za" #'org-cycle
+    "zR" #'org-fold-show-all
+    ;; close/open
+    "zC" #'org-fold-hide-sublevels
+    "zO" #'org-fold-show-subtree
+    ;; fold at level
+    "z1" (_fn (outline-hide-sublevels 1))
+    "z2" (_fn (outline-hide-sublevels 2))
+    "z3" (_fn (outline-hide-sublevels 3))
+    "z4" (_fn (outline-hide-sublevels 4))
+    "z5" (_fn (outline-hide-sublevels 5))
+    "z6" (_fn (outline-hide-sublevels 6))
+    "z7" (_fn (outline-hide-sublevels 7))
+    "z8" (_fn (outline-hide-sublevels 8))
+    "z9" (_fn (outline-hide-sublevels 9))
+    "z0" #'evil-open-folds))
 #+END_SRC
 
 ** Diagrams
@@ -3967,18 +3979,19 @@ Add the followings to the org file header:
 ** Org key bindings
 
 #+BEGIN_SRC elisp
-(evil-define-key 'normal org-mode-map
-  ;; " ol" #'org-roam-buffer-toggle
-  ;; " of" #'org-roam-node-find
-  ;; " og" #'org-roam-graph
-  ;; " oi" #'org-roam-node-insert
-  ;; " oc" #'org-roam-capture
-  ;; " oj" #'org-roam-dailies-capture-today
-  ;; " os" #'org-roam-db-sync
-  ;; " ota" #'org-roam-tag-add
-  ;; " otm" #'org-roam-tag-remove
-  " oz" #'org-zenn-export-buffer-to-book
-  " oq" #'org-qiita-export-buffer-to-book)
+(with-eval-after-load 'evil
+  (evil-define-key 'normal org-mode-map
+    ;; " ol" #'org-roam-buffer-toggle
+    ;; " of" #'org-roam-node-find
+    ;; " og" #'org-roam-graph
+    ;; " oi" #'org-roam-node-insert
+    ;; " oc" #'org-roam-capture
+    ;; " oj" #'org-roam-dailies-capture-today
+    ;; " os" #'org-roam-db-sync
+    ;; " ota" #'org-roam-tag-add
+    ;; " otm" #'org-roam-tag-remove
+    " oz" #'org-zenn-export-buffer-to-book
+    " oq" #'org-qiita-export-buffer-to-book))
 #+END_SRC
 
 ** org-re-reveal
@@ -4335,10 +4348,11 @@ Not works on =tmux=.
 
 (toy/global-mode)
 
-(dolist (state '(normal visual insert))
-  (evil-make-intercept-map
-   (evil-get-auxiliary-keymap toy/global-mode-map state t t)
-   state))
+(with-eval-after-load 'evil
+  (dolist (state '(normal visual insert))
+    (evil-make-intercept-map
+     (evil-get-auxiliary-keymap toy/global-mode-map state t t)
+     state)))
 #+END_SRC
 
 ** Evil fix
@@ -4348,17 +4362,19 @@ Not works on =tmux=.
 https://github.com/noctuid/evil-guide#use-evil-everywhere
 
 #+BEGIN_SRC elisp
-(setopt evil-emacs-state-modes nil
-        evil-insert-state-modes nil
-        evil-motion-state-modes nil)
+(with-eval-after-load 'evil
+  (setopt evil-emacs-state-modes nil
+          evil-insert-state-modes nil
+          evil-motion-state-modes nil))
 #+END_SRC
 
 *** Help mode
 
 #+BEGIN_SRC elisp
-(evil-define-key 'normal help-mode-map
-  "q" #'kill-current-buffer
-  "Q" #'evil-delete-buffer)
+(with-eval-after-load 'evil
+  (evil-define-key 'normal help-mode-map
+    "q" #'kill-current-buffer
+    "Q" #'evil-delete-buffer))
 #+END_SRC
 
 *** Word policy
@@ -4450,19 +4466,20 @@ Returns the point on jump or nil on failure."
 #+BEGIN_SRC elisp
 ;; seems like we can't use keyboard macros for these mappings (?)
 
-;; `x' -> `"_x'
-(evil-define-operator toy/null-x (beg end type register)
-  :motion evil-forward-char
-  (interactive "<R><x>")
-  (evil-delete beg end type ?_))
-(keymap-set evil-normal-state-map "x" 'toy/null-x)
+(with-eval-after-load 'evil
+  ;; `x' -> `"_x'
+  (evil-define-operator toy/null-x (beg end type register)
+    :motion evil-forward-char
+    (interactive "<R><x>")
+    (evil-delete beg end type ?_))
+  (keymap-set evil-normal-state-map "x" 'toy/null-x)
 
-;; `s' -> `"_s' (use `d' to copy to the register)
-(evil-define-operator toy/null-s (beg end type register)
-  :motion evil-forward-char
-  (interactive "<R><x>")
-  (evil-change beg end type ?_))
-(keymap-set evil-normal-state-map "s" 'toy/null-s)
+  ;; `s' -> `"_s' (use `d' to copy to the register)
+  (evil-define-operator toy/null-s (beg end type register)
+    :motion evil-forward-char
+    (interactive "<R><x>")
+    (evil-change beg end type ?_))
+  (keymap-set evil-normal-state-map "s" 'toy/null-s))
 
 ;; more generic helper: https://github.com/syl20bnr/spacemacs/issues/6977#issuecomment-24^4014379
 #+END_SRC
@@ -4474,13 +4491,14 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 #+BEGIN_SRC elisp
 ;; `X' -> `"_D'
 ;; FIXME: not an operator?
-(evil-define-operator toy/null-X (beg end type register)
-  :motion evil-end-of-line-or-visual-line
-  (interactive "<R><x>")
-  ;; works anyways
-  (evil-use-register "_")
-  (evil-delete-line beg end type ?_))
-(keymap-set evil-normal-state-map "X" 'toy/null-X)
+(with-eval-after-load 'evil
+  (evil-define-operator toy/null-X (beg end type register)
+    :motion evil-end-of-line-or-visual-line
+    (interactive "<R><x>")
+    ;; works anyways
+    (evil-use-register "_")
+    (evil-delete-line beg end type ?_))
+  (keymap-set evil-normal-state-map "X" 'toy/null-X))
 #+END_SRC
 
 *** Center cursor on search
@@ -4521,29 +4539,31 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 
 #+BEGIN_SRC elisp
 ;; TODO: why can't use evil-define-key?
-(keymap-set evil-ex-completion-map "C-f" 'forward-char)
-(keymap-set evil-ex-completion-map "C-b" 'backward-char)
-(keymap-set evil-ex-completion-map "C-a" 'move-beginning-of-line)
-(keymap-set evil-ex-completion-map "C-e" 'move-end-of-line)
+(with-eval-after-load 'evil
+  (keymap-set evil-ex-completion-map "C-f" 'forward-char)
+  (keymap-set evil-ex-completion-map "C-b" 'backward-char)
+  (keymap-set evil-ex-completion-map "C-a" 'move-beginning-of-line)
+  (keymap-set evil-ex-completion-map "C-e" 'move-end-of-line)
 
-(keymap-set evil-ex-completion-map "C-d" 'evil-delete-char)
-(keymap-set evil-ex-completion-map "C-h" 'evil-delete-backward-char)
-(keymap-set evil-ex-completion-map "C-k" 'evil-delete-line)
-(keymap-set evil-ex-completion-map "C-u" 'toy/backward-kill-line)
+  (keymap-set evil-ex-completion-map "C-d" 'evil-delete-char)
+  (keymap-set evil-ex-completion-map "C-h" 'evil-delete-backward-char)
+  (keymap-set evil-ex-completion-map "C-k" 'evil-delete-line)
+  (keymap-set evil-ex-completion-map "C-u" 'toy/backward-kill-line))
 #+END_SRC
 
 *** Insert mode
 
 #+BEGIN_SRC elisp
-(evil-define-key 'insert 'global
-  "\C-a" #'evil-first-non-blank
-  "\C-e" #'end-of-line
-  "\C-f" #'evil-forward-char
-  "\C-b" #'evil-backward-char
-  "\C-d" #'evil-delete-char
-  "\C-h" #'evil-delete-backward-char
-  "\C-k" 'evil-delete-line
-  "\C-u" #'toy/backward-kill-line)
+(with-eval-after-load 'evil
+  (evil-define-key 'insert 'global
+    "\C-a" #'evil-first-non-blank
+    "\C-e" #'end-of-line
+    "\C-f" #'evil-forward-char
+    "\C-b" #'evil-backward-char
+    "\C-d" #'evil-delete-char
+    "\C-h" #'evil-delete-backward-char
+    "\C-k" 'evil-delete-line
+    "\C-u" #'toy/backward-kill-line))
 #+END_SRC
 
 *** =undo-tree=
@@ -4561,12 +4581,13 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 ** a
 
 #+BEGIN_SRC elisp
-(evil-define-key 'normal 'toy/global-mode-map
-  " a" #'avy-goto-char
-  ;; " aa" #'avy-goto-char
-  ;; " ad" #'avy-goto-word1
-  ;; " aw" #'ace-window
-  )
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    " a" #'avy-goto-char
+    ;; " aa" #'avy-goto-char
+    ;; " ad" #'avy-goto-word1
+    ;; " aw" #'ace-window
+    ))
 #+END_SRC
 
 ** =browse-at-remote=
@@ -4576,10 +4597,11 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 
 ;; TODO: replace with `embark'
 ;; TODO: store local/upstream for org mode etc.
-(evil-define-key 'normal 'toy/global-mode-map
-  ;; open link
-  "gB" #'browse-url
-  "gR" #'browse-at-remote)
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    ;; open link
+    "gB" #'browse-url
+    "gR" #'browse-at-remote))
 #+END_SRC
 
 ** Leaders
@@ -4612,47 +4634,50 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 *** Main
 
 #+BEGIN_SRC elisp
-(evil-define-key 'normal 'toy/global-mode-map
-  " ;" #'shell-command
-  " *" #'toy/search-forward
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    " ;" #'shell-command
+    " *" #'toy/search-forward
 
-  " k" #'kill-current-buffer    ;; kill buffer
-  " K" #'evil-delete-buffer  ;; kill buffer and :qclose the window
+    " k" #'kill-current-buffer    ;; kill buffer
+    " K" #'evil-delete-buffer  ;; kill buffer and :qclose the window
 
-  " q" #'toy/evil-quit       ;; close window, tab or frame
-  " Q" #'tab-bar-close-tab   ;; close tab
-  ;; NOTE: more tab keys in `toy/hydra-window` (SPC w)
+    " q" #'toy/evil-quit       ;; close window, tab or frame
+    " Q" #'tab-bar-close-tab   ;; close tab
+    ;; NOTE: more tab keys in `toy/hydra-window` (SPC w)
 
-  ;; zen/zoom
-  " zz" #'olivetti-mode
-  " zx" #'zoom-window-zoom
-  " zd" #'darkroom-mode
+    ;; zen/zoom
+    " zz" #'olivetti-mode
+    " zx" #'zoom-window-zoom
+    " zd" #'darkroom-mode
 
-  " w" #'toy/hydra-window/body
-  " t" #'toy/hydra-tab/body
-  ;; " o" #'toy/hydra-org/body
-  )
+    " w" #'toy/hydra-window/body
+    " t" #'toy/hydra-tab/body
+    ;; " o" #'toy/hydra-org/body
+    ))
 #+END_SRC
 
 *** Find
 
 #+BEGIN_SRC elisp
-(evil-define-key 'normal 'toy/global-mode-map
-  ;; `projectile-*`
-  " fc" #'projectile-invalidate-cache
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    ;; `projectile-*`
+    " fc" #'projectile-invalidate-cache
 
-  ;; `tab-bar-*` (Emacs 27)
-  " ft" #'tab-bar-switch-to-tab
+    ;; `tab-bar-*` (Emacs 27)
+    " ft" #'tab-bar-switch-to-tab
 
-  " fg" #'centaur-tabs-switch-group
-  )
+    " fg" #'centaur-tabs-switch-group
+    ))
 #+END_SRC
 
 *** Japanese
 
 #+BEGIN_SRC elisp
-(keymap-set evil-read-key-map "C-j" "、")
-(keymap-set evil-read-key-map "C-l" "。")
+(with-eval-after-load 'evil
+  (keymap-set evil-read-key-map "C-j" "、")
+  (keymap-set evil-read-key-map "C-l" "。"))
 #+END_SRC
 
 *** Magit bindings
@@ -4670,11 +4695,12 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
   (tab-new)
   (toy/magit-frame))
 
-(evil-define-key 'normal 'toy/global-mode-map
-  "  r" #'exit-minibuffer ; reset Evil
-  "  g" #'magit
-  "  G" #'toy/magit-frame
-  "  T" #'toy/magit-tab)
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    "  r" #'exit-minibuffer ; reset Evil
+    "  g" #'magit
+    "  G" #'toy/magit-frame
+    "  T" #'toy/magit-tab))
 #+END_SRC
 
 *** org mappings
@@ -4682,22 +4708,23 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 TODO: merge all
 
 #+BEGIN_SRC elisp
-(evil-define-key 'normal 'toy/global-mode-map
-  " ol" #' org-store-link
-  ;; TODO: copy upstream link URL instead
-  " oL" #' org-insert-link
-  " oc" #' org-capture
-  " oa" #' (lambda () (interactive) (org-agenda-list))
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    " ol" #' org-store-link
+    ;; TODO: copy upstream link URL instead
+    " oL" #' org-insert-link
+    " oc" #' org-capture
+    " oa" #' (lambda () (interactive) (org-agenda-list))
 
-  " ob" #'org-switchb
-  " or" #' org-refile
-  ;; TODO: roam
+    " ob" #'org-switchb
+    " or" #' org-refile
+    ;; TODO: roam
 
-  " oj" #' org-clock-goto
-  " oo" #' org-clock-out
+    " oj" #' org-clock-goto
+    " oo" #' org-clock-out
 
-  ;; toggle
-  " otl" #'org-toggle-link-display)
+    ;; toggle
+    " otl" #'org-toggle-link-display))
 #+END_SRC
 
 *** Reset
@@ -4723,9 +4750,10 @@ TODO: merge all
 
   (recenter))
 
-(evil-define-key 'normal 'toy/global-mode-map
-  "   x" #'toy/reset
-  )
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    "   x" #'toy/reset
+    ))
 #+END_SRC
 
 *** Sidebars
@@ -4738,16 +4766,17 @@ TODO: merge all
   (with-selected-window (get-buffer-window)
     (lsp-ui-imenu)))
 
-(evil-define-key 'normal 'toy/global-mode-map
-  ;; @Sidebar
-  " ni" #'toy/sidebar-imenu-focus
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    ;; @Sidebar
+    " ni" #'toy/sidebar-imenu-focus
 
-  " nn" #'toy/neo-proj
-  " nr" #'neotree-refresh
-  " nt" #'neotree-toggle
-  " nf" #'neotree-find
-  " nq" #'neotree-quick-look
-  )
+    " nn" #'toy/neo-proj
+    " nr" #'neotree-refresh
+    " nt" #'neotree-toggle
+    " nf" #'neotree-find
+    " nq" #'neotree-quick-look
+    ))
 #+END_SRC
 
 #+BEGIN_SRC elisp
@@ -4765,10 +4794,11 @@ TODO: merge all
   (delete-region 1 (line-end-position)))
 
 ;; t[r]anslate
-(evil-define-key 'normal 'toy/global-mode-map
-  " rb" #'toy/tr-buf
-  " rk" #'google-translate-at-point
-  )
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    " rb" #'toy/tr-buf
+    " rk" #'google-translate-at-point
+    ))
 #+END_SRC
 
 ** Outline
@@ -4789,13 +4819,14 @@ TODO: merge all
 ** Save
 
 #+BEGIN_SRC elisp
-(evil-define-key 'insert 'global
-  "\C-s" (_fn (evil-force-normal-state)
-              (save-buffer)))
+(with-eval-after-load 'evil
+  (evil-define-key 'insert 'global
+    "\C-s" (_fn (evil-force-normal-state)
+                (save-buffer)))
 
-(evil-define-key 'replace 'global
-  "\C-s" (_fn (evil-force-normal-state)
-              (save-buffer)))
+  (evil-define-key 'replace 'global
+    "\C-s" (_fn (evil-force-normal-state)
+                (save-buffer))))
 #+END_SRC
 
 ** SKK (ddskk)
@@ -4910,8 +4941,9 @@ $ git clone git@github.com:skk-dev/ddskk
 ** Toggle comments
 
 #+BEGIN_SRC elisp
-(evil-define-key '(normal visual) 'global
-    " /" 'evilnc-comment-or-uncomment-lines)
+(with-eval-after-load 'evil
+  (evil-define-key '(normal visual) 'global
+      " /" 'evilnc-comment-or-uncomment-lines))
 #+END_SRC
 
 ** Unimpaired
@@ -4968,43 +5000,44 @@ FIXME: why skipped?
 #+END_SRC
 
 #+BEGIN_SRC elisp
-(evil-define-key 'normal 'toy/global-mode-map
-  ;; cycle through buffers
-  "[b" (_fn (toy/run-with-non-dedicated #'centaur-tabs-backward))
-  "]b" (_fn (toy/run-with-non-dedicated #'centaur-tabs-forward))
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    ;; cycle through buffers
+    "[b" (_fn (toy/run-with-non-dedicated #'centaur-tabs-backward))
+    "]b" (_fn (toy/run-with-non-dedicated #'centaur-tabs-forward))
 
-  ;; "[g" #'centaur-tabs-backward-group
-  ;; "]g" #'centaur-tabs-forward-group
-  "[g" (_fn (toy/skip-star #'centaur-tabs-backward-group))
-  "]g" (_fn (toy/skip-star #'centaur-tabs-forward-group))
+    ;; "[g" #'centaur-tabs-backward-group
+    ;; "]g" #'centaur-tabs-forward-group
+    "[g" (_fn (toy/skip-star #'centaur-tabs-backward-group))
+    "]g" (_fn (toy/skip-star #'centaur-tabs-forward-group))
 
-  "[{" #'centaur-tabs-move-current-tab-to-left
-  "]}" #'centaur-tabs-move-current-tab-to-right
+    "[{" #'centaur-tabs-move-current-tab-to-left
+    "]}" #'centaur-tabs-move-current-tab-to-right
 
-  "[t" #'tab-bar-switch-to-prev-tab
-  "]t" #'tab-bar-switch-to-next-tab
-  "[T" #'toy/tab-move-left   ;; NOTE: defined in `hydra.el`
-  "]T" #'toy/tab-move-right  ;; NOTE: defined in `hydra.el`
+    "[t" #'tab-bar-switch-to-prev-tab
+    "]t" #'tab-bar-switch-to-next-tab
+    "[T" #'toy/tab-move-left   ;; NOTE: defined in `hydra.el`
+    "]T" #'toy/tab-move-right  ;; NOTE: defined in `hydra.el`
 
-  ;; goto previous/next hunk and center cursor
-  "[c" (_fn (diff-hl-previous-hunk) (recenter))
-  "]c" (_fn (diff-hl-next-hunk) (recenter))
+    ;; goto previous/next hunk and center cursor
+    "[c" (_fn (diff-hl-previous-hunk) (recenter))
+    "]c" (_fn (diff-hl-next-hunk) (recenter))
 
-  ;; go to next/previous error and center the cursor
-  "[l" (_fn (previous-error) (recenter))
-  "]l" (_fn (next-error) (recenter))
+    ;; go to next/previous error and center the cursor
+    "[l" (_fn (previous-error) (recenter))
+    "]l" (_fn (next-error) (recenter))
 
-  ;; swap lines
-  "[e" (_fn (toy/swap-line-up))
-  "]e" (_fn (toy/swap-line-down))
+    ;; swap lines
+    "[e" (_fn (toy/swap-line-up))
+    "]e" (_fn (toy/swap-line-down))
 
-  ;; insert newline keeping the cursor position
-  "[ " (_fn  (save-excursion (evil-insert-newline-above)))
-  "] " (_fn  (save-excursion (evil-insert-newline-below)))
+    ;; insert newline keeping the cursor position
+    "[ " (_fn  (save-excursion (evil-insert-newline-above)))
+    "] " (_fn  (save-excursion (evil-insert-newline-below)))
 
-  ;; cycle through windows
-  "[w" #'evil-window-prev
-  "]w" #'evil-window-next)
+    ;; cycle through windows
+    "[w" #'evil-window-prev
+    "]w" #'evil-window-next))
 #+END_SRC
 
 ** M-x
@@ -5019,11 +5052,12 @@ FIXME: why skipped?
        ,@body
        )))
 
-(evil-define-key 'normal 'toy/global-mode-map
-  " :" #'execute-extended-command)
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    " :" #'execute-extended-command)
 
-(evil-define-key 'visual 'toy/global-mode-map
-  " :" #'execute-extended-command)
+  (evil-define-key 'visual 'toy/global-mode-map
+    " :" #'execute-extended-command))
 #+END_SRC
 
 * Key mappings (consult)
@@ -5045,73 +5079,76 @@ TODO: merge
   (require 'consult)
   (consult-ripgrep (consult--project-root) " . "))
 
-(evil-define-key 'normal 'toy/global-mode-map
-  " v" (lambda () (interactive) (when (toy/vf) (toy/smart-recenter)))
-  " V" (lambda () (interactive) (when (toy/vF) (toy/smart-recenter)))
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    " v" (lambda () (interactive) (when (toy/vf) (toy/smart-recenter)))
+    " V" (lambda () (interactive) (when (toy/vF) (toy/smart-recenter)))
 
-  ;; " ff" (lambda () (interactive) (consult-find-file-with-preview default-directory))
-  ;; " ff" (_cd find-file)
-  ;; " ff" (_cd (call-interactively #'find-file))
-  " ff" #'find-file
+    ;; " ff" (lambda () (interactive) (consult-find-file-with-preview default-directory))
+    ;; " ff" (_cd find-file)
+    ;; " ff" (_cd (call-interactively #'find-file))
+    " ff" #'find-file
 
-  " fF" #'toy/proj-find
-  ;; FIXME: not working
-  "SPC C-o" #'toy/proj-find
-  " fO" (lambda ()
-          (interactive)
-          (let ((default-directory (concat org-directory "/")))
-            (call-interactively #'find-file)))
-  " fb" #'consult-buffer
-  ;; " fB" #'consult-buffer-other-window
-  " fB" #'consult-bookmark
-  ;; " fB" #'org-switchb
+    " fF" #'toy/proj-find
+    ;; FIXME: not working
+    "SPC C-o" #'toy/proj-find
+    " fO" (lambda ()
+            (interactive)
+            (let ((default-directory (concat org-directory "/")))
+              (call-interactively #'find-file)))
+    " fb" #'consult-buffer
+    ;; " fB" #'consult-buffer-other-window
+    " fB" #'consult-bookmark
+    ;; " fB" #'org-switchb
 
-  " fr" #'consult-recent-file
-  " fh" #'consult-history
+    " fr" #'consult-recent-file
+    " fh" #'consult-history
 
-  " fl" #'consult-line
-  " fo" #'consult-outline
-  " fO" (lambda ()
-          (interactive)
-          (let ((default-directory (concat org-directory "/")))
-            (call-interactively #'find-file)))
+    " fl" #'consult-line
+    " fo" #'consult-outline
+    " fO" (lambda ()
+            (interactive)
+            (let ((default-directory (concat org-directory "/")))
+              (call-interactively #'find-file)))
 
-  " fi" #'consult-imenu
-  " fd" #'consult-lsp-diagnostics
-  " fs" #'consult-lsp-symbols
+    " fi" #'consult-imenu
+    " fd" #'consult-lsp-diagnostics
+    " fs" #'consult-lsp-symbols
 
-  ;; " fp" (lambda () (interactive) (call-interactively #'projectile-invalidate-cache) (projectile-switch-project))
-  " fp" #'projectile-switch-project
-  " fG" #'consult-ghq-find
-  " fD" #'consult-dir
-  " fE" #'consult-flycheck
+    ;; " fp" (lambda () (interactive) (call-interactively #'projectile-invalidate-cache) (projectile-switch-project))
+    " fp" #'projectile-switch-project
+    " fG" #'consult-ghq-find
+    " fD" #'consult-dir
+    " fE" #'consult-flycheck
 
-  ;; evil
-  ;; " fm" #'consult-evil-marks
-  ;; " fr" #'consult-evil-registers
-  " fm" #'consult-mark
-  " fM" #'consult-global-mark
-  " fr" #'consult-register
-  )
+    ;; evil
+    ;; " fm" #'consult-evil-marks
+    ;; " fr" #'consult-evil-registers
+    " fm" #'consult-mark
+    " fM" #'consult-global-mark
+    " fr" #'consult-register
+    ))
 #+END_SRC
 
 ** Grep/Git
 
 #+BEGIN_SRC elisp
-(evil-define-key 'normal 'toy/global-mode-map
-  " gr"
-  (lambda ()
-    (interactive)
-    (let ((this-command 'consult-ripgrep))
-      (consult-ripgrep "." " . ")))
-  " gR" #'toy/proj-grep
-  " gf" #'magit-log-buffer-file
-  " gb" #'magit-blame-echo
-  " gq" #'magit-blame-quit)
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    " gr"
+    (lambda ()
+      (interactive)
+      (let ((this-command 'consult-ripgrep))
+        (consult-ripgrep "." " . ")))
+    " gR" #'toy/proj-grep
+    " gf" #'magit-log-buffer-file
+    " gb" #'magit-blame-echo
+    " gq" #'magit-blame-quit)
 
-(keymap-set minibuffer-local-map "C-a" #'evil-first-non-blank)
+  (keymap-set minibuffer-local-map "C-a" #'evil-first-non-blank))
 (keymap-set minibuffer-local-map "C-e" #'end-of-line)
-(keymap-set minibuffer-local-map "C-r" #'evil-paste-from-register)
+(with-eval-after-load 'evil
+  (keymap-set minibuffer-local-map "C-r" #'evil-paste-from-register))
 
 ;; NOTE: The default key bindings for going up directory are `M-backspace' and `C-backspace', and
 ;; they don't work well. `M-backspace' is delete on macOS and `C-backspace' is interpreted as `C-h'
