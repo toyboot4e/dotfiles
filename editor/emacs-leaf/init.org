@@ -4033,7 +4033,26 @@ Add the followings to the org file header:
 
 #+BEGIN_SRC elisp
 (leaf org-ai
-  :hook (org-mode-hook . org-ai-mode)
+  :commands org-ai-mode
+  :init
+  ;; perf: load org-ai only for buffers with AI blocks, or on `C-c C-c' in one
+  (defun toy/org-ai-block-p ()
+    (cl-loop for el = (org-element-lineage (org-element-context) '(special-block) t)
+             then (org-element-lineage el '(special-block))
+             while el
+             thereis (string-equal-ignore-case (org-element-property :type el) "ai")))
+  (defun toy/maybe-org-ai-mode ()
+    (when (save-excursion
+            (goto-char (point-min))
+            (let ((case-fold-search t))
+              (re-search-forward "^[ \t]*#\\+begin_ai\\_>" nil t)))
+      (org-ai-mode)))
+  (defun toy/org-ai-lazy-ctrl-c-ctrl-c ()
+    (when (and (not (bound-and-true-p org-ai-mode)) (toy/org-ai-block-p))
+      (org-ai-mode)
+      (org-ai-ctrl-c-ctrl-c)))
+  (add-hook 'org-mode-hook #'toy/maybe-org-ai-mode)
+  (add-hook 'org-ctrl-c-ctrl-c-hook #'toy/org-ai-lazy-ctrl-c-ctrl-c)
   ;; :custom (org-ai-default-chat-model . "gpt-4o-mini")
   :custom (org-ai-default-chat-model . "gpt-4o")
   ;; :custom (org-ai-default-chat-model . "gpt-5")
