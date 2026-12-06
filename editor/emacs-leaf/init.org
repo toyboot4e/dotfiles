@@ -54,7 +54,7 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
 
 *** Deferred setup
 
-Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the first redisplay, one per timer tick.
+Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the first redisplay, one per timer tick. Files named on the command line open before that, so setup they need goes in =toy/defer-unless-visiting=.
 
 #+BEGIN_SRC elisp
 (defvar toy/deferred nil)
@@ -65,6 +65,21 @@ Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the
   `(if toy/deferred-started
        (progn ,@body)
      (setq toy/deferred (nconc toy/deferred (list (lambda () ,@body))))))
+
+(defvar toy/visiting-args-p
+  (let ((opts-with-arg '("-f" "--funcall" "-l" "--load" "--eval" "--execute"
+                         "-L" "--directory" "-insert" "--insert"))
+        prev found)
+    (dolist (arg (cdr command-line-args) found)
+      (unless (or (string-prefix-p "-" arg) (string-prefix-p "+" arg)
+                  (member prev opts-with-arg))
+        (setq found t))
+      (setq prev arg)))
+  "Whether the command line visits files.")
+
+(defmacro toy/defer-unless-visiting (&rest body)
+  "Like `toy/defer', but run BODY now when the command line visits files."
+  `(if toy/visiting-args-p (progn ,@body) (toy/defer ,@body)))
 
 (defun toy/run-deferred ()
   (when toy/deferred
@@ -1611,7 +1626,7 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
 #+BEGIN_SRC elisp
 (leaf editorconfig
   :config
-  (editorconfig-mode 1))
+  (toy/defer-unless-visiting (editorconfig-mode 1)))
 #+END_SRC
 
 ** Emmet
@@ -1634,7 +1649,7 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
 #+BEGIN_SRC elisp
 (leaf envrc
   :config
-  (envrc-global-mode))
+  (toy/defer-unless-visiting (envrc-global-mode)))
 #+END_SRC
 
 ** Flycheck
