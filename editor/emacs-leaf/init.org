@@ -1216,6 +1216,11 @@ Easy motion style jump.
 ** Centaur-tabs
 
 #+BEGIN_SRC elisp
+;; Reserve the tab line from the first frame: centaur-tabs loads later, after projectile
+(setq-default tab-line-format "")
+(set-face-attribute 'tab-line nil :inherit nil :box nil :overline nil :underline nil
+                    :background (doom-color 'bg-alt))
+
 (leaf centaur-tabs
   :url "https://github.com/ema2159/centaur-tabs"
   :after projectile
@@ -1233,6 +1238,14 @@ Easy motion style jump.
   ;; :custom (centaur-tabs-buffer-groups-function function centaur-tabs-projectile-buffer-groups)
 
   :config
+  ;; The tab line's foreground is its background color, so icons without a color face
+  ;; (dired's, for one) are invisible
+  (defun toy/centaur-tabs-icon-default-color (icon)
+    (let ((face (and (stringp icon) (get-text-property 0 'face icon))))
+      (if (and (consp face) (not (plist-get face :inherit)))
+          (propertize icon 'face (append face '(:inherit default)))
+        icon)))
+  (advice-add 'centaur-tabs--icon-for-buffer :filter-return #'toy/centaur-tabs-icon-default-color)
 
   (defun centaur-tabs-hide-tab (x)
     "Do no to show buffer X in tabs."
