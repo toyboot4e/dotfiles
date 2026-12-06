@@ -5224,14 +5224,6 @@ TODO: merge
   :hook  (doc-view-mode-hook . toy/on-pdf-view))
 #+END_SRC
 
-** Persistant scratch
-
-#+BEGIN_SRC elisp
-(leaf persistent-scratch
-  :config
-  (toy/defer (persistent-scratch-setup-default)))
-#+END_SRC
-
 ** popup
 
 #+BEGIN_SRC elisp
