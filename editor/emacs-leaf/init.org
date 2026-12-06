@@ -1259,19 +1259,32 @@ Easy motion style jump.
   (defvar toy/diff-hl-refresh-interval 3
     "Minimum seconds between two `vc-refresh-state' calls per buffer.")
   (defun toy/diff-hl-stamp ()
-    "Modification times of the file and its repository's index and HEAD."
+    "Modification times of the file and its repository's index, HEAD and branch."
+    (require 'vc-git)
     (when-let* ((root (vc-git-root buffer-file-name))
                 (dotgit (expand-file-name ".git" root))
                 (gitdir (if (file-directory-p dotgit)
                             dotgit
-                          (with-temp-buffer
-                            (insert-file-contents dotgit)
-                            (and (re-search-forward "^gitdir: \\(.+\\)$" nil t)
-                                 (expand-file-name (match-string 1) root))))))
-      (mapcar (lambda (f) (file-attribute-modification-time (file-attributes f)))
-              (list buffer-file-name
-                    (expand-file-name "index" gitdir)
-                    (expand-file-name "HEAD" gitdir)))))
+                          (toy/diff-hl-read-match dotgit "^gitdir: \\(.+\\)$" root))))
+      (let* ((head (expand-file-name "HEAD" gitdir))
+             (commondir (expand-file-name "commondir" gitdir))
+             ;; Branch refs and packed-refs live in the main repository, not in a worktree's gitdir
+             (common (if (file-exists-p commondir)
+                         (toy/diff-hl-read-match commondir "^\\(.+\\)$" gitdir)
+                       gitdir))
+             (ref (toy/diff-hl-read-match head "^ref: \\(.+\\)$" common)))
+        (mapcar (lambda (f) (and f (file-attribute-modification-time (file-attributes f))))
+                (list buffer-file-name
+                      (expand-file-name "index" gitdir)
+                      head
+                      ref
+                      (expand-file-name "packed-refs" common))))))
+  (defun toy/diff-hl-read-match (file regexp dir)
+    "The first REGEXP group in FILE, expanded from DIR."
+    (with-temp-buffer
+      (insert-file-contents file)
+      (and (re-search-forward regexp nil t)
+           (expand-file-name (match-string 1) dir))))
   (defun toy/diff-hl-refresh-buffer (&optional force)
     (when (and buffer-file-name diff-hl-mode
                (or force
