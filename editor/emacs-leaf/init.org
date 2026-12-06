@@ -521,7 +521,9 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
 
 #+BEGIN_SRC elisp
 (setopt recentf-max-saved-items 1000)
-(recentf-mode 1)
+;; perf: silence its loading and cleanup messages
+(let ((inhibit-message t))
+  (recentf-mode 1))
 #+END_SRC
 
 *** Display duplicate file names as =file<parent-directory>=
