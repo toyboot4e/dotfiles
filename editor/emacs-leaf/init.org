@@ -66,6 +66,12 @@ Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the
        (progn ,@body)
      (setq toy/deferred (nconc toy/deferred (list (lambda () ,@body))))))
 
+(defmacro toy/defer-first (&rest body)
+  "Like `toy/defer', but run BODY before the other deferred bodies."
+  `(if toy/deferred-started
+       (progn ,@body)
+     (push (lambda () ,@body) toy/deferred)))
+
 (defvar toy/visiting-args-p
   (let ((opts-with-arg '("-f" "--funcall" "-l" "--load" "--eval" "--execute"
                          "-L" "--directory" "-insert" "--insert"))
@@ -531,8 +537,9 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
 #+BEGIN_SRC elisp
 (leaf evil
   :init
-  ;; perf: load evil after the first frame (~130ms)
-  (toy/defer (evil-mode 1))
+  ;; perf: load evil after the first frame (~130ms), ahead of other deferred setup so that
+  ;; keys typed early reach evil
+  (toy/defer-first (evil-mode 1))
   :custom
   (;; free `z` for background
    (evil-toggle-key . "")
