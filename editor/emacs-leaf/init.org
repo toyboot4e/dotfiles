@@ -258,6 +258,8 @@ Startup loads =init.elc=. =just tangle= rebuilds it right after tangling. Otherw
 
 ;; Soft: on a fresh `elpa', evil is installed later by `(leaf evil)'
 (eval-when-compile
+  ;; Uncompiled init.el runs this at load, and `evil-collection' needs it nil before evil loads
+  (setq evil-want-keybinding nil)
   (require 'evil nil t))
 #+END_SRC
 
@@ -903,7 +905,7 @@ TODO: forbid repeat command
         base-point offset pair mark imstack result)
     (save-excursion
       (move-end-of-line 1)
-      (setopt base-point (point)))
+      (setq base-point (point)))
 
     ;; Element = ("name" . marker)
     ;;         | ("submenu" ("name" . marker) ... )
@@ -981,12 +983,11 @@ TODO: forbid repeat command
 (defun toy/bottom-vterm ()
   (interactive)
   (let ((last-name nil))
-    (when (boundp 'vterm)
+    (when (boundp 'vterm-buffer-name)
       (setq last-name vterm-buffer-name))
     (setq vterm-buffer-name toy/bottom-vterm-buffer-name)
     (let ((buf (vterm--internal (lambda (_buf)))))
-      ;; restore `vterm-buffer-name7
-      (when last-name (setq vter-buffer-name last-name))
+      (when last-name (setq vterm-buffer-name last-name))
 
       (display-buffer-in-side-window buf '((side . bottom)))
       (let ((win (get-buffer-window buf)))
@@ -1024,14 +1025,11 @@ TODO: forbid repeat command
 #+BEGIN_SRC elisp
 (defun toy/last-message()
   "Retrieves the last echoed message from the `Messages' buffer"
-  (save-excursion
-    (set-buffer "*Messages*")
+  (with-current-buffer "*Messages*"
     (save-excursion
-      (forward-line (- 1 num))
-      (backward-char)
-      (let ((end (point)))
-        (forward-line 0)
-        (buffer-substring-no-properties (point) end)))))
+      (goto-char (point-max))
+      (skip-chars-backward "\n")
+      (buffer-substring-no-properties (line-beginning-position) (point)))))
 #+END_SRC
 
 ** Hacks
@@ -2093,8 +2091,8 @@ https://github.com/jscheid/prettier.el?tab=readme-ov-file#enabling-per-file--per
 (leaf ron-mode
   :mode (("\\.ron\\'" . ron-mode))
   :hook (ron-mode-hook lambda nil
-                       (setopt comment-start "// "
-                               comment-end "")))
+                       (setq-local comment-start "// "
+                                   comment-end "")))
 #+END_SRC
 
 ** RST
@@ -2211,8 +2209,8 @@ TODO
 (add-hook 'f90-mode-hook
           (lambda ()
             (interactive)
-            (setopt lsp-diagnostics-provider :none)
-            (setopt flycheck-gfortran-language-standard "f2018")
+            (setq-local lsp-diagnostics-provider :none)
+            (setq-local flycheck-gfortran-language-standard "f2018")
             (lsp-mode)
             (flycheck-mode)))
 #+END_SRC
@@ -3247,8 +3245,8 @@ https://github.com/armindarvish/consult-gh
   (advice-add #'marginalia-cycle :after
               (lambda ()
                 (let ((inhibit-message t))
-                  (customize-save-variable 'marginalia-annotator-registry
-                                           marginalia-annotator-registry))))
+                  (customize-save-variable 'marginalia-annotators
+                                           marginalia-annotators))))
 
   ;; annotate `projectile-switch-project'
   (add-to-list 'marginalia-prompt-categories '("Switch to project" . file))
@@ -3431,7 +3429,7 @@ FIXME
   ;;(add-to-list 'completion-at-point-functions #'cape-ispell)
   ;;(add-to-list 'completion-at-point-functions #'cape-dict)
   ;; ELisp
-  (add-to-list 'completion-at-point-functions #'cape-symbol)
+  (add-to-list 'completion-at-point-functions #'cape-elisp-symbol)
   ;;(add-to-list 'completion-at-point-functions #'cape-line)
   )
 #+END_SRC
@@ -3523,7 +3521,7 @@ FIXME
   :mode ("\\.org\\'" . org-mode)
   :hook
   ((org-mode-hook . toy/init-org)
-   (org-babel-after-execute . org-redisplay-inline-images))
+   (org-babel-after-execute-hook . org-link-preview-refresh))
   :custom
   ((org-directory . "~/org")
    (org-cycle-emulate-tab . nil)
@@ -3634,7 +3632,7 @@ FIXME
   (defun org-zenn-export-book-files (&optional org-dir)
     "`$org-dir' -> `$md-dir': `$zenn/books-org/$book' -> `$zenn/books/$book'"
     (interactive "sBook directory: ")
-    (setopt org-dir (expand-file-name (or org-dir ".")))
+    (setq org-dir (expand-file-name (or org-dir ".")))
     (let* ((book (file-name-nondirectory org-dir))
            (zenn (file-name-directory (directory-file-name (file-name-directory org-dir))))
            (md-dir (concat zenn "books/" book "/")))
@@ -4713,7 +4711,7 @@ TODO: merge all
   " oc" #' org-capture
   " oa" #' (lambda () (interactive) (org-agenda-list))
 
-  " ob" #' org-iswitchb
+  " ob" #'org-switchb
   " or" #' org-refile
   ;; TODO: roam
 
@@ -4731,7 +4729,7 @@ TODO: merge all
   "Kill most buffers"
   (interactive)
   (dolist (buf (buffer-list))
-    (let (name (buffer-name buf))
+    (let ((name (buffer-name buf)))
       (unless (or (string= name "*scratch*")
                   (string= name "*Messages*"))
         (kill-buffer buf)))))
@@ -5093,7 +5091,7 @@ TODO: merge
   " fB" #'consult-bookmark
   ;; " fB" #'org-switchb
 
-  " fr" #'consult-recentf
+  " fr" #'consult-recent-file
   " fh" #'consult-history
 
   " fl" #'consult-line
