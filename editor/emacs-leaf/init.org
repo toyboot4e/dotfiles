@@ -568,12 +568,13 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
   ;; this macro was copied from here: https://stackoverflow.com/a/22418983/4921402
   (eval-and-compile
     (defmacro define-and-bind-quoted-text-object (name key start-regex end-regex)
-      (let ((inner-name (make-symbol (concat "evil-inner-" name)))
-            (outer-name (make-symbol (concat "evil-a-" name))))
+      (let ((inner-name (intern (concat "toy/evil-inner-" name)))
+            (outer-name (intern (concat "toy/evil-a-" name))))
+        ;; `_type': `evil-define-text-object' shadows it with its own `type' binding
         `(progn
-           (evil-define-text-object ,inner-name (count &optional beg end type)
+           (evil-define-text-object ,inner-name (count &optional beg end _type)
              (evil-select-paren ,start-regex ,end-regex beg end type count nil))
-           (evil-define-text-object ,outer-name (count &optional beg end type)
+           (evil-define-text-object ,outer-name (count &optional beg end _type)
              (evil-select-paren ,start-regex ,end-regex beg end type count t))
            (keymap-set evil-inner-text-objects-map ,key #',inner-name)
            (keymap-set evil-outer-text-objects-map ,key #',outer-name)))))
@@ -1271,6 +1272,9 @@ Easy motion style jump.
 ** Diff-hl
 
 #+BEGIN_SRC elisp
+(defvar-local toy/diff-hl-last-refresh 0)
+(defvar-local toy/diff-hl-last-stamp nil)
+
 (leaf diff-hl
   :custom-face
   ;; (diff-hl-insert . '((t (:foreground "#87edb9" :background "#87edb9"))))
@@ -1285,8 +1289,6 @@ Easy motion style jump.
   (diff-hl-flydiff-mode)
   (defvar toy/diff-hl-refresh-interval 3
     "Minimum seconds between two `vc-refresh-state' calls per buffer.")
-  (defvar-local toy/diff-hl-last-refresh 0)
-  (defvar-local toy/diff-hl-last-stamp nil)
   (defun toy/diff-hl-stamp ()
     "Modification times of the file and its repository's index and HEAD."
     (when-let* ((root (vc-git-root buffer-file-name))
@@ -1453,7 +1455,7 @@ Easy motion style jump.
     'neotree-stretch-toggle)
 
   :defer-config
-  (defun neo-path--shorten (path length)
+  (defun neo-path--shorten (path _length)
     "Override `neotree' header string"
     (file-name-nondirectory
      (directory-file-name path)))
@@ -1538,23 +1540,27 @@ Easy motion style jump.
 ** rainbow-delimiters
 
 #+BEGIN_SRC elisp
+(define-globalized-minor-mode toy/global-rainbow-delimiters-mode rainbow-delimiters-mode
+  (lambda nil
+    (rainbow-delimiters-mode 1))
+  :group 'rainbow-delimiters)
+
 (leaf rainbow-delimiters
   :config
-  (define-globalized-minor-mode toy/global-rainbow-delimiters-mode rainbow-delimiters-mode
-    (lambda nil
-      (rainbow-delimiters-mode 1)))
   (toy/defer (toy/global-rainbow-delimiters-mode 1)))
 #+END_SRC
 
 ** rainbow-mode
 
 #+BEGIN_SRC elisp
+(define-globalized-minor-mode toy/global-rainbow-mode rainbow-mode
+  (lambda nil
+    (rainbow-mode 1))
+  :group 'rainbow)
+
 (leaf rainbow-mode
   :doc "show color codes like this: #c0b18b"
   :config
-  (define-globalized-minor-mode toy/global-rainbow-mode rainbow-mode
-    (lambda nil
-      (rainbow-mode 1)))
   (toy/defer (toy/global-rainbow-mode 1)))
 #+END_SRC
 
@@ -1900,11 +1906,14 @@ FIXME: Not working under Evil
 ;; https://zenn.dev/craneduck/articles/3c0da51d4767d5
 (leaf reformatter
   :config
-  (reformatter-define biome-format
-    ;; NOTE: It requires `biome` to be in path. Is it npm-compatible?
-    :program "biome"
-    :args `("format" "--stdin-file-path" ,(buffer-file-name))
-    :lighter " BiomeFmt")
+  ;; Its `defvar-local' isn't at top level inside `leaf'
+  (with-no-warnings
+    (reformatter-define biome-format
+      ;; NOTE: It requires `biome` to be in path. Is it npm-compatible?
+      :program "biome"
+      :args `("format" "--stdin-file-path" ,(buffer-file-name))
+      :lighter " BiomeFmt"
+      :group 'reformatter))
 
   (defun toy/biome-format-on-save-maybe ()
     (when (toy/nearest-marker '("biome.json" "biome.jsonc"))
@@ -2251,14 +2260,14 @@ TODO
     "Formats current buffer with `ormolu'.
 Thanks: `https://www.masteringemacs.org/article/executing-shell-commands-emacs'"
     (interactive)
-    (setq last-point (point))
-    (shell-command-on-region
-     (point-min) (point-max)
-     (format "ormolu --stdin-input-file %s" (buffer-file-name))
-     ;; output buffer, replace?, name of error buffer, show it
-     (current-buffer) t
-     "*Ormolu Error Buffer*" t)
-    (goto-char last-point))
+    (let ((pt (point)))
+      (shell-command-on-region
+       (point-min) (point-max)
+       (format "ormolu --stdin-input-file %s" (buffer-file-name))
+       ;; output buffer, replace?, name of error buffer, show it
+       (current-buffer) t
+       "*Ormolu Error Buffer*" t)
+      (goto-char pt)))
 
   (leaf consult-hoogle)
 
@@ -2944,7 +2953,7 @@ Toolings (TODO: move):
     ;; Original:
     ;; https://github.com/minad/consult/wiki#previewing-files-in-find-file
     (setq read-file-name-function #'consult-find-file-with-preview)
-    (defun consult-find-file-with-preview (prompt &optional dir default mustmatch initial pred)
+    (defun consult-find-file-with-preview (prompt &optional dir _default mustmatch initial pred)
       (interactive)
       (require 'consult)
       (let* ((default-directory (or dir default-directory))
@@ -3042,7 +3051,7 @@ Toolings (TODO: move):
         (lambda (_)
           ;; expand-file-name?
           (or (vc-root-dir)
-              (when-let ((proj (project-current)))
+              (when-let* ((proj (project-current)))
                 (project-root proj))
               default-directory)))
 
@@ -3077,7 +3086,8 @@ https://github.com/minad/consult/pull/1248
   (defcustom consult-fonts nil
     "List of fonts (symbols or regexps) to be presented for selection.
 nil shows all available fonts."
-    :type '(repeat (choice symbol regexp)))
+    :type '(repeat (choice symbol regexp))
+    :group 'consult)
 
   (defun consult-font (font)
     "Set the default frame font to FONT from available fonts.
@@ -3309,7 +3319,7 @@ From Wiki:
       embark-isearch-highlight-indicator))
 
   (defun embark-hide-which-key-indicator (fn &rest args)
-    "Hide the which-key indicator immediately when using the completing-read prompter."
+    "Hide the which-key indicator immediately in the completing-read prompter."
     (which-key--hide-popup-ignore-command)
     (let ((embark-indicators
            (remq #'embark-which-key-indicator embark-indicators)))
@@ -3645,7 +3655,7 @@ FIXME
             (with-temp-buffer
               (insert-file-contents src-file)
               (org-zenn-export-to-markdown-as dst-file nil nil nil)))))))
-  (defun org-zenn-export-buffer-to-book (&optional org-dir)
+  (defun org-zenn-export-buffer-to-book (&optional _org-dir)
     "Runs subtree export to each level 1 heading, respecting `#+BOOK_DIR'."
     (interactive)
     ;; tangle `config.yml'
@@ -3712,7 +3722,7 @@ Qiita Markdown support.
     (let ((outfile (org-export-output-file-name ".md" subtreep)))
       (org-export-to-file 'qmd2 outfile async subtreep visible-only)))
 
-  (defun org-qiita-export-buffer-to-book (&optional org-dir)
+  (defun org-qiita-export-buffer-to-book (&optional _org-dir)
     "Runs subtree export to each level 1 heading, respecting `#+BOOK_DIR'."
     (interactive)
     (require 'ox-qmd)
@@ -4079,7 +4089,7 @@ Add the followings to the org file header:
   :commands cfw:open-org-calendar)
 
 ;; `https://orgmode.org/manual/Breaking-Down-Tasks.html'
-(defun org-summary-todo (n-done n-not-done)
+(defun org-summary-todo (_n-done n-not-done)
   "Switch entry to DONE when all subentries are done, to TODO otherwise."
   (let (org-log-done org-todo-log-states)   ; turn off logging
     (org-todo (if (= n-not-done 0) "DONE" "TODO"))))
@@ -4263,6 +4273,11 @@ WASD: swap      x: kill, X: both    u: undo window change
 ** Tab
 
 #+BEGIN_SRC elisp
+(defun toy/tab-bar-new-named-tab ()
+  (interactive)
+  (tab-bar-new-tab)
+  (call-interactively #'tab-bar-rename-tab))
+
 (with-eval-after-load 'hydra
   (defhydra toy/hydra-tab (:color red :hint nil)
     "
@@ -4295,8 +4310,7 @@ m[1-9]  move
 
     ("n" #'tab-bar-new-tab)
     ;; new tab and set name
-    ("N" (_fn (tab-bar-new-tab)
-              (call-interactively 'tab-bar-rename-tab)))
+    ("N" #'toy/tab-bar-new-named-tab)
     ("x" #'tab-bar-close-tab)
 
     ;; select tab
@@ -4344,7 +4358,8 @@ Not works on =tmux=.
 
 (define-minor-mode toy/global-mode
   "Global minor mode for higher precedence key mappings."
-  :global t)
+  :global t
+  :group 'convenience)
 
 (toy/global-mode)
 
@@ -4446,12 +4461,14 @@ Cannot be repated though.
     jump-point))
 
 (defun toy/vf (&optional target-char)
-  "Searches forward a character in the same column. Returns the point on jump or nil on failure."
+  "Searches forward a character in the same column.
+Returns the point on jump or nil on failure."
   (interactive)
   (toy/vf--impl (or target-char (evil-read-key)) 1))
 
 (defun toy/vF (&optional target-char)
-  "Searches backward a character in the same column. Returns the point on jump or nil on failure."
+  "Searches backward a character in the same column.
+Returns the point on jump or nil on failure."
   (interactive)
   (toy/vf--impl (or target-char (evil-read-key)) -1))
     #+END_SRC
@@ -4515,7 +4532,7 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 (advice-add 'evil-jump-backward :after (lambda (&rest _) (recenter)))
 (advice-add 'evil-jump-forward :after (lambda (&rest _) (recenter)))
 ;; `<number>G` FIXME: other than `G`
-(advice-add 'evil-goto-line :after (lambda (&rest count) (recenter)))
+(advice-add 'evil-goto-line :after (lambda (&rest _) (recenter)))
 #+END_SRC
 
 ** Emacs-like
@@ -4685,7 +4702,7 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
   (interactive)
   (require 'magit)
   (dlet ((magit-display-buffer-function #'magit-display-buffer-fullframe-status-v1))
-    (magit)))
+    (magit-status-setup-buffer)))
 
 (defun toy/magit-tab ()
   (interactive)
@@ -4883,7 +4900,7 @@ $ git clone git@github.com:skk-dev/ddskk
       (let ((problem-num 0))
         (while (re-search-forward "^----$" nil t)
           (setq problem-num (1+ problem-num))
-          (next-line)
+          (forward-line 1)
           (while (looking-at-p "\\s-*;;")
             ;; Ignore ;; lines
             (forward-line 1))
@@ -5424,6 +5441,88 @@ TODO: merge
 * At the end
 
 #+BEGIN_SRC elisp
+;; Preserve backround color of these faces:
+(defvar my-bg-keep-faces
+  '(region
+    secondary-selection
+    isearch
+    lazy-highlight
+    hl-line
+    minibuffer-prompt
+
+    ;; TODO: ignore git gutter?
+    ;; TODO: ignore magit hunks
+
+    ;; diff-hl (TODO: regex match)
+    diff-hl-insert
+    diff-hl-delete
+    diff-hl-change
+    diff-hl-unknown
+    diff-hl-ignored
+
+    ;; beacon
+
+    ;; magit
+    magit-diff-added-highlight
+    magit-diff-removed-highlight
+    magit-diff-added-refined
+    magit-diff-removed-refined
+    magit-diff-context
+    magit-diff-hunk-heading
+    magit-diff-hunk-heading-highlight
+    magit-section-heading
+    magit-section-highlight
+    magit-header-line
+    magit-branch-local
+    magit-branch-remote
+    magit-branch-current
+    magit-tag
+    magit-hash
+    magit-log-author
+    magit-log-date
+    magit-log-graph
+    magit-process-ok
+    magit-process-ng
+    magit-popup-heading
+    magit-popup-key
+    magit-popup-option-value
+
+    ;; minibuffer selection
+    icomplete-selected-match
+    vertico-current))
+
+;; [1] frame / default face anchor
+(defun my-strip-bg (&rest _)
+  (mapc
+   (lambda (face)
+     (when (and (facep face)
+                (not (memq face my-bg-keep-faces)))
+       (set-face-attribute face nil :background 'unspecified)))
+   (face-list)))
+
+;; [2] Keep default background transparent (per-face pollution cleanup)
+(defun my-fix-default-bg (&rest _)
+  (set-face-background 'default "unspecified-bg" (selected-frame)))
+
+(defun toy/set-transparent-background-on-tty ()
+  (interactive)
+
+  (my-fix-default-bg)
+  (add-hook 'after-load-theme-hook #'my-fix-default-bg)
+
+  (advice-add 'set-face-background :after
+              (lambda (face &rest _)
+                (when (eq face 'default)
+                  (my-fix-default-bg))))
+
+  (add-hook 'after-load-theme-hook #'my-strip-bg)
+  (add-hook 'after-change-major-mode-hook #'my-strip-bg)
+
+  ;; Set vertico color
+  (set-face-attribute 'vertico-current nil
+                      :background "#448888" ;; TODO: Choose better color
+                      :extend t))
+
 (defun toy/setup-dark-theme ()
   (interactive)
   (leaf doom-themes
@@ -5443,88 +5542,6 @@ TODO: merge
 
   (load-theme 'doom-opera t)
   (load-theme 'smyx t)
-
-  (defun toy/set-transparent-background-on-tty ()
-    (interactive)
-
-    ;; Preserve backround color of these faces:
-    (defconst my-bg-keep-faces
-      '(region
-        secondary-selection
-        isearch
-        lazy-highlight
-        hl-line
-        minibuffer-prompt
-
-        ;; TODO: ignore git gutter?
-        ;; TODO: ignore magit hunks
-
-        ;; diff-hl (TODO: regex match)
-        diff-hl-insert
-        diff-hl-delete
-        diff-hl-change
-        diff-hl-unknown
-        diff-hl-ignored
-
-        ;; beacon
-
-        ;; magit
-        magit-diff-added-highlight
-        magit-diff-removed-highlight
-        magit-diff-added-refined
-        magit-diff-removed-refined
-        magit-diff-context
-        magit-diff-hunk-heading
-        magit-diff-hunk-heading-highlight
-        magit-section-heading
-        magit-section-highlight
-        magit-header-line
-        magit-branch-local
-        magit-branch-remote
-        magit-branch-current
-        magit-tag
-        magit-hash
-        magit-log-author
-        magit-log-date
-        magit-log-graph
-        magit-process-ok
-        magit-process-ng
-        magit-popup-heading
-        magit-popup-key
-        magit-popup-option-value
-
-        ;; minibuffer selection
-        icomplete-selected-match
-        vertico-current))
-
-    ;; [1] frame / default face anchor
-    (defun my-strip-bg (&rest _)
-      (mapc
-       (lambda (face)
-         (when (and (facep face)
-                    (not (memq face my-bg-keep-faces)))
-           (set-face-attribute face nil :background 'unspecified)))
-       (face-list)))
-
-    ;; [2] Keep default background transparent (per-face pollution cleanup)
-    (defun my-fix-default-bg (&rest _)
-      (set-face-background 'default "unspecified-bg" (selected-frame)))
-
-    (my-fix-default-bg)
-    (add-hook 'after-load-theme-hook #'my-fix-default-bg)
-
-    (advice-add 'set-face-background :after
-                (lambda (face &rest _)
-                  (when (eq face 'default)
-                    (my-fix-default-bg))))
-
-    (add-hook 'after-load-theme-hook #'my-strip-bg)
-    (add-hook 'after-change-major-mode-hook #'my-strip-bg)
-
-    ;; Set vertico color
-    (set-face-attribute 'vertico-current nil
-                        :background "#448888" ;; TODO: Choose better color
-                        :extend t))
 
   (toy/set-transparent-background-on-tty))
 #+END_SRC
