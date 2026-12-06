@@ -4698,9 +4698,9 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
     (magit-status-setup-buffer)))
 
 (defun toy/magit-log-frame ()
-  "Show the current branch's log in the full frame."
+  "Show the current branch's log in the full frame, over `toy/magit-frame'."
   (interactive)
-  (require 'magit)
+  (toy/magit-frame)
   (dlet ((magit-display-buffer-function
           (lambda (buffer) (display-buffer buffer '(magit--display-buffer-fullframe)))))
     (apply #'magit-log-current (magit-log-arguments))))
