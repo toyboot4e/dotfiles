@@ -258,7 +258,8 @@ Startup loads =init.elc=. =just tangle= rebuilds it right after tangling. Otherw
 
 ;; Soft: on a fresh `elpa', evil is installed later by `(leaf evil)'
 (eval-when-compile
-  ;; Uncompiled init.el runs this at load, and `evil-collection' needs it nil before evil loads
+  ;; evil-collection needs this nil before evil loads.
+  ;; Uncompiled, this `require' runs before `(leaf evil)'.
   (setq evil-want-keybinding nil)
   (require 'evil nil t))
 #+END_SRC
