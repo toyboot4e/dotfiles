@@ -168,10 +168,14 @@ Startup loads =init.elc=. =just tangle= rebuilds it right after tangling. Otherw
 (setopt use-short-answers t)
 #+END_SRC
 
-** Initial scratch message
+** Initial buffer
+
+Dired on the current directory when started with no arguments.
 
 #+BEGIN_SRC elisp
 (setopt initial-scratch-message "")
+(unless (cdr command-line-args)
+  (setopt initial-buffer-choice default-directory))
 #+END_SRC
 
 ** UTF-8 encoding
