@@ -1194,16 +1194,6 @@ Easy motion style jump.
 (leaf avy)
 #+END_SRC
 
-** Blamer
-
-#+BEGIN_SRC elisp
-(leaf blamer
-  :custom ((blamer-idle-time . 0.3)
-           (blamer-min-offset . 70))
-  :custom-face (blamer-face \`
-                            ((t :foreground "#7a88cf" :background nil :height 140 :italic t))))
-#+END_SRC
-
 ** Centaur-tabs
 
 #+BEGIN_SRC elisp
@@ -1598,12 +1588,6 @@ Easy motion style jump.
 
 #+BEGIN_SRC elisp
 (leaf cmake-mode)
-#+END_SRC
-
-** DAP mode
-
-#+BEGIN_SRC elisp
-(leaf dap-mode)
 #+END_SRC
 
 ** Docker
@@ -2301,48 +2285,7 @@ Thanks: `https://www.masteringemacs.org/article/executing-shell-commands-emacs'"
 
   (evil-define-key 'normal haskell-mode-map
     "o" 'haskell-evil-open-below
-    "O" 'haskell-evil-open-above)
-
-  (progn
-    ;; https://github.com/phoityne/hdx4emacs
-    (require 'dap-mode)
-    (require 'dap-utils)
-
-    (dap-mode 1)
-    (dap-ui-mode 1)
-    (dap-tooltip-mode 1)
-    (tooltip-mode 1)
-    (setopt debug-on-error t)
-
-    (dap-register-debug-provider
-     "hda"
-     ;; FIXME:
-     (lambda (conf)
-       (plist-put conf :dap-server-path (list "haskell-debug-adapter" "--hackage-version=0.0.31.0"))
-       conf))
-
-    (dap-register-debug-template
-     "haskell-debug-adapter"
-     (list :type "hda"
-           :request "launch"
-           :name "haskell-debug-adapter"
-           :internalConsoleOptions "openOnSessionStart"
-           :workspace (lsp-find-session-folder (lsp-session) (buffer-file-name))
-           ;; :workspace "C:/work/haskell/sample"
-           :startup "~/dev/hs/abc-hs/arc179/c/Main.hs"
-           ;; :startup "C:/work/haskell/sample/app/Main.hs"
-           :startupFunc ""
-           :startupArgs ""
-           :stopOnEntry t
-           :mainArgs ""
-           :ghciPrompt "H>>= "
-           :ghciInitialPrompt "Prelude>"
-           :ghciCmd "stack ghci --test --no-load --no-build --main-is TARGET --ghci-options -fprint-evld-with-show"
-           :ghciEnv (list :dummy "")
-           ;; :logFile "C:/work/haskell/sample/hdx4emacs.log"
-           :logFile "/tmp/my-dap-haskell"
-           :logLevel "WARNING"
-           :forceInspect nil))))
+    "O" 'haskell-evil-open-above))
 #+END_SRC
 
 ** Html
@@ -5156,8 +5099,7 @@ TODO: merge
   " gR" #'toy/proj-grep
   " gf" #'magit-log-buffer-file
   " gb" #'magit-blame-echo
-  " gq" #'magit-blame-quit
-  " gl" #'blamer-mode)
+  " gq" #'magit-blame-quit)
 
 (keymap-set minibuffer-local-map "C-a" #'evil-first-non-blank)
 (keymap-set minibuffer-local-map "C-e" #'end-of-line)
