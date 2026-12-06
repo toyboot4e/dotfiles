@@ -217,11 +217,13 @@ Dired on the current directory when started with no arguments.
   ;; `auto-package-update' installs without refreshing it.
   (setq package-quickstart t
         package-quickstart-file (expand-file-name "var/package-quickstart.el" user-emacs-directory))
-  (if (and (file-exists-p package-quickstart-file)
-           (not (file-newer-than-file-p package-user-dir package-quickstart-file)))
-      (package-activate-all)
-    (package-initialize)
-    (package-quickstart-refresh))
+  ;; Silence "Loading ...autoloads.el" messages: each redisplays the frame before the theme loads
+  (let ((inhibit-message t))
+    (if (and (file-exists-p package-quickstart-file)
+             (not (file-newer-than-file-p package-user-dir package-quickstart-file)))
+        (package-activate-all)
+      (package-initialize)
+      (package-quickstart-refresh)))
   ;; Declare it: `leaf-handler-package' reads it before package.el is loaded
   (defvar package-archive-contents nil)
 
@@ -281,6 +283,25 @@ Dired on the current directory when started with no arguments.
   ;; Uncompiled, this `require' runs before `(leaf evil)'.
   (setq evil-want-keybinding nil)
   (require 'evil nil t))
+#+END_SRC
+
+** Theme
+
+Loaded right after the packages, before anything redisplays: a frame painted earlier shows the default faces until the theme loads.
+
+#+BEGIN_SRC elisp
+;; TODO: set tab color
+(defun toy/setup-light-theme ()
+  (interactive)
+  (leaf doom-themes
+    :config
+    (add-to-list 'custom-theme-load-path (concat user-emacs-directory "themes"))
+    (load-theme 'doom-dichromacy t)))
+
+;; (if (display-graphic-p)
+;;     (toy/setup-light-theme)
+;;   (toy/setup-dark-theme))
+(toy/setup-light-theme)
 #+END_SRC
 
 ** =PATH= and =exec-path=
@@ -5455,22 +5476,8 @@ TODO: merge
 #+END_SRC
 
 #+BEGIN_SRC elisp
-;; TODO: set tab color
-(defun toy/setup-light-theme ()
-  (interactive)
-  (leaf doom-themes
-    :config
-    (add-to-list 'custom-theme-load-path (concat user-emacs-directory "themes"))
-    (load-theme 'doom-dichromacy t)))
-#+END_SRC
-
-#+BEGIN_SRC elisp
 (defun toy/on-start ()
-  (delete-other-windows)
-  ;; (if (display-graphic-p)
-  ;;     (toy/setup-light-theme)
-  ;;   (toy/setup-dark-theme))
-  (toy/setup-light-theme))
+  (delete-other-windows))
 (add-hook 'window-setup-hook #'toy/on-start)
 #+END_SRC
 
