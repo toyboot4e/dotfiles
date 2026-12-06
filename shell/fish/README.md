@@ -14,7 +14,7 @@ Plugins are installed by home-manager (`nix/home-manager/programs/fish`). It gen
 | Key     | Action                                                                  | Source              |
 |---------|-------------------------------------------------------------------------|---------------------|
 | `C-g`   | Jump to a ghq repository (worktrees under `<repo>-ws/` included)        | fish-ghq            |
-| `C-v`   | Jump to a worktree of the current repository                            | `functions/wt.fish` |
+| `C-q`   | Jump to a worktree of the current repository                            | `functions/wt.fish` |
 | `C-x`   | Search git log                                                          | fzf.fish            |
 | `C-s`   | Search git status                                                       | fzf.fish            |
 | `C-o`   | Search directories                                                      | fzf.fish            |
