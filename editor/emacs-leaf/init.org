@@ -236,8 +236,15 @@ Dired on the current directory when started with no arguments.
   ;; Put builtin dirs before package dirs: otherwise every `require' of a builtin
   ;; library probes ~200 package dirs first (~3ms each). Packages that override a
   ;; builtin stay in front.
+  ;; perf: computed at compile time; loading `finder-inf' at startup costs ~10ms
+  (defconst toy/builtin-packages
+    (eval-when-compile
+      (require 'finder-inf)
+      (let ((table (make-hash-table :test 'eq)))
+        (dolist (pkg package--builtins table)
+          (puthash (car pkg) t table))))
+    "Names of the packages built into this Emacs.")
   (defun toy/load-path-builtins-first ()
-    (require 'finder-inf)
     (let ((root (file-name-as-directory (expand-file-name lisp-directory)))
           (elpa (file-name-as-directory (expand-file-name package-user-dir)))
           overrides builtins rest)
@@ -247,8 +254,8 @@ Dired on the current directory when started with no arguments.
            ((string-prefix-p root dir*) (push dir builtins))
            ((and (string-prefix-p elpa dir*)
                  (string-match "\\`\\([^/]+\\)-[^-/]+/" (substring dir* (length elpa)))
-                 (assq (intern (match-string 1 (substring dir* (length elpa))))
-                       package--builtins))
+                 (gethash (intern (match-string 1 (substring dir* (length elpa))))
+                          toy/builtin-packages))
             (push dir overrides))
            (t (push dir rest)))))
       (setq load-path (nconc (nreverse overrides) (nreverse builtins) (nreverse rest)))))
