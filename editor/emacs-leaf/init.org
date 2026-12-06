@@ -1992,6 +1992,8 @@ https://github.com/jscheid/prettier.el?tab=readme-ov-file#enabling-per-file--per
   :doc "Incremental parsing system"
   :url "https://github.com/emacs-tree-sitter/elisp-tree-sitter"
   :init
+  ;; perf: unset, as only grammar building needs it; its default runs `git rev-parse' on load
+  (defvar tree-sitter-langs-git-dir nil)
   (add-hook 'emacs-startup-hook
             (lambda () (run-with-idle-timer 0.5 nil #'global-tree-sitter-mode)))
   :defer-config
