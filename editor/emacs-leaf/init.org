@@ -81,7 +81,7 @@ Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the
 
 *** Byte compilation
 
-Startup loads =init.elc=. =just tangle= rebuilds it right after tangling. Otherwise =early-init.el= deletes it when stale, and Emacs rebuilds it in the background on the next startup, so only that startup runs the slower =init.el=.
+Startup loads =init.elc=. =just tangle= rebuilds it right after tangling. Otherwise =early-init.el= deletes it when stale, and Emacs rebuilds it in the background on the next startup, so only that startup runs the slower =init.el=. Both compile after loading =byte-compile-env.el=, which loads the config and its packages so the compiler knows what lazy loading defines.
 
 #+BEGIN_SRC elisp
 (defun toy/compile-init-async ()
@@ -92,7 +92,7 @@ Startup loads =init.elc=. =just tangle= rebuilds it right after tangling. Otherw
      :buffer " *compile-init*"
      :noquery t
      :command (list (expand-file-name invocation-name invocation-directory)
-                    "--batch" "-l" "early-init.el"
+                    "--batch" "-l" "early-init.el" "-l" "byte-compile-env.el"
                     "-f" "batch-byte-compile" "init.el"))))
 
 (add-hook 'emacs-startup-hook

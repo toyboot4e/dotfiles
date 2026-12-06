@@ -33,7 +33,7 @@ alias ui := update-input
 # tangles the Emacs init.org into init.el and byte-compiles it
 tangle:
     emacs --batch -Q -l ob-tangle --eval '(org-babel-tangle-file "editor/emacs-leaf/init.org")'
-    cd editor/emacs-leaf && emacs --batch -l early-init.el -f batch-byte-compile init.el
+    cd editor/emacs-leaf && emacs --batch -l early-init.el -l byte-compile-env.el -f batch-byte-compile init.el
 
 [private]
 alias t := tangle
