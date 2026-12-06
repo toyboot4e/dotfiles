@@ -1230,10 +1230,31 @@ Easy motion style jump.
 ** Centaur-tabs
 
 #+BEGIN_SRC elisp
-;; Reserve the tab line from the first frame: centaur-tabs loads later, after projectile
+(defun toy/centaur-tabs-hidden-buffer-p (name)
+  "Whether centaur-tabs hides the buffer NAME."
+  (or (cl-dolist (prefix (bound-and-true-p centaur-tabs-excluded-prefixes))
+        (when (string-prefix-p prefix name)
+          (cl-return t)))
+      ;; Is not magit buffer.
+      (and (string-prefix-p "magit" name)
+           (not (file-name-extension name)))))
+
+(defun toy/centaur-tabs-hide-tab (x)
+  "Do no to show buffer X in tabs."
+  (or (window-dedicated-p (selected-window))
+      (toy/centaur-tabs-hidden-buffer-p (format "%s" x))))
+
+;; Reserve the tab line from the first frame: centaur-tabs loads later, after projectile.
+;; It drops the line in buffers whose tabs it hides, so leave it out of those too.
 (setq-default tab-line-format "")
 (set-face-attribute 'tab-line nil :inherit nil :box nil :overline nil :underline nil
                     :background (doom-color 'bg-alt))
+(defun toy/tab-line-drop-if-hidden ()
+  (if (featurep 'centaur-tabs)
+      (remove-hook 'after-change-major-mode-hook #'toy/tab-line-drop-if-hidden)
+    (when (toy/centaur-tabs-hidden-buffer-p (buffer-name))
+      (setq-local tab-line-format nil))))
+(add-hook 'after-change-major-mode-hook #'toy/tab-line-drop-if-hidden)
 
 (leaf centaur-tabs
   :url "https://github.com/ema2159/centaur-tabs"
@@ -1261,21 +1282,7 @@ Easy motion style jump.
         icon)))
   (advice-add 'centaur-tabs--icon-for-buffer :filter-return #'toy/centaur-tabs-icon-default-color)
 
-  (defun centaur-tabs-hide-tab (x)
-    "Do no to show buffer X in tabs."
-    (let ((name (format "%s" x)))
-      (or
-       ;; Current window is not dedicated window.
-       (window-dedicated-p (selected-window))
-
-       ;; Buffer name not match below blacklist.
-       (cl-dolist (prefix centaur-tabs-excluded-prefixes)
-         (when (string-prefix-p prefix name)
-           (cl-return t)))
-
-       ;; Is not magit buffer.
-       (and (string-prefix-p "magit" name)
-            (not (file-name-extension name))))))
+  (setq centaur-tabs-hide-tab-function #'toy/centaur-tabs-hide-tab)
 
   (defun toy/centaur-tabs-group ()
     "Add `Sidebar' and `Bottom bar' groups / use `projectile' buffer gruups"
