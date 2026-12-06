@@ -886,9 +886,7 @@ TODO: forbid repeat command
 
 #+BEGIN_SRC elisp
 (setq-default toy/sidebar-width 22)
-(setq-default toy/bottom-bar-height 7)
 (defvar toy/sidebar-imenu-buffer-name "@imenu")
-(defvar toy/bottom-vterm-buffer-name "⊥ vterm")
 #+END_SRC
 
 *** =imenu=
@@ -975,26 +973,6 @@ TODO: forbid repeat command
 ;; (add-hook 'post-command-hook #'toy/lsp-imenu-update-focus)
 ;; (add-hook 'window-selection-change-functions #'toy/lsp-imenu-update-focus)
 ;; (add-hook 'window-configuration-change-hook #'toy/lsp-imenu-update-focus)
-#+END_SRC
-
-** Bottom bar
-
-#+BEGIN_SRC elisp
-;; TODO: relace with `eat'
-(defun toy/bottom-vterm ()
-  (interactive)
-  (let ((last-name nil))
-    (when (boundp 'vterm-buffer-name)
-      (setq last-name vterm-buffer-name))
-    (setq vterm-buffer-name toy/bottom-vterm-buffer-name)
-    (let ((buf (vterm--internal (lambda (_buf)))))
-      (when last-name (setq vterm-buffer-name last-name))
-
-      (display-buffer-in-side-window buf '((side . bottom)))
-      (let ((win (get-buffer-window buf)))
-        (select-window win)
-        (let ((dh (- toy/bottom-bar-height (window-body-height))))
-          (enlarge-window dh))))))
 #+END_SRC
 
 ** Info
@@ -3323,17 +3301,6 @@ FIXME
 #+END_SRC
 
 
-** corfu-terminal
-
-#+BEGIN_SRC elisp
-(leaf corfu-terminal
-  :if (version< emacs-version "27.1")
-  ;; :vc (:url "https://codeberg.org/akib/emacs-corfu-terminal")
-  :config
-  (unless (display-graphic-p)
-    (corfu-terminal-mode +1)))
-#+END_SRC
-
 ** nerd-icons-corfu
 
 #+BEGIN_SRC elisp
@@ -4141,7 +4108,7 @@ Add the followings to the org file header:
     "
 hjkl: focus     rR: rotate          t: tab (prefix)
 HJKL: resize    =: equlize          C-h, C-l: tab focus
-wasd: split     c/q: close          1-9: move to tab
+sd: split       c/q: close          1-9: move to tab
 WASD: swap      x: kill, X: both    u: undo window change
 "
 
@@ -4182,8 +4149,6 @@ WASD: swap      x: kill, X: both    u: undo window change
     ("J" (_fn (enlarge-window toy/expand-unit)))
 
     ;; split
-    ("w" #'toy/sp-N)
-    ("a" #'toy/sp-W)
     ("s" #'evil-window-split)
     ("d" #'evil-window-vsplit)
 
@@ -4207,7 +4172,6 @@ WASD: swap      x: kill, X: both    u: undo window change
     ("R" #'evil-window-rotate-upwards)
     ("=" #'balance-windows)
 
-    ("z" #'toy/zen)
     ("b" 'evil-buffer-new)
 
     ("ESC" nil)))
@@ -4248,8 +4212,6 @@ m[1-9]  move
               (toy/hydra-window/body)))
 
     ("rr" #'tab-bar-rename-tab)
-    ;; rename to project name
-    ("rp" #'toy/set-tab-name-default) ;; NOTE: defined in `ide.el`
 
     ("n" #'tab-bar-new-tab)
     ;; new tab and set name
@@ -4597,7 +4559,6 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
   ;; zen/zoom
   " zz" #'olivetti-mode
   " zx" #'zoom-window-zoom
-  " zc" #'writeroom-mode
   " zd" #'darkroom-mode
 
   " w" #'toy/hydra-window/body
@@ -4616,18 +4577,8 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
   ;; `tab-bar-*` (Emacs 27)
   " ft" #'tab-bar-switch-to-tab
 
-  ;; TODO: prefer fuzzy search
-  " fR" #'consult-org-roam-file-find
-
   " fg" #'centaur-tabs-switch-group
   )
-#+END_SRC
-
-*** Hack: = e= for re-folding
-
-#+BEGIN_SRC elisp
-(evil-define-key 'normal 'toy/global-mode-map
-  " e" (_fn (evil-vimish-fold-mode) (evil-vimish-fold-mode) (evil-close-folds)))
 #+END_SRC
 
 *** Japanese
@@ -4729,9 +4680,6 @@ TODO: merge all
   " nt" #'neotree-toggle
   " nf" #'neotree-find
   " nq" #'neotree-quick-look
-
-  ;; ⊥ Bottom pane (`vterm')
-  " bv" #'toy/bottom-vterm
   )
 #+END_SRC
 
@@ -5070,13 +5018,6 @@ TODO: merge
   " fG" #'consult-ghq-find
   " fD" #'consult-dir
   " fE" #'consult-flycheck
-
-  ;;; Bookmarks
-  " bb" #'my/consult-bookmark-with-tags
-  (kbd "SPC b RET") #'my/bookmark-set
-  " bt" #'my/bookmark-set-auto-tag
-  " bf" #'bmkp-file-this-dir-jump ;; TODO: project jump
-  " bF" #'bmkp-file-jump
 
   ;; evil
   ;; " fm" #'consult-evil-marks
