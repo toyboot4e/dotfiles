@@ -153,6 +153,21 @@ test("delete refuses a worktree whose copy was edited", () => {
   expect(readFileSync(join(dir, ".envrc"), "utf8")).toBe("A=9\n");
 });
 
+test("delete by . from a subdirectory resolves the enclosing worktree", () => {
+  const dir = wt(main, "feat/a").out;
+  const r = wt(join(dir, "conf"), "-d", ".");
+  expect(r.code).toBe(0);
+  expect(r.out).toBe(main);
+  expect(existsSync(dir)).toBe(false);
+});
+
+test("delete with a path outside any linked worktree fails", () => {
+  wt(main, "feat/a");
+  const r = wt(join(main, "conf"), "-d", ".");
+  expect(r.code).toBe(1);
+  expect(r.err).toContain("no linked worktree matches");
+});
+
 test("delete with an unknown target fails", () => {
   const r = wt(main, "-d", "nope");
   expect(r.code).toBe(1);

@@ -6,7 +6,7 @@
 // Stdout carries only the directory for the fish `wt` wrapper to cd into; messages go to stderr.
 
 import { $ } from "bun";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 const USAGE = `usage:
@@ -146,8 +146,10 @@ async function remove(force: boolean, target: string | undefined, trees: Worktre
   let tree: Worktree | undefined;
   if (target !== undefined) {
     const name = target.replace(/\/+$/, "");
-    const abs = resolve(name);
-    tree = linked.find((t) => t.branch === name || basename(t.path) === name || t.path === abs);
+    const abs = existsSync(name) ? realpathSync(name) : resolve(name);
+    tree =
+      linked.find((t) => t.branch === name || basename(t.path) === name) ??
+      linked.find((t) => abs === t.path || abs.startsWith(t.path + "/"));
     if (!tree) throw new Fail(`no linked worktree matches '${target}'`);
   } else {
     if (linked.length === 0) throw new Fail("no linked worktrees");
