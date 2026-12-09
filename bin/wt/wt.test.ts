@@ -15,7 +15,11 @@ function sh(cwd: string, ...cmd: string[]) {
 }
 
 function wt(cwd: string, ...args: string[]) {
-  const r = Bun.spawnSync([script, ...args], { cwd, env });
+  return wtIn("", cwd, ...args);
+}
+
+function wtIn(input: string, cwd: string, ...args: string[]) {
+  const r = Bun.spawnSync([script, ...args], { cwd, env, stdin: Buffer.from(input) });
   return { code: r.exitCode, out: r.stdout.toString().trim(), err: r.stderr.toString() };
 }
 
@@ -83,16 +87,49 @@ test("a start point for an existing branch is an error", () => {
   expect(existsSync(join(root, "app-ws", "old"))).toBe(false);
 });
 
+test("create for a branch with a worktree prints that worktree", () => {
+  const dir = wt(main, "feat/x").out;
+  const again = wt(main, "feat/x");
+  expect(again.code).toBe(0);
+  expect(again.out).toBe(dir);
+  sh(main, "git", "branch", "other");
+  sh(dir, "git", "switch", "-q", "other");
+  const moved = wt(main, "feat/x");
+  expect(moved.out).toBe(dir);
+  expect(moved.err).toContain("is on other");
+  expect(wt(main, "main").out).toBe(main);
+  expect(wt(main, "other", "HEAD~1").code).toBe(1);
+});
+
 test("sync copies newer files from main and keeps newer worktree edits", () => {
   const dir = wt(main, "feat/a").out;
   expect(wt(dir, "-s").err).toBe("");
   write(join(main, ".envrc"), "A=2\n", 2030);
   write(join(dir, "Justfile"), "local\n", 2031);
-  const r = wt(dir, "-s");
+  const r = wtIn("y\n", dir, "-s");
   expect(r.code).toBe(0);
   expect(r.err).toContain("kept");
+  expect(r.err).toContain("app -> app-ws/feat-a\n  .envrc\n");
+  expect(r.err).toContain("copy 1 file? [y/N]");
   expect(readFileSync(join(dir, ".envrc"), "utf8")).toBe("A=2\n");
   expect(readFileSync(join(dir, "Justfile"), "utf8")).toBe("local\n");
+});
+
+test("sync lists the files and copies nothing unless confirmed", () => {
+  const a = wt(main, "a").out;
+  const b = wt(main, "b").out;
+  write(join(main, ".envrc"), "A=2\n", 2030);
+  write(join(main, "conf", "new.toml"), "n\n");
+  const r = wtIn("n\n", a, "-s", "-a");
+  expect(r.code).toBe(0);
+  expect(r.err).toContain("app -> app-ws/a\n  .envrc\n  conf/new.toml\n");
+  expect(r.err).toContain("app -> app-ws/b\n");
+  expect(r.err).toContain("copy 4 files? [y/N]");
+  expect(r.err).toContain("aborted");
+  for (const dir of [a, b]) {
+    expect(readFileSync(join(dir, ".envrc"), "utf8")).toBe("A=1\n");
+    expect(existsSync(join(dir, "conf", "new.toml"))).toBe(false);
+  }
 });
 
 test("sync from the main checkout is refused", () => {
@@ -106,7 +143,10 @@ test("upload sends newer files to main and the other worktrees", () => {
   const b = wt(main, "b").out;
   write(join(a, ".envrc"), "A=3\n", 2030);
   write(join(a, "conf", "new.toml"), "n\n");
-  expect(wt(a, "-u").code).toBe(0);
+  const r = wtIn("y\n", a, "-u");
+  expect(r.code).toBe(0);
+  expect(r.err).toContain("app-ws/a -> app\n  .envrc\n  conf/new.toml\n");
+  expect(r.err).toContain("app-ws/a -> app-ws/b\n");
   for (const dir of [main, b]) {
     expect(readFileSync(join(dir, ".envrc"), "utf8")).toBe("A=3\n");
     expect(readFileSync(join(dir, "conf", "new.toml"), "utf8")).toBe("n\n");

@@ -11,10 +11,10 @@ import { basename, dirname, join, resolve } from "node:path";
 
 const USAGE = `usage:
   wt                    pick a worktree and cd to it
-  wt <branch> [start]   create a worktree; a new branch starts from start, default main's HEAD
+  wt <branch> [start]   cd to the branch's worktree or create one; a new branch starts from start, default main's HEAD
   wt -d|-D [target]     delete a worktree by branch, folder or path, or pick one; -D also force-deletes its branch
-  wt -s [-a]            copy newer wt.copy files from main into this worktree, or every worktree
-  wt -u                 upload this worktree's newer wt.copy files to main and every other worktree`;
+  wt -s [-a]            list newer wt.copy files in main, then on y copy them into this worktree, or every worktree
+  wt -u                 list this worktree's newer wt.copy files, then on y upload them to main and every other worktree`;
 
 type Worktree = { path: string; branch: string };
 
@@ -87,19 +87,27 @@ async function copyable(main: string, dir: string): Promise<string[]> {
   return lines(await git(dir, "ls-files", "--others", "--ignored", ...patterns.map((p) => `--exclude=${p}`)));
 }
 
-// Overwrites only older copies, so an edit is never lost to a stale file
-async function copyFiles(main: string, from: string, to: string) {
+type Copy = { file: string; src: string; dest: string; to: string };
+
+// Plans only older copies, so an edit is never lost to a stale file
+async function plan(main: string, from: string, to: string): Promise<Copy[]> {
+  const copies: Copy[] = [];
   for (const file of await copyable(main, from)) {
     const src = join(from, file);
     const dest = join(to, file);
     if (existsSync(dest)) {
       const srcTime = statSync(src, { bigint: true }).mtimeNs;
       const destTime = statSync(dest, { bigint: true }).mtimeNs;
-      if (srcTime <= destTime) {
-        if (destTime > srcTime) say(`kept ${dest} (newer than ${src})`);
-        continue;
-      }
+      if (destTime > srcTime) say(`kept ${dest} (newer than ${src})`);
+      if (srcTime <= destTime) continue;
     }
+    copies.push({ file, src, dest, to });
+  }
+  return copies;
+}
+
+async function apply(copies: Copy[]) {
+  for (const { file, src, dest, to } of copies) {
     mkdirSync(dirname(dest), { recursive: true });
     if (!(await run("cp", "-p", src, dest))) continue;
     say(`copied ${file} to ${to}`);
@@ -107,8 +115,39 @@ async function copyFiles(main: string, from: string, to: string) {
   }
 }
 
-async function create(branch: string, start: string[], main: string): Promise<string> {
+async function confirm(main: string, from: string, copies: Copy[]): Promise<boolean> {
+  if (copies.length === 0) return false;
+  const short = (p: string) => p.replace(dirname(main) + "/", "");
+  for (const to of new Set(copies.map((c) => c.to))) {
+    console.error(`${short(from)} -> ${short(to)}`);
+    for (const c of copies) if (c.to === to) console.error(`  ${c.file}`);
+  }
+  process.stderr.write(`wt: copy ${copies.length} file${copies.length === 1 ? "" : "s"}? [y/N] `);
+  let answer = "";
+  for await (const line of console) {
+    answer = line;
+    break;
+  }
+  if (/^y(es)?$/i.test(answer.trim())) return true;
+  say("aborted");
+  return false;
+}
+
+async function transfer(main: string, from: string, targets: string[]) {
+  const copies: Copy[] = [];
+  for (const to of targets) copies.push(...(await plan(main, from, to)));
+  if (await confirm(main, from, copies)) await apply(copies);
+}
+
+async function create(branch: string, start: string[], trees: Worktree[]): Promise<string> {
+  const main = trees[0].path;
   const dir = `${main}-ws/${branch.replaceAll("/", "-")}`;
+  const existing = trees.find((t) => t.branch === branch) ?? trees.find((t) => t.path === dir);
+  if (existing) {
+    if (start.length > 0) throw new Fail(`${existing.path} already exists; drop the start point to cd there`);
+    if (existing.branch !== branch) say(`${existing.path} is on ${existing.branch || "a detached HEAD"}, not ${branch}`);
+    return existing.path;
+  }
   let ok: boolean;
   if (await gitOk(main, "show-ref", "--verify", "--quiet", `refs/heads/${branch}`)) {
     if (start.length > 0) throw new Fail(`branch ${branch} already exists; drop the start point to check it out`);
@@ -120,7 +159,7 @@ async function create(branch: string, start: string[], main: string): Promise<st
     ok = await run("git", "-C", main, "worktree", "add", "-b", branch, dir, ...start);
   }
   if (!ok) throw new Fail("");
-  await copyFiles(main, main, dir);
+  await apply(await plan(main, main, dir));
   return dir;
 }
 
@@ -190,17 +229,16 @@ async function wt(argv: string[]): Promise<string | undefined> {
     case "-D":
       return remove(cmd === "-D", rest[0], trees);
     case "-s":
-      for (const t of rest[0] === "-a" ? linked : [await current(trees)]) await copyFiles(main, main, t.path);
+      await transfer(main, main, (rest[0] === "-a" ? linked : [await current(trees)]).map((t) => t.path));
       return;
     case "-u": {
       const here = await current(trees);
-      await copyFiles(main, here.path, main);
-      for (const t of linked) if (t !== here) await copyFiles(main, main, t.path);
+      await transfer(main, here.path, [main, ...linked.filter((t) => t !== here).map((t) => t.path)]);
       return;
     }
     default:
       if (cmd.startsWith("-")) throw new Fail(`unknown option ${cmd}\n${USAGE}`);
-      return create(cmd, rest, main);
+      return create(cmd, rest, trees);
   }
 }
 
