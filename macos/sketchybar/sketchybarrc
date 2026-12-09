@@ -73,7 +73,11 @@ sketchybar --add item space_displays left \
 sketchybar --add item chevron left \
            --set chevron icon= label.drawing=off \
            --add item gh_reviews left \
-           --set gh_reviews update_freq=60 icon.drawing=off script="$PLUGIN_DIR/gh_reviews.sh" \
+           --set gh_reviews update_freq=60 script="$PLUGIN_DIR/gh_reviews.sh" \
+                 icon.font="Hack Nerd Font:Bold:15.0" icon.padding_left=10 icon.padding_right=5 \
+                 label.padding_left=0 label.padding_right=10 \
+                 background.height=24 background.corner_radius=12 background.drawing=off \
+                 click_script="open https://github.com/pulls/review-requested" \
            --add item front_app left \
            --set front_app icon.drawing=off script="$PLUGIN_DIR/front_app.sh" \
            --subscribe front_app front_app_switched
