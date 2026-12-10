@@ -1624,10 +1624,17 @@ Easy motion style jump.
   (toy/defer (doom-modeline-mode)))
 #+END_SRC
 
-** Eat terminal
+** Ghostel terminal
 
 #+BEGIN_SRC elisp
-(leaf eat)
+(leaf ghostel
+  :custom (ghostel-module-auto-install . 'download)
+  :init
+  (setopt ghostel-module-directory (expand-file-name "var/ghostel/" user-emacs-directory)))
+
+(leaf evil-ghostel
+  :after evil ghostel
+  :hook (ghostel-mode-hook . evil-ghostel-mode))
 #+END_SRC
 
 ** hl-todo
