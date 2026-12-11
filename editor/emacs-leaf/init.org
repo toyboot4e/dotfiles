@@ -54,9 +54,9 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
 
 *** Deferred setup
 
-Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the first redisplay, one per timer tick. The command loop runs timers before its first redisplay, so the first tick draws the frame itself. Files named on the command line open before that, so setup they need goes in =toy/defer-unless-visiting=.
+Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the first redisplay. The command loop runs timers before its first redisplay, so the deferred timer draws the frame itself. Files named on the command line open before that, so setup they need goes in =toy/defer-unless-visiting=.
 
-Input waits for the tick that is running, so keep ticks short: a body deferred while another body runs gets its own tick right after it, and =toy/defer-require= splits a long chain of loads into a tick per library.
+The bodies run back to back without redisplay, and stop for input between bodies: on a terminal, a redisplay after a body that defines a face repaints the whole frame. Input waits for the body that is running, so keep bodies short: a body deferred while another body runs gets its own turn right after it, and =toy/defer-require= splits a long chain of loads into a body per library.
 
 #+BEGIN_SRC elisp
 (defvar toy/deferred nil)
@@ -66,7 +66,7 @@ Input waits for the tick that is running, so keep ticks short: a body deferred w
 (defvar toy/deferred--nested nil)
 
 (defun toy/deferred-add (fn &optional how)
-  "Queue FN for its own tick. HOW is `first' to queue it first, or `queue' to queue it
+  "Queue FN as a body of its own. HOW is `first' to queue it first, or `queue' to queue it
 even when nothing is queued, which otherwise runs FN now once startup has drawn the frame."
   (cond
    (toy/deferred--running (push fn toy/deferred--nested))
@@ -89,9 +89,9 @@ even when nothing is queued, which otherwise runs FN now once startup has drawn 
   `(toy/deferred-add (lambda () ,@body) 'first))
 
 (defun toy/defer-require (&rest features)
-  "Require each of FEATURES in a tick of its own."
+  "Require each of FEATURES in a body of its own, without echoing their messages."
   (dolist (feature features)
-    (toy/deferred-add (lambda () (require feature nil t)) 'queue)))
+    (toy/deferred-add (lambda () (let ((inhibit-message t)) (require feature nil t))) 'queue)))
 
 (defvar toy/visiting-args-p
   (let ((opts-with-arg '("-f" "--funcall" "-l" "--load" "--eval" "--execute"
@@ -110,7 +110,7 @@ even when nothing is queued, which otherwise runs FN now once startup has drawn 
 
 (defun toy/run-deferred ()
   (setq toy/deferred--timer nil)
-  (when toy/deferred
+  (while (and toy/deferred (not (input-pending-p)))
     (let ((fn (pop toy/deferred)))
       (setq toy/deferred--nested nil)
       (let ((toy/deferred--running t))
