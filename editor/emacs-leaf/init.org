@@ -54,7 +54,7 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
 
 *** Deferred setup
 
-Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the first redisplay, one per timer tick. Files named on the command line open before that, so setup they need goes in =toy/defer-unless-visiting=.
+Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the first redisplay, one per timer tick. The command loop runs timers before its first redisplay, so the first tick draws the frame itself. Files named on the command line open before that, so setup they need goes in =toy/defer-unless-visiting=.
 
 #+BEGIN_SRC elisp
 (defvar toy/deferred nil)
@@ -96,7 +96,7 @@ Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the
 (add-hook 'emacs-startup-hook
           (lambda ()
             (setq toy/deferred-started t)
-            (run-at-time 0 nil #'toy/run-deferred))
+            (run-at-time 0 nil (lambda () (redisplay t) (toy/run-deferred))))
           90)
 #+END_SRC
 

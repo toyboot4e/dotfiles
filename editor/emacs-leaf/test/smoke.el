@@ -10,6 +10,14 @@
           (lambda () (setq toy-probe--tab-line-at-setup (window-tab-line-height)))
           100)
 
+(defvar toy-probe--evil-at-file-draw 'undrawn)
+
+(defun toy-probe--note-file-draw (&rest _)
+  (when (buffer-file-name (window-buffer (selected-window)))
+    (setq toy-probe--evil-at-file-draw (featurep 'evil))
+    (remove-hook 'pre-redisplay-functions #'toy-probe--note-file-draw)))
+(add-hook 'pre-redisplay-functions #'toy-probe--note-file-draw)
+
 (defun toy-probe-smoke-check (name ok &optional detail)
   (toy-probe-check (format "%s: %s" (getenv "TOY_SMOKE_CASE") name) ok detail))
 
@@ -29,6 +37,9 @@
                               (keymap-lookup evil-normal-state-map "x")))
       ("file"
        (toy-probe-smoke-check "visits the file" (eq major-mode 'text-mode) major-mode)
+       (toy-probe-smoke-check "draws the file before loading evil"
+                              (null toy-probe--evil-at-file-draw)
+                              (if (eq toy-probe--evil-at-file-draw 'undrawn) "never drawn" "evil loaded"))
        (toy-probe-smoke-check "reserves the tab line" (eql tab-line 1) tab-line))
       ("eg"
        (toy-probe-smoke-check "opens magit status" (eq major-mode 'magit-status-mode) major-mode)
