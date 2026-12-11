@@ -104,7 +104,7 @@
         };
     in
     {
-      formatter = forAllSystems (pkgs: pkgs.nixfmt-tree);
+      formatter = forAllSystems (pkgs: import ./nix/treefmt.nix { inherit pkgs; });
       packages = forAllSystems (pkgs: {
         default = inputs.fenix.packages.${pkgs.stdenv.hostPlatform.system}.default.toolchain;
       });

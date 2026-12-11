@@ -8,12 +8,20 @@ help:
 [private]
 alias h := help
 
-# formats the nix files
+# formats every file with treefmt
 format:
-    nix fmt flake.nix ssh-keys.nix _sources nix
+    nix fmt
 
 [private]
 alias fmt := format
+
+# lints and fixes the files changed since origin/main
+pr:
+    hk fix --pr
+
+# lints and fixes every file
+all:
+    hk fix --all
 
 # updates channels and flakes
 update:

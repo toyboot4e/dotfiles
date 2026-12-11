@@ -1,0 +1,58 @@
+amends "package://github.com/jdx/hk/releases/download/v2.0.1/hk@2.0.1#/Config.pkl"
+import "package://github.com/jdx/hk/releases/download/v2.0.1/hk@2.0.1#/Builtins.pkl"
+
+local generated = List(
+  "_sources/generated.*",
+  "editor/nvim/lazy-lock.json",
+  "flake.lock",
+)
+
+steps {
+  // treefmt has no dry run: --fail-on-change still writes
+  ["treefmt"] {
+    glob = "**/*"
+    check = "nix fmt -- --fail-on-change {{ files }}"
+    fix = "nix fmt -- {{ files }}"
+    check_first = false
+  }
+  ["shellcheck"] = (Builtins.shellcheck) {
+    // vendored from qutebrowser
+    exclude = "browser/qutebrowser/scripts/password_fill"
+  }
+  // The startup-time budget needs the machine to itself
+  ["emacs_check"] {
+    glob = List("editor/emacs-leaf/**", "bin/eg", "bin/egl")
+    check = "just tangle emacs-check"
+    exclusive = true
+  }
+  // Pinned to ruff's classic defaults: newer defaults flag deliberate catch-alls in hooks
+  ["ruff"] {
+    types = List("python")
+    // qutebrowser injects `c` and `config` into its config.py; qute-pass is vendored
+    exclude = List("browser/qutebrowser/config.py", "browser/qutebrowser/scripts/qute-pass")
+    check = "ruff check --select E4,E7,E9,F {{ files }}"
+    fix = "ruff check --select E4,E7,E9,F --fix {{ files }}"
+  }
+  ["json"] {
+    glob = "**/*.json"
+    exclude = generated + List("editor/vscode/*.json")
+    check = "for f in {{ files }}; do jq empty \"$f\" || exit 1; done"
+  }
+  ["trailing_whitespace"] = (Builtins.trailing_whitespace) {
+    exclude = generated + List("**/*.md", "**/*.nix")
+  }
+  ["newlines"] = (Builtins.newlines) {
+    exclude = generated + List("**/*.nix")
+  }
+  ["mixed_line_ending"] = Builtins.mixed_line_ending
+  ["check_merge_conflict"] = Builtins.check_merge_conflict
+  ["detect_private_key"] = Builtins.detect_private_key
+  ["check_added_large_files"] = Builtins.check_added_large_files
+}
+
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stash = "git"
+  }
+}

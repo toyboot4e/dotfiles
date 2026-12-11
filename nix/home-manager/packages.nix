@@ -37,6 +37,7 @@
     # build tools
     gnumake
     # hyperfine
+    hk
     just
     watchexec
 
@@ -64,6 +65,8 @@
 
     # general linters
     # codebook
+    ruff
+    shellcheck
 
     # encoding
     nkf
