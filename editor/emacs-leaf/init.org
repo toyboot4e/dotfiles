@@ -1311,6 +1311,12 @@ Easy motion style jump.
       (setq-local tab-line-format nil))))
 (add-hook 'after-change-major-mode-hook #'toy/tab-line-drop-if-hidden)
 
+;; perf: powerline (for centaur-tabs) advises `handle-switch-frame', and looking up its
+;; trampoline loads the native compiler (~15ms). Only the command loop calls it, so it
+;; needs no trampoline.
+(with-eval-after-load 'comp-common
+  (add-to-list 'native-comp-never-optimize-functions 'handle-switch-frame))
+
 (leaf centaur-tabs
   :url "https://github.com/ema2159/centaur-tabs"
   :after projectile
