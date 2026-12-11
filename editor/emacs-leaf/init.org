@@ -56,7 +56,7 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
 
 Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the first redisplay. The command loop runs timers before its first redisplay, so the deferred timer draws the frame itself. Files named on the command line open before that, so setup they need goes in =toy/defer-unless-visiting=.
 
-The bodies run back to back without redisplay, and stop for input between bodies: on a terminal, a redisplay after a body that defines a face repaints the whole frame. Input waits for the body that is running, so keep bodies short: a body deferred while another body runs gets its own turn right after it, and =toy/defer-require= splits a long chain of loads into a body per library.
+The bodies run back to back without redisplay, and stop for input between bodies: on a terminal, a redisplay after a body that defines a face repaints the whole frame. Wrap in =toy/defer-early= what changes the look of the first frame: those bodies run first, and one redisplay follows them. Input waits for the body that is running, so keep bodies short: a body deferred while another body runs gets its own turn right after it, and =toy/defer-require= splits a long chain of loads into a body per library.
 
 #+BEGIN_SRC elisp
 (defvar toy/deferred nil)
@@ -64,14 +64,20 @@ The bodies run back to back without redisplay, and stop for input between bodies
 (defvar toy/deferred--timer nil)
 (defvar toy/deferred--running nil)
 (defvar toy/deferred--nested nil)
+(defvar toy/deferred--first nil)
+(defvar toy/deferred--early nil)
 
 (defun toy/deferred-add (fn &optional how)
-  "Queue FN as a body of its own. HOW is `first' to queue it first, or `queue' to queue it
-even when nothing is queued, which otherwise runs FN now once startup has drawn the frame."
+  "Queue FN as a body of its own. HOW is `early' to queue it first and redraw after the early
+bodies, `first' to queue it right after those, or `queue' to queue it even when nothing is
+queued, which otherwise runs FN now once startup has drawn the frame."
   (cond
    (toy/deferred--running (push fn toy/deferred--nested))
    ((and toy/deferred-started (null toy/deferred) (not (eq how 'queue))) (funcall fn))
-   ((eq how 'first) (push fn toy/deferred))
+   ((and (eq how 'first) (not toy/deferred-started)) (push fn toy/deferred--first))
+   ((and (eq how 'early) (not toy/deferred-started))
+    (setq toy/deferred--early (nconc toy/deferred--early (list fn))))
+   ((memq how '(first early)) (push fn toy/deferred))
    (t (setq toy/deferred (nconc toy/deferred (list fn)))))
   (when (and toy/deferred-started toy/deferred (not toy/deferred--timer))
     (toy/deferred--schedule)))
@@ -85,8 +91,13 @@ even when nothing is queued, which otherwise runs FN now once startup has drawn 
   `(toy/deferred-add (lambda () ,@body)))
 
 (defmacro toy/defer-first (&rest body)
-  "Like `toy/defer', but run BODY before the other deferred bodies."
+  "Like `toy/defer', but run BODY before the other deferred bodies but the early ones."
   `(toy/deferred-add (lambda () ,@body) 'first))
+
+(defmacro toy/defer-early (&rest body)
+  "Like `toy/defer', but run BODY before the other deferred bodies and redraw after the
+early bodies, for what changes the look of the first frame."
+  `(toy/deferred-add (lambda () ,@body) 'early))
 
 (defun toy/defer-require (&rest features)
   "Require each of FEATURES in a body of its own, without echoing their messages."
@@ -123,7 +134,13 @@ even when nothing is queued, which otherwise runs FN now once startup has drawn 
 
 (add-hook 'emacs-startup-hook
           (lambda ()
-            (setq toy/deferred-started t
+            (setq toy/deferred (append toy/deferred--early
+                                       (and toy/deferred--early (list (lambda () (redisplay t))))
+                                       toy/deferred--first
+                                       toy/deferred)
+                  toy/deferred--first nil
+                  toy/deferred--early nil
+                  toy/deferred-started t
                   toy/deferred--timer (run-at-time 0 nil (lambda () (redisplay t) (toy/run-deferred)))))
           90)
 #+END_SRC
@@ -582,8 +599,8 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
 #+BEGIN_SRC elisp
 (leaf evil
   :init
-  ;; perf: load evil after the first frame (~130ms), ahead of other deferred setup so that
-  ;; keys typed early reach evil
+  ;; perf: load evil after the first frame (~130ms), ahead of other deferred setup but the
+  ;; look of the first frame, so that keys typed early reach evil
   (toy/defer-first
    ;; evil advises `select-window': installing the trampoline of a primitive loads the
    ;; native compiler (~50ms), even when the trampoline is cached
@@ -2153,8 +2170,9 @@ https://github.com/jscheid/prettier.el?tab=readme-ov-file#enabling-per-file--per
   :init
   ;; perf: unset, as only grammar building needs it; its default runs `git rev-parse' on load
   (defvar tree-sitter-langs-git-dir nil)
-  (toy/defer-require 'tsc 'tree-sitter 'tree-sitter-hl 'url 'tar-mode 'tree-sitter-langs)
-  (toy/defer (global-tree-sitter-mode))
+  (toy/defer-early
+   (toy/defer-require 'tsc 'tree-sitter 'tree-sitter-hl 'url 'tar-mode 'tree-sitter-langs)
+   (toy/defer (let ((inhibit-message t)) (global-tree-sitter-mode))))
   :defer-config
   (add-hook 'tree-sitter-after-on-hook #'tree-sitter-hl-mode))
 #+END_SRC
@@ -5435,8 +5453,10 @@ TODO: merge
   :leaf-defer nil
   :custom (projectile-enable-caching . nil)
   :config
-  (toy/defer-require 'ibuffer 'grep 'bookmark 'project 'projectile 'powerline)
-  (toy/defer (projectile-mode +1)))
+  ;; centaur-tabs loads after projectile
+  (toy/defer-early
+   (toy/defer-require 'ibuffer 'grep 'bookmark 'project 'projectile 'powerline 'nerd-icons)
+   (toy/defer (projectile-mode +1))))
 #+END_SRC
 
 ** scratch-comment
