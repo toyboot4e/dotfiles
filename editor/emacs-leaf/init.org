@@ -1944,6 +1944,8 @@ The first call loads lsp-mode, its ~120 client libraries, lsp-ui and treemacs a 
            (lsp-headerline-breadcrumb-enable)
            (lsp-modeline-diagnostics-scope . :workspace)
            (lsp-enable-file-watchers . nil)
+           ;; perf: dap-mode is unconfigured, and enabling it loads dap-ui and treemacs (~0.4s)
+           (lsp-enable-dap-auto-configure . nil)
            ;; This is for `emacs-lsp-booster'.
            ;; https://emacs-lsp.github.io/lsp-mode/page/performance/#use-plists-for-deserialization
            (lsp-use-plists . toy/use-plists)
