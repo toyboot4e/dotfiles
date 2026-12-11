@@ -506,6 +506,8 @@ Loaded right after the packages, before anything redisplays: a frame painted ear
 
 ;; show tabs
 (setopt whitespace-style '(tabs  tab-mark))
+;; nerd-icons-dired separates icons from file names with a tab
+(setopt whitespace-global-modes '(not neotree-mode dired-mode))
 
 (toy/defer (global-whitespace-mode 1))
 
@@ -1633,8 +1635,7 @@ Easy motion style jump.
    (neo-window-position quote right)
    (neo-window-width . toy/sidebar-width)
    (neo-window-fixed-size)
-   (neo-show-hidden-files . t)
-   (whitespace-global-modes . '(not neotree-mode)))
+   (neo-show-hidden-files . t))
   :hook (neo-after-create-hook . my-neotree-setup)
   :init
   (defun my-neotree-setup (&rest _)
