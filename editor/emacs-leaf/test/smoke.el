@@ -11,10 +11,12 @@
           100)
 
 (defvar toy-probe--evil-at-file-draw 'undrawn)
+(defvar toy-probe--margins-at-file-draw nil)
 
 (defun toy-probe--note-file-draw (&rest _)
   (when (buffer-file-name (window-buffer (selected-window)))
-    (setq toy-probe--evil-at-file-draw (featurep 'evil))
+    (setq toy-probe--evil-at-file-draw (featurep 'evil)
+          toy-probe--margins-at-file-draw (window-margins))
     (remove-hook 'pre-redisplay-functions #'toy-probe--note-file-draw)))
 (add-hook 'pre-redisplay-functions #'toy-probe--note-file-draw)
 
@@ -40,6 +42,10 @@
        (toy-probe-smoke-check "draws the file before loading evil"
                               (null toy-probe--evil-at-file-draw)
                               (if (eq toy-probe--evil-at-file-draw 'undrawn) "never drawn" "evil loaded"))
+       (toy-probe-smoke-check "keeps its margins after the first frame"
+                              (equal (window-margins) toy-probe--margins-at-file-draw)
+                              (format "%S at first frame, %S later"
+                                      toy-probe--margins-at-file-draw (window-margins)))
        (toy-probe-smoke-check "reserves the tab line" (eql tab-line 1) tab-line))
       ("eg"
        (toy-probe-smoke-check "opens magit status" (eq major-mode 'magit-status-mode) major-mode)

@@ -1380,6 +1380,13 @@ Easy motion style jump.
   (diff-hl-delete . '((t (:foreground "#d75f5f" :background "#d75f5f"))))
   :init
   (toy/defer (global-diff-hl-mode))
+  (unless (display-graphic-p)
+    ;; Reserve the margin `diff-hl-margin-mode' gives file buffers: drawn without it, the
+    ;; first frame shifts its line numbers once diff-hl loads
+    (defun toy/diff-hl-reserve-margin ()
+      (when (zerop left-margin-width)
+        (setq-local left-margin-width 1)))
+    (add-hook 'find-file-hook #'toy/diff-hl-reserve-margin))
   :config
   ;; perf: enable once, not from `diff-hl-mode-hook' on every file visit; both are global
   ;; modes that refresh every diff-hl buffer
