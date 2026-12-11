@@ -2789,7 +2789,7 @@ Thanks: `https://www.masteringemacs.org/article/executing-shell-commands-emacs'"
 ** Lua
 
 #+BEGIN_SRC elisp
-(leaf lua-mode)
+(leaf lua-mode :ensure nil)
 #+END_SRC
 
 ** Nix
