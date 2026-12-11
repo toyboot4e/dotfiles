@@ -4,4 +4,3 @@ do = "rustdoc --open -- --cfg doc_cfg"
 
 [net]
 git-fetch-with-cli = true
-

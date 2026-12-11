@@ -30,4 +30,3 @@ cnoremap <silent> <C-e> <End><C-l>
 cnoremap <silent> <C-b> <Left><C-l>
 cnoremap <silent> <C-f> <Right><C-l>
 cnoremap <silent> <C-d> <Del>
-

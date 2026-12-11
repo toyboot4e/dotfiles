@@ -1,14 +1,24 @@
 #!/usr/bin/env python3
 """PreToolUse/Bash: a commit message may hold only a subject paragraph, plus
 comment/conflict blocks and trailers. Prose body paragraphs are refused."""
+
 import json
 import os
 import re
 import shlex
 import sys
 
-TRAILER_KEYS = ("co-authored-by", "signed-off-by", "reviewed-by", "acked-by",
-                "reported-by", "tested-by", "suggested-by", "cc", "change-id")
+TRAILER_KEYS = (
+    "co-authored-by",
+    "signed-off-by",
+    "reviewed-by",
+    "acked-by",
+    "reported-by",
+    "tested-by",
+    "suggested-by",
+    "cc",
+    "change-id",
+)
 TRAILER = re.compile(r"^(?:%s):\s*\S" % "|".join(TRAILER_KEYS), re.I)
 CONFLICTS_HEADER = re.compile(r"^#?\s*Conflicts:\s*$", re.I)
 SEPARATORS = {";", "&&", "||", "|", "&", "(", ")", "{", "}"}
@@ -32,7 +42,7 @@ def commit_segments(cmd):
         if t != "git" and not t.endswith("/git"):
             continue
         seg = []
-        for t2 in toks[i + 1:]:
+        for t2 in toks[i + 1 :]:
             if t2 in SEPARATORS:
                 break
             seg.append(t2)
@@ -82,7 +92,7 @@ def option_messages(toks, cwd):
 def commit_heredocs(cmd):
     """Bodies of heredocs whose `<<` operator belongs to a `git commit` command."""
     for m in HEREDOC.finditer(cmd):
-        line = cmd[cmd.rfind("\n", 0, m.start()) + 1:m.start()]
+        line = cmd[cmd.rfind("\n", 0, m.start()) + 1 : m.start()]
         last = re.split(r"&&|\|\||;|\|", line)[-1]
         if COMMIT_CMD.search(" " + last):
             yield m.group(3)
@@ -103,11 +113,11 @@ def paragraphs(msg):
 
 def allowed_tail(par):
     """Everything after the subject must be comments, a conflict list, or trailers."""
-    if all(l.lstrip().startswith("#") for l in par):
+    if all(line.lstrip().startswith("#") for line in par):
         return True
-    if CONFLICTS_HEADER.match(par[0]) and all(l.strip() for l in par[1:]):
+    if CONFLICTS_HEADER.match(par[0]) and all(line.strip() for line in par[1:]):
         return True
-    return all(TRAILER.match(l.strip()) for l in par)
+    return all(TRAILER.match(line.strip()) for line in par)
 
 
 def main():
@@ -123,18 +133,22 @@ def main():
         for par in paragraphs(msg)[1:]:
             if allowed_tail(par):
                 continue
-            print(json.dumps({
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "permissionDecision": "deny",
-                    "permissionDecisionReason": (
-                        "Commit messages carry a subject paragraph only. No explanatory body "
-                        "paragraphs; after the subject, only comment lines, a `Conflicts:` file "
-                        "list, or attribution trailers such as Co-Authored-By are allowed; issue references (Refs/Fixes/Closes/See-also) are not. "
-                        f"Offending paragraph starts: {par[0].strip()!r}"
-                    ),
-                }
-            }))
+            print(
+                json.dumps(
+                    {
+                        "hookSpecificOutput": {
+                            "hookEventName": "PreToolUse",
+                            "permissionDecision": "deny",
+                            "permissionDecisionReason": (
+                                "Commit messages carry a subject paragraph only. No explanatory body "
+                                "paragraphs; after the subject, only comment lines, a `Conflicts:` file "
+                                "list, or attribution trailers such as Co-Authored-By are allowed; issue references (Refs/Fixes/Closes/See-also) are not. "
+                                f"Offending paragraph starts: {par[0].strip()!r}"
+                            ),
+                        }
+                    }
+                )
+            )
             return
 
 

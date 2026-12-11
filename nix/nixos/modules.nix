@@ -21,8 +21,9 @@ in
     iptables -A nixos-fw -p tcp --dport 22 -j nixos-fw-drop
   '';
 
-  users.users.tbm.openssh.authorizedKeys.keys =
-    builtins.filter (k: k != sshKeys.tbm) (builtins.attrValues sshKeys);
+  users.users.tbm.openssh.authorizedKeys.keys = builtins.filter (k: k != sshKeys.tbm) (
+    builtins.attrValues sshKeys
+  );
 
   # mDNS: discover and be discovered as `tbm.local` on the LAN
   services.avahi = {

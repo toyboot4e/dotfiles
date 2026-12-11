@@ -1,8 +1,7 @@
 #!/bin/sh
 # Creates or attaches to session with name `dev`
 
-tmux has-session -t dev
-if [ $? != 0 ]; then
+if ! tmux has-session -t dev; then
     tmux new-session -s development -n editor -d
     # tmux send-keys -t development 'cd /var/www/htdocs/' C-m
     # tmux send-keys -t development 'vim' C-m
@@ -15,4 +14,3 @@ if [ $? != 0 ]; then
     tmux select-window -t development:0
 fi
 tmux attach -t development
-

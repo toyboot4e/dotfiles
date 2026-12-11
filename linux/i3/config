@@ -163,7 +163,7 @@ exec --no-startup-id sxhkd
 
 # # split in horizontal orientation
 # bindsym $mod+ctrl+shift+h split h
-# 
+#
 # # split in vertical orientation
 # bindsym $mod+ctrl+shift+v split v
 
@@ -253,4 +253,3 @@ mode "resize" {
 }
 
 bindsym $mod+r mode "resize"
-

@@ -22,4 +22,3 @@ Hide title bar (macOS)
 
 * Smyck (color scheme)
 * Rainbow Brackets
-

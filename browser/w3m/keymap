@@ -130,4 +130,3 @@ keymap C    CHARSET
 keymap @ READ_SHELL
 keymap # PIPE_SHELL
 keymap |   PIPE_BUF
-

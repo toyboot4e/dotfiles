@@ -43,7 +43,7 @@ textarea {
     overflow-x: scroll;
     overflow-y: scroll;
     border-bottom: 1px solid rgb(180,180,180);
-    
+
     padding: 10px 0 5px 0 !important;
     margin: auto !important;
     width: 1000px !important;
@@ -93,4 +93,3 @@ textarea,
 }
 `;
 document.head.appendChild(css);
-

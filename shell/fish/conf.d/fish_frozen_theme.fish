@@ -30,16 +30,16 @@ set --global fish_color_selection --bold --background=FF9940
 set --global fish_color_status red
 set --global fish_color_user brgreen
 set --global fish_color_valid_path --underline=single
-set --global fish_pager_color_background 
+set --global fish_pager_color_background
 set --global fish_pager_color_completion normal
 set --global fish_pager_color_description B3A06D
 set --global fish_pager_color_prefix normal --bold --underline=single
 set --global fish_pager_color_progress brwhite --bold --background=cyan
-set --global fish_pager_color_secondary_background 
-set --global fish_pager_color_secondary_completion 
-set --global fish_pager_color_secondary_description 
-set --global fish_pager_color_secondary_prefix 
+set --global fish_pager_color_secondary_background
+set --global fish_pager_color_secondary_completion
+set --global fish_pager_color_secondary_description
+set --global fish_pager_color_secondary_prefix
 set --global fish_pager_color_selected_background --background=FF9940
-set --global fish_pager_color_selected_completion 
-set --global fish_pager_color_selected_description 
-set --global fish_pager_color_selected_prefix 
+set --global fish_pager_color_selected_completion
+set --global fish_pager_color_selected_description
+set --global fish_pager_color_selected_prefix

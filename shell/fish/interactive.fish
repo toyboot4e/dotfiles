@@ -178,10 +178,10 @@ _alias rg rgl 'rg -p "argv" | less -iNMR'
 if command -sq rename
     # better --dry-run output for `rename`
     function rename_
-        rename --dry-run $argv 2>&1         |
-        gsed 's/ would be renamed to /\t/g' |
-        gsed -e '1i before'\t'after'        |
-        column -ts \t
+        rename --dry-run $argv 2>&1 |
+            gsed 's/ would be renamed to /\t/g' |
+            gsed -e '1i before'\t'after' |
+            column -ts \t
         # Note: In fish, you write espace characters if you don't quote them
         # (In bash, you write expace characters with $'\t')
     end
@@ -263,7 +263,7 @@ end
 
 if command -sq colordiff
     function d
-        # recursive, unified context (+6 lines), 
+        # recursive, unified context (+6 lines),
         colordiff -rub $argv
     end
 end
@@ -371,7 +371,7 @@ function tag-music
         mid3v2 "$file" --album="$argv[2]"
     end
     # track
-    if set -q "$argv[3]" ; and set -q "$argv[4]"
+    if set -q "$argv[3]"; and set -q "$argv[4]"
         mid3v2 "$file" --track="$argv[3]/$argv[4]"
     end
 end
@@ -387,8 +387,8 @@ end
 
 function word2txt
     unzip -p $argv word/document.xml |
-    gsed -e 's/<w:p\ [^>]*>/\n/g'    |
-    gsed -e 's/<[^>]\{1,\}>//g; s/[^[:print:]]\{1,\}//g'
+        gsed -e 's/<w:p\ [^>]*>/\n/g' |
+        gsed -e 's/<[^>]\{1,\}>//g; s/[^[:print:]]\{1,\}//g'
 end
 
 _alias xml-to-json-fast xml2json 'cat | xml-to-json-fast'
@@ -413,4 +413,3 @@ end
 function yaml
     bat
 end
-

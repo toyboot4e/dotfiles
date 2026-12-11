@@ -185,7 +185,7 @@ fi
 
 # home-manager session variables
 if [ -f "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh" ] ; then
-    source "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh" 
+    source "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh"
 fi
 
 # https://codeberg.org/akib/emacs-eat

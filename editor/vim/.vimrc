@@ -265,4 +265,3 @@ nnoremap [S T、
 nnoremap ]S t、
 nnoremap [D T。
 nnoremap ]D t。
-

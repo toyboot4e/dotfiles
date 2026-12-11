@@ -18,47 +18,47 @@ foreground = "#000000" # fg
 background = "#fafafa" # bg
 
 [colors.selection]
-text       = "#000000" # fg
+text = "#000000"       # fg
 background = "#f8ec59" # yellow (region)
 
 [colors.cursor]
 # cursor = "#4d9cc9" # blue (lightened)
 cursor = "#7ab8d9" # blue (lightened)
-text   = "#fafafa" # bg
+text = "#fafafa"   # bg
 
 [colors.normal]
-black   = "#000000" # fg        (color0)
-red     = "#d55e00" # vermillion (color1)
-green   = "#009e73" # bluegreen  (color2)
-yellow  = "#e69f00" # orange — yellow (#f8ec59) is invisible on white (color3)
-blue    = "#0072b2" # blue       (color4)
+black = "#000000"   # fg        (color0)
+red = "#d55e00"     # vermillion (color1)
+green = "#009e73"   # bluegreen  (color2)
+yellow = "#e69f00"  # orange — yellow (#f8ec59) is invisible on white (color3)
+blue = "#0072b2"    # blue       (color4)
 magenta = "#cc79a7" # redpurple  (color5)
-cyan    = "#56b4e9" # skyblue    (color6)
-white   = "#848ea9" # grey       (color7)
+cyan = "#56b4e9"    # skyblue    (color6)
+white = "#848ea9"   # grey       (color7)
 
 [colors.bright]
-black   = "#383a42" # fg-alt      (color8)
-red     = "#d55e00" # vermillion  (color9)
-green   = "#007b5a" # teal        (color10)
-yellow  = "#e69f00" # orange      (color11)
-blue    = "#005282" # dark-blue   (color12)
+black = "#383a42"   # fg-alt      (color8)
+red = "#d55e00"     # vermillion  (color9)
+green = "#007b5a"   # teal        (color10)
+yellow = "#e69f00"  # orange      (color11)
+blue = "#005282"    # dark-blue   (color12)
 magenta = "#b5608e" # violet      (color13)
-cyan    = "#2a8cbf" # dark-cyan   (color14)
-white   = "#555555" # base5       (color15)
+cyan = "#2a8cbf"    # dark-cyan   (color14)
+white = "#555555"   # base5       (color15)
 # koekeishiya-style
 #
 # [colors.primary]
 # foreground = "#c0b18b"
 # background = "#202020"
-# 
+#
 # [colors.selection]
 # text = "#2f2f2f"
 # background = "#d75f5f"
-# 
+#
 # [colors.cursor]
 # cursor = "#8fee96"
 # text = "#202020"
-# 
+#
 # [colors.normal]
 # black   = "#2f2f2f" # color0
 # red     = "#d75f5f" # color1

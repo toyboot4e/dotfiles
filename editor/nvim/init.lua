@@ -245,149 +245,148 @@ nnoremap ]D t。
 
 require("lazy").setup({
 
-{
-  "mattn/vim-tanakh",
-  lazy = true,
-  config = function()
-    vim.opt.statusline = vim.fn["tanakh#face"]()
-    vim.api.nvim_create_autocmd({"CursorMoved", "CursorMovedI"}, {
-      callback = function()
-        vim.opt.statusline = vim.fn["tanakh#face"]()
-      end
-    })
-  end,
-},
-
-{
-  'nvim-orgmode/orgmode',
-  event = 'VeryLazy',
-  ft = { 'org' },
-  config = function()
-    require('orgmode').setup({
-      org_startup_folded = 'showeverything',
-      -- org_startup_indented = true,
-      org_agenda_files = '~/org/**/*',
-      org_default_notes_file = '~/org/refile.org',
-    })
-  end,
-},
-
-{
-  'nvim-telescope/telescope.nvim',
-  tag = '0.1.8',
-  dependencies = { 'nvim-lua/plenary.nvim' },
-  config = function()
-    local builtin = require('telescope.builtin')
-    vim.keymap.set('n', '<leader>ff', builtin.find_files, { desc = 'Telescope find files' })
-    vim.keymap.set('n', '<leader>fl', builtin.current_buffer_fuzzy_find, { desc = 'Telescope lines' })
-    vim.keymap.set('n', '<leader>fb', builtin.buffers, { desc = 'Telescope buffers' })
-    vim.keymap.set('n', '<leader>fh', builtin.help_tags, { desc = 'Telescope help tags' })
-    vim.keymap.set('n', '<leader>gr', builtin.live_grep, { desc = 'Telescope live grep' })
-
-    -- TODO: quit telescope with escape
-
-    require('telescope').setup({
-      defaults = {
-        mappings = {
-          i = {
-            ["<C-h>"] = "which_key"
-          }
-        }
-      },
-      pickers = {
-        -- picker_name = {
-        --   picker_config_key = value,
-        --   ...
-        -- }
-      },
-      extensions = {
-        -- extension_name = {
-        --   extension_config_key = value,
-        -- }
-      }
-    })
-  end
-},
-
-{
-  "nvim-orgmode/telescope-orgmode.nvim",
-  dependencies = {
-    "nvim-telescope/telescope.nvim",
-    "nvim-orgmode/orgmode",
+  {
+    "mattn/vim-tanakh",
+    lazy = true,
+    config = function()
+      vim.opt.statusline = vim.fn["tanakh#face"]()
+      vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
+        callback = function()
+          vim.opt.statusline = vim.fn["tanakh#face"]()
+        end,
+      })
+    end,
   },
-  config = function()
-    require("telescope").load_extension("orgmode")
 
-    vim.api.nvim_create_autocmd('FileType', {
-      pattern = 'org',
-      group = vim.api.nvim_create_augroup('orgmode_telescope_nvim', { clear = true }),
-      callback = function()
-        vim.keymap.set('n', '<leader>or', require('telescope').extensions.orgmode.refile_heading)
-      end,
-    })
+  {
+    "nvim-orgmode/orgmode",
+    event = "VeryLazy",
+    ft = { "org" },
+    config = function()
+      require("orgmode").setup({
+        org_startup_folded = "showeverything",
+        -- org_startup_indented = true,
+        org_agenda_files = "~/org/**/*",
+        org_default_notes_file = "~/org/refile.org",
+      })
+    end,
+  },
 
-    vim.keymap.set('n', '<leader>Oo', function()
-      require('telescope').extensions.orgmode.search_headings()
-    end, { desc = 'Telescope orgmode outline' })
-  end,
-},
+  {
+    "nvim-telescope/telescope.nvim",
+    tag = "0.1.8",
+    dependencies = { "nvim-lua/plenary.nvim" },
+    config = function()
+      local builtin = require("telescope.builtin")
+      vim.keymap.set("n", "<leader>ff", builtin.find_files, { desc = "Telescope find files" })
+      vim.keymap.set("n", "<leader>fl", builtin.current_buffer_fuzzy_find, { desc = "Telescope lines" })
+      vim.keymap.set("n", "<leader>fb", builtin.buffers, { desc = "Telescope buffers" })
+      vim.keymap.set("n", "<leader>fh", builtin.help_tags, { desc = "Telescope help tags" })
+      vim.keymap.set("n", "<leader>gr", builtin.live_grep, { desc = "Telescope live grep" })
 
-{
-  "lambdalisue/vim-fern",
-  config = function()
-    vim.keymap.set('n', '<leader>nn',  '<cmd>Fern . -reveal=% -drawer -right<cr>')
-    vim.keymap.set('n', '<leader>nt',  '<cmd>Fern . -reveal=% -drawer -right -toggle<cr>')
-  end
-},
+      -- TODO: quit telescope with escape
 
-{
-  "lambdalisue/vim-nerdfont",
-},
+      require("telescope").setup({
+        defaults = {
+          mappings = {
+            i = {
+              ["<C-h>"] = "which_key",
+            },
+          },
+        },
+        pickers = {
+          -- picker_name = {
+          --   picker_config_key = value,
+          --   ...
+          -- }
+        },
+        extensions = {
+          -- extension_name = {
+          --   extension_config_key = value,
+          -- }
+        },
+      })
+    end,
+  },
 
-{
-  "lambdalisue/vim-fern-renderer-nerdfont",
-  dependencies = { 'lambdalisue/vim-fern', 'lambdalisue/vim-nerdfont' },
-  config = function()
-    vim.g["fern#renderer"] = "nerdfont"
-  end
-},
+  {
+    "nvim-orgmode/telescope-orgmode.nvim",
+    dependencies = {
+      "nvim-telescope/telescope.nvim",
+      "nvim-orgmode/orgmode",
+    },
+    config = function()
+      require("telescope").load_extension("orgmode")
 
-{
-  "Josiah-tan/plover-vim",
-  config = function()
-    --
-  end
-},
+      vim.api.nvim_create_autocmd("FileType", {
+        pattern = "org",
+        group = vim.api.nvim_create_augroup("orgmode_telescope_nvim", { clear = true }),
+        callback = function()
+          vim.keymap.set("n", "<leader>or", require("telescope").extensions.orgmode.refile_heading)
+        end,
+      })
 
-{
-  "Josiah-tan/plover-vim-tutor",
-  dependencies = { 'Josiah-tan/plover-vim' },
-  config = function()
-    vim.keymap.set('n', '<leader>ap', '<cmd>help plover-vim-tutor<CR>') -- open tape window
-  end
-},
+      vim.keymap.set("n", "<leader>Oo", function()
+        require("telescope").extensions.orgmode.search_headings()
+      end, { desc = "Telescope orgmode outline" })
+    end,
+  },
 
-{
-  "derekthecool/plover-tapey-tape.nvim",
-  lazy = true,
-  dependencies = { 'derekthecool/plover-tapey-tape.nvim', 'derekthecool/plover-tapey-tape.nvim' },
-  config = function()
-    vim.keymap.set('n', '<leader>at', require('plover-tapey-tape').toggle) -- open tape window
-    vim.keymap.set('n', '<leader>as', require('plover-tapey-tape').stop) -- stop plugin
-  end,
-},
+  {
+    "lambdalisue/vim-fern",
+    config = function()
+      vim.keymap.set("n", "<leader>nn", "<cmd>Fern . -reveal=% -drawer -right<cr>")
+      vim.keymap.set("n", "<leader>nt", "<cmd>Fern . -reveal=% -drawer -right -toggle<cr>")
+    end,
+  },
 
-{
-  -- 'dim13/smyck.vim',
-  'navarasu/onedark.nvim',
-  -- lazy = false,
-  config = function()
-    -- vim.cmd("colorscheme smyck")
-    require('onedark').setup {
-      style = 'darker'
-    }
-    require('onedark').load()
-  end,
-},
+  {
+    "lambdalisue/vim-nerdfont",
+  },
 
+  {
+    "lambdalisue/vim-fern-renderer-nerdfont",
+    dependencies = { "lambdalisue/vim-fern", "lambdalisue/vim-nerdfont" },
+    config = function()
+      vim.g["fern#renderer"] = "nerdfont"
+    end,
+  },
+
+  {
+    "Josiah-tan/plover-vim",
+    config = function()
+      --
+    end,
+  },
+
+  {
+    "Josiah-tan/plover-vim-tutor",
+    dependencies = { "Josiah-tan/plover-vim" },
+    config = function()
+      vim.keymap.set("n", "<leader>ap", "<cmd>help plover-vim-tutor<CR>") -- open tape window
+    end,
+  },
+
+  {
+    "derekthecool/plover-tapey-tape.nvim",
+    lazy = true,
+    dependencies = { "derekthecool/plover-tapey-tape.nvim", "derekthecool/plover-tapey-tape.nvim" },
+    config = function()
+      vim.keymap.set("n", "<leader>at", require("plover-tapey-tape").toggle) -- open tape window
+      vim.keymap.set("n", "<leader>as", require("plover-tapey-tape").stop) -- stop plugin
+    end,
+  },
+
+  {
+    -- 'dim13/smyck.vim',
+    "navarasu/onedark.nvim",
+    -- lazy = false,
+    config = function()
+      -- vim.cmd("colorscheme smyck")
+      require("onedark").setup({
+        style = "darker",
+      })
+      require("onedark").load()
+    end,
+  },
 })

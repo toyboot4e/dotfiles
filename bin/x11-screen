@@ -29,4 +29,3 @@ fi
 
 # also copy to the clipboard
 xclip -selection clipboard -target image/png -i < "${outpath}"
-

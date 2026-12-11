@@ -53,7 +53,7 @@ case $state in
     else
       tmux set -p "${target[@]}" @agent "$state" \; set -pu "${target[@]}" window-style
     fi
-    if [ "$state" = done ]; then chime Hero; else chime Sosumi; fi
+    if [ "$state" = "done" ]; then chime Hero; else chime Sosumi; fi
     ;;
   idle)
     # Esc interrupts fire no hook; idle_prompt (~60 s later) is the first signal, and must not drop an unseen done/wait

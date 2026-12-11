@@ -588,7 +588,7 @@ FAQ                                                          *plover-vim-FAQ*
 - Is plover-stenotype-vim better than normal plover-vim?
     - It doesn't use Philly shift so it's faster to use I suppose.
     - Also slightly more ergonomic
- 
+
 ==============================================================================
 useful-links                                                *plover-vim-useful-links*
 

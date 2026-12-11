@@ -28,7 +28,7 @@ markup=none
 
 # causes parse error?
 # [i3-focusedwindow]
-# label=[]= 
+# label=[]=
 # # command=i3-focusedwindow 20
 # command=$SCRIPT_DIR/$BLOCK_NAME/$BLOCK_NAME 20
 # interval=persist
@@ -121,7 +121,7 @@ interval=3600
 #WEEK_START=monday
 #DATEFTM=+%a %d %b %Y
 #SHORTFMT=+%d/%m/%Y
-#LABEL= 
+#LABEL=
 #FONT=Monospace 10
 #LEFTCLICK_PREV_MONTH=false
 #PREV_MONTH_TEXT=« previous month «

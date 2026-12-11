@@ -5,4 +5,3 @@
 ```
 $ rofi -dump-config > config.rasi
 ```
-

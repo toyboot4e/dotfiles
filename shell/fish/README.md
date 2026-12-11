@@ -32,4 +32,3 @@ Add to PATH permanently:
 ```sh
 $ fish_add_path -U ~/dotfiles/bin
 ```
-

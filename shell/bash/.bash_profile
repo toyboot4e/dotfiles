@@ -26,7 +26,7 @@ _path "$HOME/.npm-global/bin"
 # # --------------------------------------------------------------------------------
 # # Virtual environment (?)
 # # --------------------------------------------------------------------------------
-# 
+#
 # # # Go
 # # if [ _exists goenv ] ; then
 # #     eval "$(goenv init -)"
@@ -42,13 +42,13 @@ _path "$HOME/.npm-global/bin"
 # # --------------------------------------------------------------------------------
 # # PATH
 # # --------------------------------------------------------------------------------
-# 
+#
 # # Load RVM into a shell session *as a function*
 # [[ -s "$HOME/.rvm/scripts/rvm" ]] && source "$HOME/.rvm/scripts/rvm"
 
 # home-manager session variables
 if [ -f "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh" ] ; then
-    source "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh" 
+    source "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh"
 fi
 
 # # `ghcup`

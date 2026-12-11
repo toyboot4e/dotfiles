@@ -3,7 +3,8 @@
 status --is-interactive; and source ~/dotfiles/shell/fish/interactive.fish
 
 # `ghcup`
-set -q GHCUP_INSTALL_BASE_PREFIX[1]; or set GHCUP_INSTALL_BASE_PREFIX $HOME ; set -gx PATH $HOME/.cabal/bin $HOME/.ghcup/bin $PATH # ghcup-env
+set -q GHCUP_INSTALL_BASE_PREFIX[1]; or set GHCUP_INSTALL_BASE_PREFIX $HOME
+set -gx PATH $HOME/.cabal/bin $HOME/.ghcup/bin $PATH # ghcup-env
 
 if command -sq direnv
     direnv hook fish | source
@@ -14,12 +15,12 @@ end
 
 # nix profile
 if test -f "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh"
-    fenv source "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh" > /dev/null
+    fenv source "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh" >/dev/null
 end
 
 # Homebrew
 if test -f /opt/homebrew/bin/brew
-  /opt/homebrew/bin/brew shellenv fish | source
+    /opt/homebrew/bin/brew shellenv fish | source
 end
 
 # bun

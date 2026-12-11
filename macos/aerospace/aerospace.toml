@@ -6,8 +6,26 @@ config-version = 2
 
 start-at-login = false # use launchd agent in nix-darwin
 
-persistent-workspaces = ['1', '2', '3', '4', '5', '6', '7', '8', '9',
-                         's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8', 's9']
+persistent-workspaces = [
+  '1',
+  '2',
+  '3',
+  '4',
+  '5',
+  '6',
+  '7',
+  '8',
+  '9',
+  's1',
+  's2',
+  's3',
+  's4',
+  's5',
+  's6',
+  's7',
+  's8',
+  's9',
+]
 
 enable-normalization-flatten-containers = true
 enable-normalization-opposite-orientation-for-nested-containers = true
@@ -18,8 +36,10 @@ default-root-container-orientation = 'auto'
 on-focused-monitor-changed = []
 automatically-unhide-macos-hidden-apps = false
 
-exec-on-workspace-change = ['/bin/bash', '-c',
-  'sketchybar --trigger aerospace_workspace_change FOCUSED_WORKSPACE=$AEROSPACE_FOCUSED_WORKSPACE'
+exec-on-workspace-change = [
+  '/bin/bash',
+  '-c',
+  'sketchybar --trigger aerospace_workspace_change FOCUSED_WORKSPACE=$AEROSPACE_FOCUSED_WORKSPACE',
 ]
 
 [exec.env-vars]
@@ -27,12 +47,12 @@ PATH = '/run/current-system/sw/bin:/opt/homebrew/bin:/opt/homebrew/sbin:${PATH}'
 
 [gaps]
 inner.horizontal = 0
-inner.vertical   = 0
-outer.left       = 0
-outer.right      = 0
-outer.bottom     = 0
+inner.vertical = 0
+outer.left = 0
+outer.right = 0
+outer.bottom = 0
 # sketchybar is only shown on external displays
-outer.top        = [{ monitor.'built-in' = 0 }, 34]
+outer.top = [{ monitor.'built-in' = 0 }, 34]
 
 [[on-window-detected]]
 if.app-id = 'org.gnu.Emacs'
@@ -64,14 +84,14 @@ run = 'layout floating'
 # meta
 cmd-shift-r = 'reload-config'
 cmd-shift-f = 'fullscreen'
-cmd-space   = 'layout floating tiling'
-cmd-h       = 'exec-and-forget ~/.config/aerospace/hide.sh'
-cmd-e       = 'exec-and-forget open -a Apps'
+cmd-space = 'layout floating tiling'
+cmd-h = 'exec-and-forget ~/.config/aerospace/hide.sh'
+cmd-e = 'exec-and-forget open -a Apps'
 
 # window/focus
-cmd-left  = 'focus left'
-cmd-down  = 'focus down'
-cmd-up    = 'focus up'
+cmd-left = 'focus left'
+cmd-down = 'focus down'
+cmd-up = 'focus up'
 cmd-right = 'focus right'
 
 # workspace/focus
@@ -96,17 +116,17 @@ ctrl-8 = 'exec-and-forget ~/.config/aerospace/ws.sh focus 8'
 ctrl-9 = 'exec-and-forget ~/.config/aerospace/ws.sh focus 9'
 
 # window/swap
-cmd-shift-left  = 'move left'
-cmd-shift-down  = 'move down'
-cmd-shift-up    = 'move up'
+cmd-shift-left = 'move left'
+cmd-shift-down = 'move down'
+cmd-shift-up = 'move up'
 cmd-shift-right = 'move right'
 
 # workspace/move to monitor
-ctrl-cmd-left  = 'move-workspace-to-monitor --wrap-around prev'
+ctrl-cmd-left = 'move-workspace-to-monitor --wrap-around prev'
 ctrl-cmd-right = 'move-workspace-to-monitor --wrap-around next'
 
 # window/move to monitor
-ctrl-cmd-shift-left  = 'move-node-to-monitor --focus-follows-window --wrap-around prev'
+ctrl-cmd-shift-left = 'move-node-to-monitor --focus-follows-window --wrap-around prev'
 ctrl-cmd-shift-right = 'move-node-to-monitor --focus-follows-window --wrap-around next'
 
 # window/send to workspace
@@ -121,11 +141,11 @@ cmd-shift-8 = 'exec-and-forget ~/.config/aerospace/ws.sh move 8'
 cmd-shift-9 = 'exec-and-forget ~/.config/aerospace/ws.sh move 9'
 
 # window/tree
-alt-e       = 'layout horizontal vertical'
+alt-e = 'layout horizontal vertical'
 alt-shift-r = 'layout tiles accordion'
 
 # window/resize
-alt-0       = 'balance-sizes'
+alt-0 = 'balance-sizes'
 alt-shift-w = 'resize height -26'
 alt-shift-s = 'resize height +26'
 alt-shift-a = 'resize width -24'

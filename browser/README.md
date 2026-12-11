@@ -46,4 +46,3 @@ Search options:
 @h: https://hoogle.haskell.org/?hoogle=%s
 @hoogle: https://hoogle.haskell.org/?hoogle=%s
 ```
-

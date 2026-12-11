@@ -3,6 +3,7 @@
 Co-Authored-By trailer, with no blank line after it (GitHub ignores it otherwise).
 Checked after the command, since `git commit-tree`, `rebase` and `update-ref` build
 messages that a PreToolUse check cannot see."""
+
 import json
 import os
 import re
@@ -28,7 +29,9 @@ def unpushed(cwd):
 
 def state_path(data):
     key = data.get("tool_use_id") or data.get("session_id") or "default"
-    return os.path.join(tempfile.gettempdir(), "claude-commit-trailer", re.sub(r"\W", "_", key))
+    return os.path.join(
+        tempfile.gettempdir(), "claude-commit-trailer", re.sub(r"\W", "_", key)
+    )
 
 
 def message(cwd, sha):
