@@ -167,6 +167,14 @@ Startup loads =init.elc=. =just tangle= rebuilds it right after tangling. Otherw
 (setopt auto-save-default nil)
 #+END_SRC
 
+** ffap
+
+#+BEGIN_SRC elisp
+;; perf: loading ffap (nix-mode requires it) computes these by spawning gcc and g++ (~50ms)
+(defvar ffap-c-path '("/usr/include" "/usr/local/include"))
+(defvar ffap-c++-path ffap-c-path)
+#+END_SRC
+
 ** y/n
 
 #+BEGIN_SRC elisp
@@ -2290,7 +2298,7 @@ TODO
 (leaf go-mode
   :init
   ;; perf: don't load go-mode on the first file visit; the autoloaded `go--is-go-asm'
-  ;; in `magic-mode-alist' pulls in go-mode and ffap, which spawns gcc and g++
+  ;; in `magic-mode-alist' pulls in go-mode and ffap
   ;; https://github.com/dominikh/go-mode.el/issues/455
   (defun toy/go-asm-p ()
     (and buffer-file-name (string-suffix-p ".s" buffer-file-name) (go--is-go-asm)))
