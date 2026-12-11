@@ -1893,6 +1893,36 @@ FIXME: Not working under Evil
 
 ** lsp-mode
 
+Hooks call =toy/lsp-deferred= instead of =lsp-deferred=. It is defined outside the leaf, whose =:after evil= would define it only after the first frame. Advice can't do this: advice on an autoload waits for the real definition.
+
+The first call loads lsp-mode, its ~120 client libraries, lsp-ui and treemacs a body per library: in one go, as =lsp= does, they freeze input for ~1.5s.
+
+#+BEGIN_SRC elisp
+(defvar toy/lsp-loaded nil)
+
+(defun toy/lsp-deferred ()
+  "Like `lsp-deferred', but load what it needs a library at a time the first time."
+  (if toy/lsp-loaded
+      (lsp-deferred)
+    (let ((buf (current-buffer)))
+      (toy/defer-require 'epg 'ht 'markdown-mode 'network-stream 'spinner 'xref
+                         'lsp-protocol 'lsp-mode)
+      (toy/deferred-add (lambda () (apply #'toy/defer-require lsp-client-packages)) 'queue)
+      (toy/defer-require 'flycheck 'lsp-ui-sideline 'lsp-ui-peek 'lsp-ui-doc 'lsp-ui
+                         'lsp-lens 'lsp-modeline 'lsp-diagnostics)
+      ;; lsp-modeline requires lsp-treemacs for a mouse map once diagnostics show (~0.35s)
+      (toy/defer-require 'treemacs-core-utils 'treemacs-icons 'treemacs-visuals
+                         'treemacs-workspaces 'treemacs-rendering 'treemacs-interface
+                         'treemacs-mode 'treemacs 'lsp-treemacs)
+      (toy/deferred-add (lambda ()
+                          (setq toy/lsp-loaded t)
+                          ;; `lsp' would look for the clients that aren't installed again (~5ms each)
+                          (setq lsp-client-packages (seq-filter #'featurep lsp-client-packages))
+                          (when (buffer-live-p buf)
+                            (with-current-buffer buf (lsp-deferred))))
+                        'queue))))
+#+END_SRC
+
 #+BEGIN_SRC elisp
 (leaf lsp-mode
   :after evil
@@ -1921,8 +1951,8 @@ FIXME: Not working under Evil
 
   :hook ((lsp-mode-hook . lsp-enable-which-key-integration)
          (lsp-mode-hook . hs-minor-mode)
-         (c-mode-hook . lsp-deferred)
-         (cpp-mode-hook . lsp-deferred)
+         (c-mode-hook . toy/lsp-deferred)
+         (cpp-mode-hook . toy/lsp-deferred)
          (lsp-completion-mode . my/lsp-mode-setup-completion))
 
   :init
@@ -2129,7 +2159,7 @@ https://github.com/jscheid/prettier.el?tab=readme-ov-file#enabling-per-file--per
 
 #+BEGIN_SRC elisp
 (leaf vue-mode
-  :hook (vue-mode-hook . lsp-deferred))
+  :hook (vue-mode-hook . toy/lsp-deferred))
 #+END_SRC
 
 * Markup languages
@@ -2165,7 +2195,7 @@ https://github.com/jscheid/prettier.el?tab=readme-ov-file#enabling-per-file--per
 #+BEGIN_SRC elisp
 (leaf dhall-mode
   :mode "\\.dhall\\'"
-  :hook (dhall-mode-hook . lsp-deferred)
+  :hook (dhall-mode-hook . toy/lsp-deferred)
   :hook (dhall-mode-hook . lsp-ui-mode)
   :custom ((dhall-use-header-line)
            (dhall-format-arguments
@@ -2228,7 +2258,7 @@ TODO
   :custom
   (typst-ts-mode-watch-options . "--open")
   :hook
-  (typst-ts-mode-hook . lsp-deferred)
+  (typst-ts-mode-hook . toy/lsp-deferred)
   :config
   (add-to-list 'lsp-language-id-configuration '(typst-ts-mode . "typst"))
   (lsp-register-client
@@ -2358,9 +2388,9 @@ TODO
 #+BEGIN_SRC elisp
 (leaf haskell-mode
   :url "https://github.com/haskell/haskell-mode"
-  :hook ((haskell-mode-hook . lsp-deferred)
+  :hook ((haskell-mode-hook . toy/lsp-deferred)
          ;; (haskell-mode-hook . toggle-truncate-lines)
-         (haskell-literate-mode-hook . lsp-deferred))
+         (haskell-literate-mode-hook . toy/lsp-deferred))
 
   :config
   (defun ormolu-format-buffer ()
@@ -2428,7 +2458,7 @@ Thanks: `https://www.masteringemacs.org/article/executing-shell-commands-emacs'"
 (leaf idris-mode
   :after lsp-mode
   :mode "\\.l?idr\\'"
-  :hook lsp-deferred
+  :hook toy/lsp-deferred
   :custom
   (idris-interpreter-path . "idris2")
   :config
@@ -2456,7 +2486,7 @@ Thanks: `https://www.masteringemacs.org/article/executing-shell-commands-emacs'"
 (leaf koka-mode
   :ensure nil
   :vc (:url "https://github.com/koka-lang/koka" :lisp-dir "support/emacs" :rev :newest)
-  :hook (koka-mode-hook . lsp-deferred)
+  :hook (koka-mode-hook . toy/lsp-deferred)
   :init
   (defun toy/koka-mode ()
     "Open a Koka file in `koka-ts-mode', or in `koka-mode' without a grammar."
@@ -2668,7 +2698,7 @@ Thanks: `https://www.masteringemacs.org/article/executing-shell-commands-emacs'"
 #+BEGIN_SRC elisp
 (leaf nix-mode
   ;; :mode "\\.nix\\'"
-  :hook (nix-mode-hook . lsp-deferred)
+  :hook (nix-mode-hook . toy/lsp-deferred)
   :custom (lsp-nix-nil-formatter . ["nixfmt"]))
 #+END_SRC
 
@@ -2741,7 +2771,7 @@ Toolings (TODO: move):
   :init
   (defun toy/pkl-lsp-maybe ()
     (when (executable-find "pkl-lsp")
-      (lsp-deferred)))
+      (toy/lsp-deferred)))
   :hook (pkl-mode-hook . toy/pkl-lsp-maybe)
   :defer-config
   (with-eval-after-load 'lsp-mode
@@ -2760,7 +2790,7 @@ Toolings (TODO: move):
 #+BEGIN_SRC elisp
 (leaf python-mode
    :hook
-   ((python-mode-hook . lsp-deferred)
+   ((python-mode-hook . toy/lsp-deferred)
     ;; (python-mode-hook . python-ts-mode)
     ))
 
@@ -2877,7 +2907,7 @@ Toolings (TODO: move):
 
 #+BEGIN_SRC elisp
 (leaf rust-mode
-  :hook (rust-mode-hook . lsp-deferred)
+  :hook (rust-mode-hook . toy/lsp-deferred)
   :hook (rust-mode-hook . toy/on-rust-mode)
   :mode ("\\.rs\\'" . rust-mode)
 
@@ -2929,7 +2959,7 @@ Toolings (TODO: move):
   :ensure nil
   :vc (:url "https://github.com/informalsystems/quint" :lisp-dir "editor-plugins/emacs" :rev :newest)
   :mode "\\.qnt\\'"
-  :hook (quint-mode-hook . lsp-deferred)
+  :hook (quint-mode-hook . toy/lsp-deferred)
   :config
   (with-eval-after-load 'lsp-mode
     (require 'lsp-quint)))
@@ -2971,7 +3001,7 @@ Toolings (TODO: move):
                           '(deno-ls))
                         (unless (toy/nearest-marker '("biome.json" "biome.jsonc"))
                           (my/ts--clients-matching "biome"))))
-    (lsp-deferred)))
+    (toy/lsp-deferred)))
 #+END_SRC
 
 ** WGSL
