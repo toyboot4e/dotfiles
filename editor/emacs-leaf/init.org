@@ -56,21 +56,42 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
 
 Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the first redisplay, one per timer tick. The command loop runs timers before its first redisplay, so the first tick draws the frame itself. Files named on the command line open before that, so setup they need goes in =toy/defer-unless-visiting=.
 
+Input waits for the tick that is running, so keep ticks short: a body deferred while another body runs gets its own tick right after it, and =toy/defer-require= splits a long chain of loads into a tick per library.
+
 #+BEGIN_SRC elisp
 (defvar toy/deferred nil)
 (defvar toy/deferred-started nil)
+(defvar toy/deferred--timer nil)
+(defvar toy/deferred--running nil)
+(defvar toy/deferred--nested nil)
+
+(defun toy/deferred-add (fn &optional how)
+  "Queue FN for its own tick. HOW is `first' to queue it first, or `queue' to queue it
+even when nothing is queued, which otherwise runs FN now once startup has drawn the frame."
+  (cond
+   (toy/deferred--running (push fn toy/deferred--nested))
+   ((and toy/deferred-started (null toy/deferred) (not (eq how 'queue))) (funcall fn))
+   ((eq how 'first) (push fn toy/deferred))
+   (t (setq toy/deferred (nconc toy/deferred (list fn)))))
+  (when (and toy/deferred-started toy/deferred (not toy/deferred--timer))
+    (toy/deferred--schedule)))
+
+(defun toy/deferred--schedule ()
+  ;; Not 0: timers due now run back to back before Emacs reads pending input
+  (setq toy/deferred--timer (run-at-time 0.001 nil #'toy/run-deferred)))
 
 (defmacro toy/defer (&rest body)
   "Run BODY right after the first frame is drawn, or now if that already happened."
-  `(if toy/deferred-started
-       (progn ,@body)
-     (setq toy/deferred (nconc toy/deferred (list (lambda () ,@body))))))
+  `(toy/deferred-add (lambda () ,@body)))
 
 (defmacro toy/defer-first (&rest body)
   "Like `toy/defer', but run BODY before the other deferred bodies."
-  `(if toy/deferred-started
-       (progn ,@body)
-     (push (lambda () ,@body) toy/deferred)))
+  `(toy/deferred-add (lambda () ,@body) 'first))
+
+(defun toy/defer-require (&rest features)
+  "Require each of FEATURES in a tick of its own."
+  (dolist (feature features)
+    (toy/deferred-add (lambda () (require feature nil t)) 'queue)))
 
 (defvar toy/visiting-args-p
   (let ((opts-with-arg '("-f" "--funcall" "-l" "--load" "--eval" "--execute"
@@ -88,15 +109,22 @@ Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the
   `(if toy/visiting-args-p (progn ,@body) (toy/defer ,@body)))
 
 (defun toy/run-deferred ()
+  (setq toy/deferred--timer nil)
   (when toy/deferred
-    (with-demoted-errors "toy/defer: %S"
-      (funcall (pop toy/deferred)))
-    (run-at-time 0 nil #'toy/run-deferred)))
+    (let ((fn (pop toy/deferred)))
+      (setq toy/deferred--nested nil)
+      (let ((toy/deferred--running t))
+        (with-demoted-errors "toy/defer: %S"
+          (funcall fn)))
+      (setq toy/deferred (nconc (nreverse toy/deferred--nested) toy/deferred)
+            toy/deferred--nested nil)))
+  (when toy/deferred
+    (toy/deferred--schedule)))
 
 (add-hook 'emacs-startup-hook
           (lambda ()
-            (setq toy/deferred-started t)
-            (run-at-time 0 nil (lambda () (redisplay t) (toy/run-deferred))))
+            (setq toy/deferred-started t
+                  toy/deferred--timer (run-at-time 0 nil (lambda () (redisplay t) (toy/run-deferred)))))
           90)
 #+END_SRC
 
@@ -556,7 +584,17 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
   :init
   ;; perf: load evil after the first frame (~130ms), ahead of other deferred setup so that
   ;; keys typed early reach evil
-  (toy/defer-first (evil-mode 1))
+  (toy/defer-first
+   ;; evil advises `select-window': installing the trampoline of a primitive loads the
+   ;; native compiler (~50ms), even when the trampoline is cached
+   (when (native-comp-available-p) (toy/defer-require 'comp-run))
+   (toy/defer-require 'evil-common 'evil-core 'evil-states 'evil-repeat 'evil-macros
+                      'evil-search 'evil-ex 'evil-types 'evil-command-window 'evil-jumps
+                      'evil-commands 'evil-maps 'evil-integration
+                      ;; `evil-mode' is defined in evil-core: require evil for its
+                      ;; `with-eval-after-load' bodies
+                      'evil)
+   (toy/defer (evil-mode 1)))
   :custom
   (;; free `z` for background
    (evil-toggle-key . "")
@@ -1455,6 +1493,7 @@ Easy motion style jump.
         `(,(format "%s%%l %s%%c"
                    (char-to-string #xE0A1)
                    (char-to-string #xe0a3))))
+  (toy/defer-require 'nerd-icons 'doom-modeline-core 'doom-modeline-segments)
   (toy/defer (doom-modeline-mode)))
 #+END_SRC
 
@@ -2069,8 +2108,8 @@ https://github.com/jscheid/prettier.el?tab=readme-ov-file#enabling-per-file--per
   :init
   ;; perf: unset, as only grammar building needs it; its default runs `git rev-parse' on load
   (defvar tree-sitter-langs-git-dir nil)
-  (add-hook 'emacs-startup-hook
-            (lambda () (run-with-idle-timer 0.5 nil #'global-tree-sitter-mode)))
+  (toy/defer-require 'tsc 'tree-sitter 'tree-sitter-hl 'url 'tar-mode 'tree-sitter-langs)
+  (toy/defer (global-tree-sitter-mode))
   :defer-config
   (add-hook 'tree-sitter-after-on-hook #'tree-sitter-hl-mode))
 #+END_SRC
@@ -5351,6 +5390,7 @@ TODO: merge
   :leaf-defer nil
   :custom (projectile-enable-caching . nil)
   :config
+  (toy/defer-require 'ibuffer 'grep 'bookmark 'project 'projectile 'powerline)
   (toy/defer (projectile-mode +1)))
 #+END_SRC
 
