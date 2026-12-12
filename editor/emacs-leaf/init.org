@@ -29,6 +29,15 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
         vc-handled-backends '(Git))
 ;; perf: ignore `.git/` because it's apparently not tracked by git
 (setopt vc-ignore-dir-regexp (concat vc-ignore-dir-regexp "\\|/\\.git/"))
+;; perf: find the VC state of a visited file after it is first drawn: it spawns ~5 git
+;; processes (~25ms)
+(defun toy/vc-refresh-state-later ()
+  (let ((buffer (current-buffer)))
+    (run-at-time 0 nil (lambda ()
+                         (when (buffer-live-p buffer)
+                           (with-current-buffer buffer (vc-refresh-state)))))))
+(remove-hook 'find-file-hook #'vc-refresh-state)
+(add-hook 'find-file-hook #'toy/vc-refresh-state-later)
 #+END_SRC
 
 ** Startup
