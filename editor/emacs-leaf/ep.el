@@ -62,10 +62,10 @@ copies of recentf, savehist and the like are older than the files."
                              (buffer-string))
                            "\0" t)))
     (delete-file env-file)
-    (setq process-environment env
-          exec-path (append (parse-colon-path (getenv "PATH")) (list exec-directory))))
+    (setq process-environment env)
+    (setopt exec-path (append (parse-colon-path (getenv "PATH")) (list exec-directory))))
   (ep--reload-history)
-  (setq server-client-instructions nil)
+  (setopt server-client-instructions nil)
   ;; Quitting ends the daemon, after offering to save every buffer, as quitting a plain Emacs does
   (keymap-global-set "<remap> <save-buffers-kill-terminal>" #'save-buffers-kill-emacs)
   (add-hook 'delete-terminal-functions #'ep--terminal-deleted)

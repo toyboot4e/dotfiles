@@ -3,6 +3,8 @@
 ;; This file is loaded before the package system and GUI is initialized
 ;; <https://www.gnu.org/software/emacs/manual/html_node/emacs/Early-Init-File.html>
 
+;; perf: `setq' rather than `setopt' throughout: `setopt' here adds ~10ms to startup
+
 (setq package-enable-at-startup nil)
 
 ;; Delete a stale init.elc: `load' would prefer it over a newer tangled init.el.
@@ -37,9 +39,8 @@
   (setq frame-inhibit-implied-resize t)
   (blink-cursor-mode -1)
 
-  (setq inhibit-startup-message t    ; don't show welcome screen
-        ring-bell-function 'ignore   ; don't make beep sounds
-        )
+  (setq inhibit-startup-screen t
+        ring-bell-function #'ignore)
 
   ;; TUI (?)
   (setq visible-cursor nil))
@@ -73,8 +74,7 @@
 
 (progn ;; Long lines
   (setq-default bidi-paragraph-direction 'left-to-right)
-  (if (version<= "27.1" emacs-version)
-      (setq bidi-inhibit-bpa t)))
+  (setq bidi-inhibit-bpa t))
 
 ;; Use `plists' for LSP deserialization. This is for `emasc-lsp-booster'.
 ;; - https://emacs-lsp.github.io/lsp-mode/page/performance/#use-plists-for-deserialization

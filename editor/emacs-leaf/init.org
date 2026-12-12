@@ -28,7 +28,7 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
         ;; perf: drop VC checks other than Git
         vc-handled-backends '(Git))
 ;; perf: ignore `.git/` because it's apparently not tracked by git
-(setq vc-ignore-dir-regexp (concat vc-ignore-dir-regexp "\\|/\\.git/"))
+(setopt vc-ignore-dir-regexp (concat vc-ignore-dir-regexp "\\|/\\.git/"))
 #+END_SRC
 
 ** Startup
@@ -260,11 +260,10 @@ Dired on the current directory when started with no arguments.
 
 #+BEGIN_SRC elisp
 (eval-and-compile
-  (customize-set-variable
-   'package-archives '(("nongnu" . "https://elpa.nongnu.org/nongnu/")
-                       ;; ("org" . "https://orgmode.org/elpa/")
-                       ("melpa" . "https://melpa.org/packages/")
-                       ("gnu" . "https://elpa.gnu.org/packages/")))
+  (setopt package-archives '(("nongnu" . "https://elpa.nongnu.org/nongnu/")
+                             ;; ("org" . "https://orgmode.org/elpa/")
+                             ("melpa" . "https://melpa.org/packages/")
+                             ("gnu" . "https://elpa.gnu.org/packages/")))
 
   ;; Packages built by Nix (nix/home-manager/programs/emacs) replace package.el when their
   ;; bundle exists. package.el then only installs what the bundle lacks, such as a package
@@ -278,6 +277,7 @@ Dired on the current directory when started with no arguments.
   ;; Activate packages from one concatenated autoloads file instead of ~200
   ;; package descriptors. Rebuild it whenever a package dir is added or removed:
   ;; `auto-package-update' installs without refreshing it.
+  ;; perf: not `setopt', which loads package.el (~100ms) for the type of `package-quickstart-file'
   (setq package-quickstart t
         package-quickstart-file (expand-file-name "var/package-quickstart.el" user-emacs-directory))
   ;; Declare it: `leaf-handler-package' reads it before package.el is loaded
@@ -390,7 +390,8 @@ No dependency checks: the bundle or elpa-extra/ has the rest."
     (cond
      (toy/nix-bundle
       ;; `package-quickstart' would cover the bundle's packages too, and turning it off
-      ;; makes package.el delete `package-quickstart-file': point that at a file of its own
+      ;; makes package.el delete `package-quickstart-file': point that at a file of its own.
+      ;; perf: not `setopt', which loads package.el (~100ms) for their types
       (setq package-user-dir (expand-file-name "elpa-extra" user-emacs-directory)
             package-quickstart nil
             package-quickstart-file (expand-file-name "var/package-quickstart-extra.el"
@@ -441,7 +442,7 @@ No dependency checks: the bundle or elpa-extra/ has the rest."
 (eval-when-compile
   ;; evil-collection needs this nil before evil loads.
   ;; Uncompiled, this `require' runs before `(leaf evil)'.
-  (setq evil-want-keybinding nil)
+  (setopt evil-want-keybinding nil)
   (require 'evil nil t))
 #+END_SRC
 
@@ -543,7 +544,7 @@ Loaded right after the packages, before anything redisplays: a frame painted ear
 (toy/defer (global-whitespace-mode 1))
 
 ;; show matching parentheses
-(setq-default show-paren-delay 0)
+(setopt show-paren-delay 0)
 (show-paren-mode 1)
 
 ;; show `line:column` in the modeline
@@ -1591,16 +1592,16 @@ Easy motion style jump.
 #+BEGIN_SRC elisp
 (leaf spacious-padding
   :config
-  (setq spacious-padding-widths
-        '( :internal-border-width 0
-           :header-line-width 0
-           :mode-line-width 0
-           :tab-width 0
-           :right-divider-width 0
-           :scroll-bar-width 0))
+  (setopt spacious-padding-widths
+          '( :internal-border-width 0
+             :header-line-width 0
+             :mode-line-width 0
+             :tab-width 0
+             :right-divider-width 0
+             :scroll-bar-width 0))
 
-  (setq spacious-padding-subtle-frame-lines
-        '( :mode-line-active spacious-padding-line-active
+  (setopt spacious-padding-subtle-frame-lines
+          '( :mode-line-active spacious-padding-line-active
            :mode-line-inactive spacious-padding-line-inactive
            :header-line-active spacious-padding-line-active
            :header-line-inactive spacious-padding-line-inactive))
@@ -1623,10 +1624,10 @@ Easy motion style jump.
    (doom-modeline-buffer-file-name-style quote truncate-upto-project))
   :config
   ;; Show ln and cl (nerd-icons)
-  (setq doom-modeline-position-column-line-format
-        `(,(format "%s%%l %s%%c"
-                   (char-to-string #xE0A1)
-                   (char-to-string #xe0a3))))
+  (setopt doom-modeline-position-column-line-format
+          `(,(format "%s%%l %s%%c"
+                     (char-to-string #xE0A1)
+                     (char-to-string #xe0a3))))
   (toy/defer-require 'nerd-icons 'doom-modeline-core 'doom-modeline-segments)
   (toy/defer (doom-modeline-mode)))
 #+END_SRC
@@ -2251,8 +2252,8 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
   (with-eval-after-load 'treesit
     (let ((dir (no-littering-expand-var-file-name "treesit/")))
       (when (member dir treesit-extra-load-path)
-        (setq treesit-extra-load-path
-              (append (delete dir treesit-extra-load-path) (list dir))))))
+        (setopt treesit-extra-load-path
+                (append (delete dir treesit-extra-load-path) (list dir))))))
   ;; perf: each -ts-mode buffer asks this twice, and each answer loads the grammar again, so
   ;; opening many files at once froze for ~50ms a file. Only found grammars are cached, so a
   ;; grammar installed later is still seen.
@@ -2432,9 +2433,9 @@ TODO
 
 #+BEGIN_SRC elisp
 ;; I can do with 2 tab now
-(setq-default lisp-body-indent 2
-              indent-tabs-mode nil
-              tab-width 4)
+(setopt lisp-body-indent 2
+        indent-tabs-mode nil
+        tab-width 4)
 #+END_SRC
 
 #+BEGIN_SRC elisp
@@ -2912,7 +2913,7 @@ Toolings (TODO: move):
   :hook (python-base-mode-hook . toy/lsp-deferred))
 
 ;; I got a lot of error somehow
-(setq python-shell-completion-native-enable nil)
+(setopt python-shell-completion-native-enable nil)
 #+END_SRC
 
 #+BEGIN_SRC elisp
@@ -3039,7 +3040,7 @@ Toolings (TODO: move):
   (defun toy/on-rust-mode nil
     (interactive)
     (visual-line-mode)
-    (setq-local fill-column 100)
+    (setopt-local fill-column 100)
     (turn-on-auto-fill))
 
   ;; (defun toy/on-save-rust ()
@@ -3111,13 +3112,13 @@ Toolings (TODO: move):
   (defun my/ts-hook ()
     (interactive)
     (require 'lsp-mode)
-    (setq-local lsp-disabled-clients
-                (append lsp-disabled-clients
-                        (if (my/ts-deno-p)
-                            (append '(ts-ls eslint) (my/ts--clients-matching "biome"))
-                          '(deno-ls))
-                        (unless (toy/nearest-marker '("biome.json" "biome.jsonc"))
-                          (my/ts--clients-matching "biome"))))
+    (setopt-local lsp-disabled-clients
+                  (append lsp-disabled-clients
+                          (if (my/ts-deno-p)
+                              (append '(ts-ls eslint) (my/ts--clients-matching "biome"))
+                            '(deno-ls))
+                          (unless (toy/nearest-marker '("biome.json" "biome.jsonc"))
+                            (my/ts--clients-matching "biome"))))
     (toy/lsp-deferred)))
 #+END_SRC
 
@@ -3224,13 +3225,13 @@ Toolings (TODO: move):
   ;; (keymap-set minibuffer-mode-map "C-c e" #'prt)
 
   ;; Project root
-  (setq consult-project-function
-        (lambda (_)
-          ;; expand-file-name?
-          (or (vc-root-dir)
-              (when-let* ((proj (project-current)))
-                (project-root proj))
-              default-directory)))
+  (setopt consult-project-function
+          (lambda (_)
+            ;; expand-file-name?
+            (or (vc-root-dir)
+                (when-let* ((proj (project-current)))
+                  (project-root proj))
+                default-directory)))
 
   :defer-config
   ;; TODO: how can I use it like org-switchb
@@ -3503,10 +3504,10 @@ From Wiki:
          nil nil t (lambda (binding)
                      (not (string-suffix-p "-argument" (cdr binding))))))))
 
-  (setq embark-indicators
-    '(embark-which-key-indicator
-      embark-highlight-indicator
-      embark-isearch-highlight-indicator))
+  (setopt embark-indicators
+          '(embark-which-key-indicator
+            embark-highlight-indicator
+            embark-isearch-highlight-indicator))
 
   (defun embark-hide-which-key-indicator (fn &rest args)
     "Hide the which-key indicator immediately in the completing-read prompter."
@@ -3555,7 +3556,7 @@ FIXME
   (with-eval-after-load 'orderless
     (add-hook 'corfu-mode-hook
               (lambda ()
-                (setq-local orderless-matching-styles '(orderless-flex)))))
+                (setopt-local orderless-matching-styles '(orderless-flex)))))
 
   ;; ;; https://github.com/minad/corfu#completing-in-the-minibuffer
   ;; (defun corfu-enable-in-minibuffer ()
@@ -3699,7 +3700,7 @@ FIXME
   ;; Let's use logical lines. Line wrapping does not work well with Japanese text,
   ;; inserting needless whitespaces in output:
   (visual-line-mode)
-  (setq-local fill-column 100)
+  (setopt-local fill-column 100)
   ;; (turn-on-auto-fill)
   )
 #+END_SRC
@@ -5050,8 +5051,8 @@ $ git clone git@github.com:skk-dev/ddskk
    ("C-x t" . skk-tutorial))
 
   :init
-  (setq skk-large-jisyo (concat user-emacs-directory "SKK-JISYO.L"))
-  (setq skk-tut-file (concat user-emacs-directory "ddskk/etc/SKK.tut"))
+  (setopt skk-large-jisyo (concat user-emacs-directory "SKK-JISYO.L")
+          skk-tut-file (concat user-emacs-directory "ddskk/etc/SKK.tut"))
 
   (defun skktut-prev-question ()
     (interactive)
@@ -5456,14 +5457,7 @@ TODO: merge
    (proced-enable-color-flag . t)
    (proced-show-remote-processes . t))
   :config
-  (setq proced-format
-      '((user 10 right)
-        (pid 7 right)
-        (pcpu 5 right)
-        (pmem 5 right)
-        (start 16 left)
-        (comm 80 left)
-        (state 5 left))))
+  (setopt proced-format '(user pid pcpu pmem start comm state)))
 
 (leaf proced-narrow
   :after proced
