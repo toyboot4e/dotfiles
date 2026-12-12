@@ -20,7 +20,7 @@ Upstream candidate: https://github.com/emacs-evil/evil
 -    (unless (eq evil-want-fine-undo t)
 +    ;; Keep the undo step open across the command that C-o runs
 +    (unless (or (eq evil-want-fine-undo t)
-+                (eq this-command #'evil-execute-in-normal-state))
++                (eq this-command 'evil-execute-in-normal-state))
        (evil-end-undo-step))
      (when (or (evil-normal-state-p evil-next-state)
                (evil-motion-state-p evil-next-state))
@@ -31,7 +31,7 @@ Upstream candidate: https://github.com/emacs-evil/evil
 -    (unless (eq evil-want-fine-undo t)
 +    ;; Keep the undo step open across the command that C-o runs
 +    (unless (or (eq evil-want-fine-undo t)
-+                (eq this-command #'evil-execute-in-normal-state))
++                (eq this-command 'evil-execute-in-normal-state))
        (evil-end-undo-step))
      (evil-move-cursor-back)))
    (setq evil-replace-alist nil))
