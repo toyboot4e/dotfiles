@@ -530,6 +530,8 @@ Loaded right after the packages, before anything redisplays: a frame painted ear
 ;; show line numbers
 (unless global-display-line-numbers-mode
   (global-display-line-numbers-mode))
+;; Keep the width when the window gets shorter, as when which-key pops up
+(setopt display-line-numbers-grow-only t)
 
 ;; highlight current line
 ;; (global-hl-line-mode t)
