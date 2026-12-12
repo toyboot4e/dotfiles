@@ -6,6 +6,54 @@
   dockerTools,
 }:
 {
+  emacs-koka = {
+    pname = "emacs-koka";
+    version = "6ae33558b7e2d92d7f2799b02a5c0f6daa84f616";
+    src = fetchFromGitHub {
+      owner = "koka-lang";
+      repo = "koka";
+      rev = "6ae33558b7e2d92d7f2799b02a5c0f6daa84f616";
+      fetchSubmodules = false;
+      sha256 = "sha256-o5mvlbBse7uKxbGrinLehjfV2lZnbCONWJRKkqUX7wI=";
+    };
+    date = "2026-12-09";
+  };
+  emacs-lsp-biome = {
+    pname = "emacs-lsp-biome";
+    version = "ba967468c41ac9647dae7fcc7e0f430a6d77a36f";
+    src = fetchFromGitHub {
+      owner = "cxa";
+      repo = "lsp-biome";
+      rev = "ba967468c41ac9647dae7fcc7e0f430a6d77a36f";
+      fetchSubmodules = false;
+      sha256 = "sha256-pqHXH9vNc7KVuvxEgRBvYI4WWYQ4hBkjzeAZyviQ48A=";
+    };
+    date = "2026-07-23";
+  };
+  emacs-org-include-inline = {
+    pname = "emacs-org-include-inline";
+    version = "b56bcd6a7297f7453b99ca1ec9bd62bae20bfbe2";
+    src = fetchFromGitHub {
+      owner = "yibie";
+      repo = "org-include-inline";
+      rev = "b56bcd6a7297f7453b99ca1ec9bd62bae20bfbe2";
+      fetchSubmodules = false;
+      sha256 = "sha256-6c+vVdv/97OPIN8Zo8GLMhMM80u2JZdP+JiqF5V0ZJY=";
+    };
+    date = "2025-07-06";
+  };
+  emacs-quint = {
+    pname = "emacs-quint";
+    version = "18a709556058137f54f94033e0580757aa9138a8";
+    src = fetchFromGitHub {
+      owner = "informalsystems";
+      repo = "quint";
+      rev = "18a709556058137f54f94033e0580757aa9138a8";
+      fetchSubmodules = false;
+      sha256 = "sha256-04cKz9q86de6jf8pyUdyaJVk4DxO0eZuYYpZRcB7DSY=";
+    };
+    date = "2026-12-05";
+  };
   emacs-smyx = {
     pname = "emacs-smyx";
     version = "ce6dc4b1c25ff8c1d6c9b9015e0199355c46be4d";
@@ -17,6 +65,18 @@
       sha256 = "sha256-1UZRtQ74p4xAuB6JXFHMxrNBO9BG6JPRYLvEeCOz5rc=";
     };
     date = "2024-09-14";
+  };
+  emacs-tla-ts-mode = {
+    pname = "emacs-tla-ts-mode";
+    version = "b5db4e0370be20d0e257294cc513614d0bd378b3";
+    src = fetchFromGitHub {
+      owner = "Davidbrcz";
+      repo = "tla-ts-mode";
+      rev = "b5db4e0370be20d0e257294cc513614d0bd378b3";
+      fetchSubmodules = false;
+      sha256 = "sha256-c5jdd0hKfCeXeXoR/OAE4r8X1g+pERmilO4F8vJdteQ=";
+    };
+    date = "2023-12-27";
   };
   fish-bd = {
     pname = "fish-bd";

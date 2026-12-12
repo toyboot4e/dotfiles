@@ -271,6 +271,15 @@ Dired on the current directory when started with no arguments.
                        ("melpa" . "https://melpa.org/packages/")
                        ("gnu" . "https://elpa.gnu.org/packages/")))
 
+  ;; Packages built by Nix (nix/home-manager/programs/emacs) replace package.el when their
+  ;; bundle exists. package.el then only installs what the bundle lacks, such as a package
+  ;; just added to this file, into elpa-extra/ until the next Nix build provides it.
+  (defconst toy/nix-bundle
+    (let ((dir (or (getenv "TOY_EMACS_BUNDLE")
+                   (expand-file-name "emacs/toy-bundle/" (or (getenv "XDG_DATA_HOME") "~/.local/share")))))
+      (and (file-exists-p (expand-file-name "autoloads.el" dir))
+           (file-name-as-directory dir))))
+
   ;; Activate packages from one concatenated autoloads file instead of ~200
   ;; package descriptors. Rebuild it whenever a package dir is added or removed:
   ;; `auto-package-update' installs without refreshing it.
@@ -342,8 +351,8 @@ Dired on the current directory when started with no arguments.
     (let ((root (file-name-as-directory (expand-file-name lisp-directory)))
           (elpa (file-name-as-directory (expand-file-name package-user-dir)))
           (flat (make-hash-table :test 'equal))
-          overrides builtins rest)
-      (when (file-exists-p toy/elpa-flat-manifest)
+          overrides builtins rest extra)
+      (when (and (not toy/nix-bundle) (file-exists-p toy/elpa-flat-manifest))
         (dolist (dir (with-temp-buffer
                        (insert-file-contents toy/elpa-flat-manifest)
                        (read (current-buffer))))
@@ -353,30 +362,55 @@ Dired on the current directory when started with no arguments.
         (let ((dir* (file-name-as-directory (expand-file-name dir))))
           (cond
            ((gethash dir* flat))
+           ((member dir* (bound-and-true-p toy-bundle-front)) (push dir overrides))
            ((string-prefix-p root dir*) (push dir builtins))
            ((and (string-prefix-p elpa dir*)
                  (string-match "\\`\\([^/]+\\)-[^-/]+/" (substring dir* (length elpa)))
                  (gethash (intern (match-string 1 (substring dir* (length elpa))))
                           toy/builtin-packages))
             (push dir overrides))
+           ;; Behind the bundle, which wins once it has the package too
+           ((and toy/nix-bundle (string-prefix-p elpa dir*)) (push dir extra))
            (t (push dir rest)))))
       (setq load-path (nconc (nreverse overrides) (nreverse builtins)
                              (and (> (hash-table-count flat) 0)
                                   (list (directory-file-name toy/elpa-flat-dir)))
-                             (nreverse rest)))))
+                             (nreverse rest) (nreverse extra)))))
+  (defun toy/activate-elpa-extra ()
+    "Activate the packages in `package-user-dir' that the bundle lacks.
+No dependency checks: the bundle or elpa-extra/ has the rest."
+    (dolist (dir (and (file-directory-p package-user-dir)
+                      (directory-files package-user-dir t "\\`[^.]")))
+      (when-let* ((desc (car (directory-files dir nil "-pkg\\.el\\'")))
+                  (name (intern (string-trim-right desc "-pkg\\.el"))))
+        (unless (memq name package-activated-list)
+          (push name package-activated-list)
+          (add-to-list 'load-path dir)
+          (load (expand-file-name (format "%s-autoloads" name) dir) t t)))))
   (defun toy/elpa-flat-refresh (&rest _)
     (toy/elpa-flat-rebuild)
     (toy/load-path-builtins-first))
-  (advice-add 'package-quickstart-refresh :after #'toy/elpa-flat-refresh)
   ;; Silence "Loading ...autoloads.el" messages: each redisplays the frame before the theme loads
   (let ((inhibit-message t))
-    (if (and (file-exists-p package-quickstart-file)
-             (not (file-newer-than-file-p package-user-dir package-quickstart-file)))
-        (package-activate-all)
-      (package-initialize)
-      (package-quickstart-refresh)))
-  (unless (file-exists-p toy/elpa-flat-manifest)
-    (toy/elpa-flat-rebuild))
+    (cond
+     (toy/nix-bundle
+      ;; `package-quickstart' would cover the bundle's packages too, and turning it off
+      ;; makes package.el delete `package-quickstart-file': point that at a file of its own
+      (setq package-user-dir (expand-file-name "elpa-extra" user-emacs-directory)
+            package-quickstart nil
+            package-quickstart-file (expand-file-name "var/package-quickstart-extra.el"
+                                                      user-emacs-directory))
+      (load (expand-file-name "autoloads" toy/nix-bundle) nil t)
+      (toy/activate-elpa-extra))
+     (t
+      (advice-add 'package-quickstart-refresh :after #'toy/elpa-flat-refresh)
+      (if (and (file-exists-p package-quickstart-file)
+               (not (file-newer-than-file-p package-user-dir package-quickstart-file)))
+          (package-activate-all)
+        (package-initialize)
+        (package-quickstart-refresh))
+      (unless (file-exists-p toy/elpa-flat-manifest)
+        (toy/elpa-flat-rebuild)))))
   (toy/load-path-builtins-first)
 
   ;; Single package missing results in re-downloads of the entire archive.
@@ -1303,6 +1337,7 @@ TODO
 
 #+BEGIN_SRC elisp
 (leaf auto-package-update
+  :unless toy/nix-bundle
   :custom ((auto-package-update-delete-old-versions . t)
            (auto-package-update-interval . 7))
   :init
@@ -3252,6 +3287,7 @@ https://github.com/armindarvish/consult-gh
 
 #+BEGIN_SRC elisp
 (leaf emacs
+  :ensure nil
   :init
   ;; add prompt indicator to `completing-read-multiple'.
   (defun crm-indicator (args)

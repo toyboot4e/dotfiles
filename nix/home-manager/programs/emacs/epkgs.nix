@@ -1,28 +1,54 @@
-# emacs packages
+# Emacs packages that the init.org parser does not pick up: `:ensure nil` blocks and packages
+# used without a block
 { pkgs, sources }:
-epkgs: [
-  epkgs.treesit-grammars.with-all-grammars
+epkgs:
+let
+  fromSource =
+    {
+      pname,
+      src,
+      files ? null,
+      packageRequires ? [ ],
+    }:
+    epkgs.melpaBuild {
+      inherit
+        pname
+        files
+        packageRequires
+        ;
+      inherit (sources."emacs-${src}") src;
+      version = "0-unstable-${sources."emacs-${src}".date}";
+    };
+in
+[
+  epkgs.ox-qmd
+  epkgs.ox-typst
+  # Preloaded by the lsp-mode setup without a block of their own
+  epkgs.treemacs
+  epkgs.lsp-treemacs
 
-  # meplaBuild:
-  # https://github.com/NixOS/nixpkgs/blob/master/pkgs/applications/editors/emacs/build-support/melpa.nix
-
-  # Failed to build, due to the dependency of external command `git'.
-  # (epkgs.melpaBuild {
-  #   pname = "straight";
-  #   version = "0.0.1";
-  #   src = sources.emacs-straight.src;
-  #   packageRequires = with epkgs; [ cl-lib ];
-  #   ignoreCompilationError = false;
-  # })
-
-  # FIXME: This creates an error, but why??
-  # (epkgs.melpaBuild {
-  #   # pname = "smyx";
-  #   pname = "smyx-theme";
-  #   version = "0.0.1";
-  #   src = sources.emacs-smyx.src;
-  #   # packageRequires = with epkgs; [];
-  #   # files = ["smyx-theme.el"];
-  #   ignoreCompilationError = false;
-  # })
+  (fromSource {
+    pname = "lsp-biome";
+    src = "lsp-biome";
+    packageRequires = [ epkgs.lsp-mode ];
+  })
+  (fromSource {
+    pname = "koka-mode";
+    src = "koka";
+    files = ''("support/emacs/*.el")'';
+  })
+  (fromSource {
+    pname = "tla-ts-mode";
+    src = "tla-ts-mode";
+  })
+  (fromSource {
+    pname = "quint-mode";
+    src = "quint";
+    files = ''("editor-plugins/emacs/*.el")'';
+    packageRequires = [ epkgs.lsp-mode ];
+  })
+  (fromSource {
+    pname = "org-include-inline";
+    src = "org-include-inline";
+  })
 ]

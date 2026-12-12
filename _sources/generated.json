@@ -1,4 +1,88 @@
 {
+    "emacs-koka": {
+        "cargoLock": null,
+        "date": "2026-12-09",
+        "extract": null,
+        "name": "emacs-koka",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "koka-lang",
+            "repo": "koka",
+            "rev": "6ae33558b7e2d92d7f2799b02a5c0f6daa84f616",
+            "sha256": "sha256-o5mvlbBse7uKxbGrinLehjfV2lZnbCONWJRKkqUX7wI=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "6ae33558b7e2d92d7f2799b02a5c0f6daa84f616"
+    },
+    "emacs-lsp-biome": {
+        "cargoLock": null,
+        "date": "2026-07-23",
+        "extract": null,
+        "name": "emacs-lsp-biome",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "cxa",
+            "repo": "lsp-biome",
+            "rev": "ba967468c41ac9647dae7fcc7e0f430a6d77a36f",
+            "sha256": "sha256-pqHXH9vNc7KVuvxEgRBvYI4WWYQ4hBkjzeAZyviQ48A=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "ba967468c41ac9647dae7fcc7e0f430a6d77a36f"
+    },
+    "emacs-org-include-inline": {
+        "cargoLock": null,
+        "date": "2025-07-06",
+        "extract": null,
+        "name": "emacs-org-include-inline",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "yibie",
+            "repo": "org-include-inline",
+            "rev": "b56bcd6a7297f7453b99ca1ec9bd62bae20bfbe2",
+            "sha256": "sha256-6c+vVdv/97OPIN8Zo8GLMhMM80u2JZdP+JiqF5V0ZJY=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "b56bcd6a7297f7453b99ca1ec9bd62bae20bfbe2"
+    },
+    "emacs-quint": {
+        "cargoLock": null,
+        "date": "2026-12-05",
+        "extract": null,
+        "name": "emacs-quint",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "informalsystems",
+            "repo": "quint",
+            "rev": "18a709556058137f54f94033e0580757aa9138a8",
+            "sha256": "sha256-04cKz9q86de6jf8pyUdyaJVk4DxO0eZuYYpZRcB7DSY=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "18a709556058137f54f94033e0580757aa9138a8"
+    },
     "emacs-smyx": {
         "cargoLock": null,
         "date": "2024-09-14",
@@ -19,6 +103,27 @@
             "type": "github"
         },
         "version": "ce6dc4b1c25ff8c1d6c9b9015e0199355c46be4d"
+    },
+    "emacs-tla-ts-mode": {
+        "cargoLock": null,
+        "date": "2023-12-27",
+        "extract": null,
+        "name": "emacs-tla-ts-mode",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "Davidbrcz",
+            "repo": "tla-ts-mode",
+            "rev": "b5db4e0370be20d0e257294cc513614d0bd378b3",
+            "sha256": "sha256-c5jdd0hKfCeXeXoR/OAE4r8X1g+pERmilO4F8vJdteQ=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "b5db4e0370be20d0e257294cc513614d0bd378b3"
     },
     "fish-bd": {
         "cargoLock": null,

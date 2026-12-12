@@ -1,6 +1,8 @@
 sources:
 { lib, pkgs, ... }:
 let
+  emacs = if pkgs.stdenv.hostPlatform.isDarwin then pkgs.emacs31 else pkgs.emacs-unstable;
+
   # Fixes to package internals: unlike advice in init.org, a patch that no longer applies fails the build
   patches = {
     centaur-tabs = [ ./patches/centaur-tabs-icon-inherit-default.patch ];
@@ -12,27 +14,36 @@ let
       ./patches/neotree-header-last-folder.patch
     ];
   };
+
+  # The packages that init.org declares (minus `:ensure nil` blocks), with their dependencies
+  withPackages = pkgs.emacsWithPackagesFromUsePackage {
+    config = ../../../../editor/emacs-leaf/init.org;
+    # The org parser reads only per-block `:tangle`, not `#+PROPERTY: header-args :tangle yes`
+    alwaysTangle = true;
+    alwaysEnsure = true;
+    defaultInitFile = false;
+    package = emacs;
+    extraEmacsPackages = import ./epkgs.nix { inherit pkgs sources; };
+    override =
+      _final: prev:
+      lib.mapAttrs (
+        name: ps: prev.${name}.overrideAttrs (old: { patches = (old.patches or [ ]) ++ ps; })
+      ) patches;
+  };
+
+  # The wrapper's subdirs.el would put every package dir on `load-path`: init.org loads this
+  # bundle instead, which links most packages into one dir
+  bundle = pkgs.runCommand "emacs-package-bundle" { nativeBuildInputs = [ emacs ]; } ''
+    emacs --batch -Q -l ${./bundle.el} -f toy-bundle-build ${withPackages.deps} $out
+  '';
 in
 {
   programs.emacs = {
     enable = true;
-    package = pkgs.emacsWithPackagesFromUsePackage {
-      # TODO does it work? (`.el`?)
-      config = ../../../../editor/emacs-leaf/init.org;
-      # TODO: byte compilation
-      # defaultInitFile = true;
-      defaultInitFile = false;
-      # package = pkgs.emacs-unstable;
-      # package = pkgs.emacs-git;
-      # package = pkgs.emacs;
-      package = if pkgs.stdenv.hostPlatform.isDarwin then pkgs.emacs31 else pkgs.emacs-unstable;
-      alwaysEnsure = true; # use nixpkgs
-      extraEmacsPackages = import ./epkgs.nix { inherit pkgs sources; };
-      override =
-        _final: prev:
-        lib.mapAttrs (
-          name: ps: prev.${name}.overrideAttrs (old: { patches = (old.patches or [ ]) ++ ps; })
-        ) patches;
-    };
+    package = (pkgs.emacsPackagesFor emacs).emacsWithPackages (epkgs: [
+      epkgs.treesit-grammars.with-all-grammars
+    ]);
   };
+
+  xdg.dataFile."emacs/toy-bundle".source = bundle;
 }

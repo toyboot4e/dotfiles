@@ -8,6 +8,31 @@ src.git = "https://github.com/tacit7/smyx"
 src.branch = "master"
 fetch.github = "tacit7/smyx"
 
+[emacs-lsp-biome]
+src.git = "https://github.com/cxa/lsp-biome"
+src.branch = "main"
+fetch.github = "cxa/lsp-biome"
+
+[emacs-koka]
+src.git = "https://github.com/koka-lang/koka"
+src.branch = "dev"
+fetch.github = "koka-lang/koka"
+
+[emacs-tla-ts-mode]
+src.git = "https://github.com/Davidbrcz/tla-ts-mode"
+src.branch = "master"
+fetch.github = "Davidbrcz/tla-ts-mode"
+
+[emacs-quint]
+src.git = "https://github.com/informalsystems/quint"
+src.branch = "main"
+fetch.github = "informalsystems/quint"
+
+[emacs-org-include-inline]
+src.git = "https://github.com/yibie/org-include-inline"
+src.branch = "main"
+fetch.github = "yibie/org-include-inline"
+
 [plover-harri-numbers]
 src.git = "https://github.com/StenoHarri/Harri_numbers"
 src.branch = "main"
