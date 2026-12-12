@@ -52,9 +52,22 @@ emacs-check:
     bun editor/emacs-leaf/test/check-bundle.ts
     bun editor/emacs-leaf/test/bench.ts
 
+[private]
+alias b := bench
+
+# picks a benchmark with fzf and runs it
+bench:
+    #!/usr/bin/env -S bash -euo pipefail
+    pick="$(just --list --list-heading '' --list-prefix '' | awk '$1 ~ /bench/ && $1 != "bench"' | fzf --prompt 'bench> ')"
+    just "${pick%% *}"
+
 # benchmarks Emacs startup in a terminal
 emacs-bench:
     bun editor/emacs-leaf/test/bench.ts
+
+# benchmarks how soon LSP is ready for Haskell, Nix and Rust files
+emacs-bench-lsp:
+    bun editor/emacs-leaf/test/bench-lsp.ts
 
 fetch:
     nix run github:berberman/nvfetcher
