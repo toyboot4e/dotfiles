@@ -1678,6 +1678,11 @@ Easy motion style jump.
     'neotree-stretch-toggle)
 
   :defer-config
+  (defun toy/neo-path-last-folder (path _len)
+    "Show only the current folder in the neotree header."
+    (file-name-nondirectory (directory-file-name path)))
+  (advice-add 'neo-path--shorten :override #'toy/neo-path-last-folder)
+
   ;; Update cursor position after up-node
   (advice-add 'neotree-select-up-node :after
               (lambda (&rest _)
@@ -3373,7 +3378,19 @@ https://github.com/armindarvish/consult-gh
   (keymap-set minibuffer-mode-map "C-s" #'embark-act)
   :custom
   (embark-quit-after-action . nil)
-  )
+  :config
+  (defun toy/embark-become-find-file-full-path (become command input)
+    "Expand INPUT outside `default-directory' so `find-file' prompts with a full path."
+    (funcall become command
+             (if (and (memq command '(find-file find-file-other-window
+                                      find-file-other-frame find-file-literally))
+                      (not (string-prefix-p (expand-file-name default-directory)
+                                            (expand-file-name input))))
+                 (if (equal input "")
+                     (file-name-as-directory default-directory)
+                   (expand-file-name input))
+               input)))
+  (advice-add 'embark--become-command :around #'toy/embark-become-find-file-full-path))
 #+END_SRC
 
 *** Which-key integration with =embark=
