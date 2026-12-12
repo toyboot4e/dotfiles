@@ -1468,8 +1468,18 @@ Easy motion style jump.
                               0 5))))
       '("magit"))
      ((string-equal " *" (substring (buffer-name) 0 2)) '("mini"))
+     ;; It caches the group in the buffer for good, and centaur-tabs loads before projectile:
+     ;; till then, put files together and leave the rest to it uncached
+     ((not (featurep 'projectile))
+      (if buffer-file-name
+          '("Other")
+        (prog1 (centaur-tabs-projectile-buffer-groups)
+          (kill-local-variable 'centaur-tabs-projectile-buffer-group-calc))))
      (t
       (centaur-tabs-projectile-buffer-groups))))
+  (with-eval-after-load 'projectile
+    (centaur-tabs-buffer-update-groups)
+    (centaur-tabs-display-update))
 
   (centaur-tabs-mode t)
   :defer-config (centaur-tabs-headline-match))
