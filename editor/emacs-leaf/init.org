@@ -1338,10 +1338,11 @@ TODO
   :unless toy/nix-bundle
   :custom ((auto-package-update-delete-old-versions . t)
            (auto-package-update-interval . 7))
+  :hook (emacs-startup-hook . toy/auto-package-update-later)
   :init
   ;; `auto-package-update-maybe' blocks startup once the interval has passed
-  (add-hook 'emacs-startup-hook
-            (lambda () (run-with-idle-timer 5 nil #'auto-package-update-maybe))))
+  (defun toy/auto-package-update-later ()
+    (run-with-idle-timer 5 nil #'auto-package-update-maybe)))
 #+END_SRC
 
 ** Clipboard
@@ -2146,6 +2147,7 @@ then load the rest of what lsp-mode uses."
 ;; Format on save with biome. TODO: support prettier/eslint
 ;; https://zenn.dev/craneduck/articles/3c0da51d4767d5
 (leaf reformatter
+  :hook ((typescript-ts-base-mode-hook js-base-mode-hook) . toy/biome-format-on-save-maybe)
   :config
   ;; Its `defvar-local' isn't at top level inside `leaf'
   (with-no-warnings
@@ -2158,10 +2160,7 @@ then load the rest of what lsp-mode uses."
 
   (defun toy/biome-format-on-save-maybe ()
     (when (toy/nearest-marker '("biome.json" "biome.jsonc"))
-      (biome-format-on-save-mode)))
-
-  (add-hook 'typescript-ts-base-mode-hook 'toy/biome-format-on-save-maybe)
-  (add-hook 'js-base-mode-hook 'toy/biome-format-on-save-maybe))
+      (biome-format-on-save-mode))))
 #+END_SRC
 
 ** lsp-ui
@@ -2281,16 +2280,11 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
 #+BEGIN_SRC elisp
 (leaf adoc-mode
   :mode ("\\.adoc\\'" . adoc-mode)
+  :hook (adoc-mode-hook . toy/init-adoc-mode)
   :config
-  (defun toy/init-adoc-mode nil
-    (interactive)
+  (defun toy/init-adoc-mode ()
     (outline-minor-mode)
-    (setq-local electric-indent-mode nil))
-
-  (add-hook 'LaTeX-mode-hook
-            (lambda nil
-              (electric-indent-local-mode -1)))
-  :hook toy/init-adoc-mode)
+    (electric-indent-local-mode -1)))
 #+END_SRC
 
 ** CSV
@@ -2452,13 +2446,12 @@ TODO
 ** Fortran
 
 #+BEGIN_SRC elisp
-(add-hook 'f90-mode-hook
-          (lambda ()
-            (interactive)
-            (setq-local lsp-diagnostics-provider :none)
-            (setq-local flycheck-gfortran-language-standard "f2018")
-            (lsp-mode)
-            (flycheck-mode)))
+(defun toy/f90-setup ()
+  (setopt-local lsp-diagnostics-provider :none
+                flycheck-gfortran-language-standard "f2018")
+  (lsp-mode)
+  (flycheck-mode))
+(add-hook 'f90-mode-hook #'toy/f90-setup)
 #+END_SRC
 
 ** Go
@@ -2862,11 +2855,13 @@ Toolings (TODO: move):
   ((php-mode-coding-style . 'psr2)
    (php-mode-template-compatibility . nil)
    (php-imenu-generic-expression . 'php-imenu-generic-expression-simple))
+  :hook (php-mode-hook . toy/php-setup)
+  :init
+  (defun toy/php-setup ()
+    (subword-mode 1)
+    (setopt-local show-trailing-whitespace t)
+    (add-hook 'hack-local-variables-hook #'php-ide-turn-on nil t))
   :defer-config
-  (subword-mode 1)
-  (setq-local show-trailing-whitespace t)
-  (setq-local ac-disable-faces '(font-lock-comment-face font-lock-string-face))
-  (add-hook 'hack-local-variables-hook 'php-ide-turn-on nil t)
   (when (require 'flycheck nil)
     (add-to-list 'flycheck-disabled-checkers 'php-phpmd)
     (add-to-list 'flycheck-disabled-checkers 'php-phpcs)))
@@ -3375,6 +3370,7 @@ https://github.com/armindarvish/consult-gh
 #+BEGIN_SRC elisp
 (leaf emacs
   :ensure nil
+  :hook (minibuffer-setup-hook . cursor-intangible-mode)
   :init
   ;; add prompt indicator to `completing-read-multiple'.
   (defun crm-indicator (args)
@@ -3387,7 +3383,6 @@ https://github.com/armindarvish/consult-gh
   ;; forbit the cursor in the minibuffer prompt
   (setopt minibuffer-prompt-properties
           '(read-only t cursor-intangible t face minibuffer-prompt))
-  (add-hook 'minibuffer-setup-hook #'cursor-intangible-mode)
 
   (setopt enable-recursive-minibuffers t))
 #+END_SRC
@@ -3659,15 +3654,13 @@ FIXME
 (leaf tempel
   :doc "Tempo templates/snippets with in-buffer field editing"
   :url "https://github.com/minad/tempel"
-  :config
-  (setopt tempel-path (concat user-emacs-directory "tempel-snippets.el"))
-
-  ;; FIXME: not working well?
-  (defun tempel-setup-capf nil
+  :hook ((prog-mode-hook text-mode-hook) . toy/tempel-setup-capf)
+  :init
+  (defun toy/tempel-setup-capf ()
     (setq-local completion-at-point-functions
                 (cons #'tempel-expand completion-at-point-functions)))
-  (add-hook 'prog-mode-hook 'tempel-setup-capf)
-  (add-hook 'text-mode-hook 'tempel-setup-capf)
+  :config
+  (setopt tempel-path (concat user-emacs-directory "tempel-snippets.el"))
 
   ;; TODO: Replace with `embark' (probably).
   ;; TODO: Use `corfu' and `cape' rather than direct call.
@@ -4225,6 +4218,8 @@ Add the followings to the org file header:
 #+BEGIN_SRC elisp
 (leaf org-ai
   :commands org-ai-mode
+  :hook ((org-mode-hook . toy/maybe-org-ai-mode)
+         (org-ctrl-c-ctrl-c-hook . toy/org-ai-lazy-ctrl-c-ctrl-c))
   :init
   ;; perf: load org-ai only for buffers with AI blocks, or on `C-c C-c' in one
   (defun toy/org-ai-block-p ()
@@ -4242,8 +4237,6 @@ Add the followings to the org file header:
     (when (and (not (bound-and-true-p org-ai-mode)) (toy/org-ai-block-p))
       (org-ai-mode)
       (org-ai-ctrl-c-ctrl-c)))
-  (add-hook 'org-mode-hook #'toy/maybe-org-ai-mode)
-  (add-hook 'org-ctrl-c-ctrl-c-hook #'toy/org-ai-lazy-ctrl-c-ctrl-c)
   ;; :custom (org-ai-default-chat-model . "gpt-4o-mini")
   :custom (org-ai-default-chat-model . "gpt-4o")
   ;; :custom (org-ai-default-chat-model . "gpt-5")
