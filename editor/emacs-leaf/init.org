@@ -42,11 +42,7 @@ This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
   (defconst my-saved-file-name-handler-alist file-name-handler-alist)
   (setopt file-name-handler-alist nil))
 
-;; FIXME: emacs-init-time is lying??
 (defun toy/after-startup ()
-  ;; Compute it directly: `emacs-init-time' loads time.el, which initializes image support (~5ms)
-  (message "Emacs ready in %.3f seconds with %d garbage collections."
-           (float-time (time-subtract after-init-time before-init-time)) gcs-done)
   ;; re-enable magic file name
   (setopt file-name-handler-alist my-saved-file-name-handler-alist))
 (add-hook 'emacs-startup-hook #'toy/after-startup)

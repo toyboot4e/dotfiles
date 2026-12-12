@@ -81,7 +81,7 @@ const ideas: Idea[] = [
     checks: [
       { in: "noarg", name: "init does not load finder-inf", at: "init", form: "(featurep 'finder-inf)", is: "nil" },
       { in: "noarg", name: "init does not load leaf-keywords", at: "init", form: "(featurep 'leaf-keywords)", is: "nil" },
-      { in: "noarg", name: "the startup message does not load time.el", at: "init", form: "(featurep 'time)", is: "nil" },
+      { in: "noarg", name: "init does not load time.el", at: "init", form: "(featurep 'time)", is: "nil" },
     ],
   },
   {
