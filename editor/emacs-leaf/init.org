@@ -987,21 +987,6 @@ https://github.com/meain/evil-textobj-tree-sitter/tree/master?tab=readme-ov-file
   :url "https://github.com/ninrod/evil-string-inflection")
 #+END_SRC
 
-** [[https://github.com/gabesoft/evil-mc][evil-mc]]
-
-- TODO: suppress indent on newline?
-
-#+BEGIN_SRC elisp
-;; (leaf evil-mc
-;;     :after evil
-;;     ;; :hook (evil-normal-state-entry-hook . (_fn (evil-mc-undo-all-cursors)))
-;;     :config
-;;     (evil-define-key 'visual evil-mc-key-map
-;;         "A" #'evil-mc-make-cursor-in-visual-selection-end
-;;         "I" #'evil-mc-make-cursor-in-visual-selection-beg)
-;;     (global-evil-mc-mode 1))
-#+END_SRC
-
 ** [[https://github.com/hlissner/evil-multiedit][evil-multiedit]]
 
 #+BEGIN_SRC elisp
@@ -1189,18 +1174,6 @@ TODO: forbid repeat command
 
                 (hl-line-mode 1)
                 (hl-line-highlight)))))))))
-#+END_SRC
-
-#+BEGIN_SRC elisp
-;; (defun toy/lsp-imenu-on-swtich-buffer ()
-;;     (when (get-buffer toy/sidebar-imenu-buffer-name)
-;;         (with-selected-window (get-buffer-window)
-;;             (lsp-ui-imenu)
-;;             (toy/lsp-imenu-update-focus))))
-
-;; (add-hook 'post-command-hook #'toy/lsp-imenu-update-focus)
-;; (add-hook 'window-selection-change-functions #'toy/lsp-imenu-update-focus)
-;; (add-hook 'window-configuration-change-hook #'toy/lsp-imenu-update-focus)
 #+END_SRC
 
 ** Info
@@ -3039,14 +3012,7 @@ Toolings (TODO: move):
     (interactive)
     (visual-line-mode)
     (setopt-local fill-column 100)
-    (turn-on-auto-fill))
-
-  ;; (defun toy/on-save-rust ()
-  ;;     (lsp-format-buffer)
-  ;;     (centaur-tabs-on-saving-buffer)
-  ;; :config
-  ;; (add-hook 'after-save-hook #'toy/on-save-rust)
-  )
+    (turn-on-auto-fill)))
 #+END_SRC
 
 ** TLA+
@@ -3188,33 +3154,6 @@ Toolings (TODO: move):
   ;; use `fd`
   (when (executable-find "fd")
     (setopt consult-find-command "fd --color=never --full-path ARG OPTS"))
-
-  ;;   (defmacro my/with-abort-minibuffer (&rest body)
-  ;;     "Utility function for unwinding the minibuffer and calling a function, while not nesting a call
-  ;; stack, keeping `this-comman' clean."
-  ;;     `(if (minibufferp)
-  ;;          (progn
-  ;;            (run-at-time 0 nil (lambda () ,@body))
-  ;;            (abort-recursive-edit))
-  ;;        (user-error "Not in a minibuffer")))
-
-  ;;   (progn ;; `find-file' -> `consult-ripgrep'
-  ;;     (defun my/consult-ripgrep-from-find-file ()
-  ;;       (interactive)
-  ;;       (let ((dir (file-name-directory (minibuffer-contents))))
-  ;;         (my/with-abort-minibuffer
-  ;;          (consult-ripgrep dir ". "))))
-  ;;     ;; (keymap-set minibuffer-mode-map "C-c g" #'my/consult-ripgrep-from-find-file)
-  ;;     )
-
-  ;;   (progn ;; `consult-ripgrep' -> `find-file'
-  ;;     (defun my/find-file-from-consult-ripgrep ()
-  ;;       (interactive)
-  ;;       (let ((dir (abbreviate-file-name default-directory)))
-  ;;         (my/with-abort-minibuffer
-  ;;          (consult-find-file-with-preview "Find file: " "/" nil nil dir))))
-  ;;     ;; (keymap-set minibuffer-mode-map "C-c f" #'my/find-file-from-consult-ripgrep)
-  ;;     )
 
   (require 'embark)
   (defun prt ()
@@ -3584,25 +3523,6 @@ FIXME
 (leaf cape
   :url "https://github.com/minad/cape"
 
-  ;; Bind dedicated completion commands
-  ;; Alternative prefix keys: C-c p, M-p, M-+, ...
-  ;; :bind (("C-c p p" . completion-at-point) ;; capf
-  ;;        ("C-c p t" . complete-tag)        ;; etags
-  ;;        ("C-c p d" . cape-dabbrev)        ;; or dabbrev-completion
-  ;;        ("C-c p h" . cape-history)
-  ;;        ("C-c p f" . cape-file)
-  ;;        ("C-c p k" . cape-keyword)
-  ;;        ("C-c p s" . cape-symbol)
-  ;;        ("C-c p a" . cape-abbrev)
-  ;;        ("C-c p i" . cape-ispell)
-  ;;        ("C-c p l" . cape-line)
-  ;;        ("C-c p w" . cape-dict)
-  ;;        ("C-c p \\" . cape-tex)
-  ;;        ("C-c p _" . cape-tex)
-  ;;        ("C-c p ^" . cape-tex)
-  ;;        ("C-c p &" . cape-sgml)
-  ;;        ("C-c p r" . cape-rfc1345))
-
   :init
   ;; Add `completion-at-point-functions', used by `completion-at-point'.
   ;; (add-to-list 'completion-at-point-functions #'cape-dabbrev)
@@ -3627,21 +3547,6 @@ FIXME
 FIXME
 
 #+BEGIN_SRC elisp
-;; (leaf popon
-;;     :url "https://codeberg.org/akib/emacs-popon"
-;;     :unless (display-graphic-p)
-;;     :ensure nil
-;;     :straight (popon :type git :repo "https://codeberg.org/akib/emacs-popon"))
-
-;; (leaf corfu-terminal
-;;     :url "https://codeberg.org/akib/emacs-corfu-terminal"
-;;     :after corfu
-;;     ;; :unless (display-graphic-p)
-;;     :ensure nil
-;;     :straight (corfu-terminal :type git :repo "https://codeberg.org/akib/emacs-corfu-terminal")
-;;     :hook (corfu-mode-hook . corfu-terminal-mode)
-;;     :config)
-
 ;; FIXME: too slow with lsp
 ;; (leaf corfu-popupinfo
 ;;     ;; Today it comes with `corfu'.
@@ -4314,16 +4219,6 @@ Add the followings to the org file header:
 ;;     )
 #+END_SRC
 
-* Applications
-
-** radio
-
-#+BEGIN_SRC elisp
-;; (leaf vim-jp-radio
-;;     :ensure nil
-;;     :vc (:url "https://github.com/vim-jp-radio/vim-jp-radio.el"))
-#+END_SRC
-
 * Transient menus
 
 The window and tab menus stay open across their commands, as hydras do. Other keys close them and run as usual.
@@ -4457,17 +4352,6 @@ FIRST-KEY may lead with letters, as \"m1\" does."
 #+END_SRC
 
 * Key Mappings
-
-** kkp
-
-Not works on =tmux=.
-
-#+BEGIN_SRC elisp
-;; (leaf kkp
-;;     :unless (display-graphic-p)
-;;     :config
-;;     (global-kkp-mode +1))
-#+END_SRC
 
 ** Global mode
 
@@ -4707,18 +4591,6 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
     "\C-u" #'toy/backward-kill-line))
 #+END_SRC
 
-*** =undo-tree=
-
-#+BEGIN_SRC elisp
-;; (evil-define-key 'normal 'global
-;;     "\C-_" (_fn (message "undo-tree-undo removed"))
-;;     "\M-_" (_fn (message "undo-tree-redo removed")))
-
-;; (evil-define-key 'insert 'global
-;;     "\C-_" (_fn (message "undo-tree-undo removed"))
-;;     "\M-_" (_fn (message "undo-tree-redo removed")))
-#+END_SRC
-
 ** a
 
 #+BEGIN_SRC elisp
@@ -4785,7 +4657,7 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 
     " q" #'toy/evil-quit       ;; close window, tab or frame
     " Q" #'tab-bar-close-tab   ;; close tab
-    ;; NOTE: more tab keys in `toy/hydra-window` (SPC w)
+    ;; NOTE: more tab keys in `toy/window-menu' (SPC w)
 
     ;; zen/zoom
     " zz" #'olivetti-mode
@@ -5451,7 +5323,6 @@ TODO: merge
 (leaf pdf-tools
   :init
   (defun toy/on-pdf-view ()
-    ;; (leaf org-pdfview)
     (pdf-view-mode)
     (pdf-tools-enable-minor-modes)
     ;; TODO: run with timer
@@ -5549,36 +5420,12 @@ TODO: merge
 
 * Gaming Emacs
 
-** nyan-mode
-
-#+BEGIN_SRC elisp
-;; (leaf nyan-mode
-;;   :config
-;;   (nyan-mode))
-#+END_SRC
-
-** parrot
+** beacon
 
 #+BEGIN_SRC elisp
 (leaf beacon
   :config
   (toy/defer (beacon-mode 1)))
-#+END_SRC
-
-#+BEGIN_SRC elisp
-;; (leaf parrot
-;;   :custom
-;;   ((nyan-animate-nyancat . t)
-;;    (parrot-num-rotations . nil))
-;;   :config
-;;   (parrot-mode))
-#+END_SRC
-
-#+BEGIN_SRC elisp
-;; (leaf zone-rainbow
-;;   :after zone
-;;   :config
-;;   (setq zone-programs (vconcat [zone-rainbow] zone-programs)))
 #+END_SRC
 
 ** Demo
