@@ -7,7 +7,7 @@ let
   patches = {
     centaur-tabs = [ ./patches/centaur-tabs-icon-inherit-default.patch ];
     envrc = [ ./patches/envrc-wait-on-output.patch ];
-    evil = [ ./patches/evil-insert-undo-across-c-o.patch ];
+    evil = [ ./patches/evil-insert-one-change-across-c-o.patch ];
     lsp-mode = [ ./patches/lsp-mode-modeline-no-treemacs.patch ];
     magit = [ ./patches/magit-refresh-cache-on-commit.patch ];
     neotree = [ ./patches/neotree-create-node-keep-buffer.patch ];

@@ -1,0 +1,113 @@
+evil: keep an insertion one change across C-o
+
+Insert and Replace state end their undo step on exit, and C-o (`evil-execute-in-normal-state')
+exits them for one command, so `u' after `ifoo C-o dw bar<Esc>' undoes only `bar'. Keeping
+the step open makes the whole insertion, the command included, one undo and one redo.
+
+Repeat recording also stops at C-o: `.' then repeats only `dw', and nothing typed after it.
+Recording the command into the insertion's repeat makes `.' replay the whole insertion. C-o
+is dropped from the repeat when its command records nothing (`zz'), since replaying C-o
+alone would run the next key in Normal state.
+
+Upstream candidate: https://github.com/emacs-evil/evil
+
+--- a/evil-states.el
++++ b/evil-states.el
+@@ -124,7 +124,9 @@
+     (evil-maybe-remove-spaces t)
+     (setq evil-insert-repeat-info evil-repeat-info)
+     (evil-set-marker ?^ nil t)
+-    (unless (eq evil-want-fine-undo t)
++    ;; Keep the undo step open across the command that C-o runs
++    (unless (or (eq evil-want-fine-undo t)
++                (eq this-command #'evil-execute-in-normal-state))
+       (evil-end-undo-step))
+     (when (or (evil-normal-state-p evil-next-state)
+               (evil-motion-state-p evil-next-state))
+@@ -871,7 +873,9 @@
+     (remove-hook 'pre-command-hook #'evil-insert-repeat-hook)
+     (setq evil-insert-repeat-info evil-repeat-info)
+     (evil-set-marker ?^ nil t)
+-    (unless (eq evil-want-fine-undo t)
++    ;; Keep the undo step open across the command that C-o runs
++    (unless (or (eq evil-want-fine-undo t)
++                (eq this-command #'evil-execute-in-normal-state))
+       (evil-end-undo-step))
+     (evil-move-cursor-back)))
+   (setq evil-replace-alist nil))
+--- a/evil-commands.el
++++ b/evil-commands.el
+@@ -5212,12 +5212,10 @@
+              (forward-char))
+         (unless (memq evil-state '(replace insert))
+           (evil-change-state state))
+-        (when (eq 'insert evil-state)
+-          (remove-hook 'pre-command-hook #'evil-repeat-pre-hook)
+-          (remove-hook 'post-command-hook #'evil-repeat-post-hook)
+-          (add-hook 'evil-insert-state-exit-hook #'evil--restore-repeat-hooks))
+         (setq evil-execute-normal-keys nil))))
+   (setq evil-insert-count nil
++        evil--execute-normal-repeat-length (and (evil-repeat-recording-p)
++                                                (length evil-repeat-info))
+         evil--execute-normal-return-state evil-state
+         evil--execute-normal-eol-pos (when (eolp) (point-marker))
+         evil-execute-normal-keys (this-command-keys))
+--- a/evil-repeat.el
++++ b/evil-repeat.el
+@@ -121,6 +121,11 @@
+ 
+ (require 'evil-states)
+ 
++(defvar evil-execute-normal-keys)
++
++(defvar evil--execute-normal-repeat-length nil
++  "The length of `evil-repeat-info' before C-o was recorded.")
++
+ (defmacro evil-without-repeat (&rest body)
+   (declare (indent defun)
+            (debug t))
+@@ -203,6 +208,7 @@
+          evil-repeat-pos
+          evil-repeat-keys
+          evil-repeat-buffer
++         evil--execute-normal-repeat-length
+          this-command
+          last-command)
+      ,@body))
+@@ -275,9 +281,12 @@
+        ;; record command
+        (t
+         ;; In normal-state or visual state, each command is a single
+-        ;; repeation, therefore start a new repeation.
+-        (when (or (evil-normal-state-p)
+-                  (evil-visual-state-p))
++        ;; repeation, therefore start a new repeation.  The command
++        ;; that C-o runs continues the repeation of its insertion.
++        (when (and (or (evil-normal-state-p)
++                       (evil-visual-state-p))
++                   (not (and evil-execute-normal-keys
++                             (evil-repeat-recording-p))))
+           (evil-repeat-start))
+         (setq evil-recording-current-command t)
+         (funcall repeat-type 'pre))))))
+@@ -302,10 +311,18 @@
+        (t
+         (funcall repeat-type 'post)
+         ;; In normal state, the repeat sequence is complete, so record it.
+-        (when (evil-normal-state-p)
++        ;; C-o leaves Insert state for one command only.
++        (when (and (evil-normal-state-p)
++                   (not evil-execute-normal-keys))
+           (evil-repeat-stop)))))
+     ;; done with recording the current command
+-    (setq evil-recording-current-command nil)))
++    (setq evil-recording-current-command nil))
++  ;; Replaying C-o without its command would run the next key in Normal state
++  (when (and evil--execute-normal-repeat-length
++             (not evil-execute-normal-keys))
++    (when (= (length evil-repeat-info) (1+ evil--execute-normal-repeat-length))
++      (setq evil-repeat-info (butlast evil-repeat-info)))
++    (setq evil--execute-normal-repeat-length nil)))
+ (put 'evil-repeat-post-hook 'permanent-local-hook t)
+ 
+ (defun evil-clear-command-keys ()
