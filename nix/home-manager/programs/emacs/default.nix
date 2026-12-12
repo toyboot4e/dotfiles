@@ -13,6 +13,21 @@ let
     neotree = [ ./patches/neotree-create-node-keep-buffer.patch ];
   };
 
+  # Fail the build when a package update breaks a patch that still applies
+  checks = {
+    magit = {
+      doInstallCheck = true;
+      nativeInstallCheckInputs = [ pkgs.git ];
+      installCheckPhase = ''
+        runHook preInstallCheck
+        HOME=$TMPDIR emacs --batch -f package-activate-all \
+          -L "$(echo $out/share/emacs/site-lisp/elpa/magit-*)" \
+          -l ${./tests/magit-revision-prefetch.el}
+        runHook postInstallCheck
+      '';
+    };
+  };
+
   # The packages that init.org declares (minus `:ensure nil` blocks), with their dependencies
   withPackages = pkgs.emacsWithPackagesFromUsePackage {
     config = ../../../../editor/emacs-leaf/init.org;
@@ -25,7 +40,10 @@ let
     override =
       _final: prev:
       lib.mapAttrs (
-        name: ps: prev.${name}.overrideAttrs (old: { patches = (old.patches or [ ]) ++ ps; })
+        name: ps:
+        prev.${name}.overrideAttrs (
+          old: { patches = (old.patches or [ ]) ++ ps; } // (checks.${name} or { })
+        )
       ) patches;
   };
 
