@@ -1766,6 +1766,10 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
           (display-buffer buffer '(magit--display-buffer-fullframe)))
       (magit-display-buffer-traditional buffer)))
 
+  ;; `git describe --long --tags' walks the whole history: 3.5 s in nixpkgs
+  (remove-hook 'magit-status-headers-hook #'magit-insert-tags-header)
+  (setopt magit-revision-insert-related-refs-display-alist '((follows . nil) (precedes . nil)))
+
   (evil-define-key 'normal 'magit-mode-map
     "zz" #'recenter-top-bottom
     "z-" #'evil-scroll-line-to-bottom
