@@ -1,10 +1,11 @@
-magit: cache git queries while starting, setting up and showing a commit
+magit: cache git queries while showing the status and setting up or showing a commit
 
 Outside `magit-refresh' nothing binds `magit--refresh-cache', so each `magit-toplevel'
 and friends spawns git again: about 50 git processes per commit, between running
-git with the editor, showing the pending diff and setting up the message buffer,
-and about 20 before opening a commit sets up its buffer. Binding the cache in those
-four entry points, as `magit-refresh' does, reuses the answers.
+git with the editor, showing the pending diff and setting up the message buffer;
+about 20 before opening a commit sets up its buffer, and as many before a status
+buffer that `magit-status-setup-buffer' sets up directly. Binding the cache in those
+entry points, as `magit-refresh' and `magit-status' do, reuses the answers.
 
 --- a/lisp/magit-process.el
 +++ b/lisp/magit-process.el
@@ -258,10 +259,22 @@ four entry points, as `magit-refresh' does, reuses the answers.
    "Auxiliary minor mode used when editing Git commit messages.
 --- a/lisp/magit-diff.el
 +++ b/lisp/magit-diff.el
-@@ -1606,22 +1606,23 @@
-             (and mcommit
-                  (magit-section-parent-value (magit-current-section))))))
-   (require 'magit)
+@@ -1594,34 +1594,36 @@
+ after readings its docstring, to make sure you are can live with
+ the trade-offs."
+   (interactive
+-    (pcase-let* ((mcommit (magit-section-value-if 'module-commit))
+-                 (atpoint (or mcommit
+-                              (magit-thing-at-point 'git-revision t)
+-                              (magit-branch-or-commit-at-point)))
+-                 (`(,args ,files) (magit-show-commit--arguments)))
+-      (list (or (and (not current-prefix-arg) atpoint)
+-                (magit-read-branch-or-commit "Show commit" atpoint))
+-            args
+-            files
+-            (and mcommit
+-                 (magit-section-parent-value (magit-current-section))))))
+-  (require 'magit)
 -  (let* ((file (magit-file-relative-name))
 -         (line (and file (line-number-at-pos))))
 -    (magit-with-toplevel
@@ -273,6 +286,19 @@ four entry points, as `magit-refresh' does, reuses the answers.
 -      (when file
 -        (save-buffer))
 -      (let ((buf (magit-revision-setup-buffer rev args files)))
++    (let ((magit--refresh-cache (list (cons 0 0))))
++      (pcase-let* ((mcommit (magit-section-value-if 'module-commit))
++                   (atpoint (or mcommit
++                                (magit-thing-at-point 'git-revision t)
++                                (magit-branch-or-commit-at-point)))
++                   (`(,args ,files) (magit-show-commit--arguments)))
++        (list (or (and (not current-prefix-arg) atpoint)
++                  (magit-read-branch-or-commit "Show commit" atpoint))
++              args
++              files
++              (and mcommit
++                   (magit-section-parent-value (magit-current-section)))))))
++  (require 'magit)
 +  (let ((magit--refresh-cache (or magit--refresh-cache (list (cons 0 0)))))
 +    (let* ((file (magit-file-relative-name))
 +           (line (and file (line-number-at-pos))))
@@ -297,3 +323,15 @@ four entry points, as `magit-refresh' does, reuses the answers.
  
  ;;;###autoload
  (defun magit-show-commit-removing-file (file &optional args)
+--- a/lisp/magit-status.el
++++ b/lisp/magit-status.el
+@@ -479,7 +479,8 @@
+ 
+ ;;;###autoload
+ (defun magit-status-setup-buffer (&optional directory)
+-  (let ((default-directory (or directory default-directory)))
++  (let ((default-directory (or directory default-directory))
++        (magit--refresh-cache (or magit--refresh-cache (list (cons 0 0)))))
+     (when (file-remote-p default-directory)
+       (magit-git-version-assert))
+     (pcase-let
