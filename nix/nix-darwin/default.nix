@@ -59,6 +59,12 @@ in
   # workaround: https://github.com/nix-community/home-manager/issues/8435
   programs.fish.useBabelfish = true;
 
+  security.pam.services.sudo_local = {
+    touchIdAuth = true;
+    # lets Touch ID reach sudo from inside tmux/zellij
+    reattach = true;
+  };
+
   # NOTE: Homebrew itself has to be installed manually
   homebrew = {
     enable = true;
