@@ -119,7 +119,7 @@ sync:
     fi
     # The byte-compiler warnings are noise, so the tangle log is shown only on failure
     wait "$tangle" || { cat "$log" >&2 ; exit 1 ; }
-    bin/ep refresh
+    bin/em refresh
 
 [private]
 alias sy := sync

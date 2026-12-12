@@ -1,14 +1,14 @@
-;;; ep.el --- Daemon side of bin/ep  -*- lexical-binding: t -*-
+;;; ep.el --- Daemon side of bin/em  -*- lexical-binding: t -*-
 
-;; bin/ep starts each daemon on the socket ep-starting-ID with this file loaded. Once the deferred
-;; setup and the preloads are done, the daemon renames its socket to ep-pool-ID, and bin/ep claims
+;; bin/em starts each daemon on the socket ep-starting-ID with this file loaded. Once the deferred
+;; setup and the preloads are done, the daemon renames its socket to ep-pool-ID, and bin/em claims
 ;; it by renaming the socket again. A claimed daemon serves one terminal session and then exits.
 
 (defun ep--join-pool ()
   (let* ((socket (expand-file-name server-name server-socket-dir))
          (dir (file-name-directory socket))
          (id (string-remove-prefix "ep-starting-" (file-name-nondirectory socket))))
-    ;; `ep stop' and `ep refresh' remove the stamp of a daemon they can't reach yet
+    ;; `em stop' and `em refresh' remove the stamp of a daemon they can't reach yet
     (if (file-exists-p (expand-file-name (format "ep-%s.stamp" id) dir))
         (rename-file socket (expand-file-name (concat "ep-pool-" id) dir))
       (delete-file socket)
@@ -56,7 +56,7 @@ copies of recentf, savehist and the like are older than the files."
   (run-at-time 0 nil (lambda () (do-auto-save t) (kill-emacs))))
 
 (defun ep-adopt (env-file)
-  "Take over the session of the bin/ep that wrote ENV-FILE, NUL-separated as `env -0' prints it."
+  "Take over the session of the bin/em that wrote ENV-FILE, NUL-separated as `env -0' prints it."
   (let ((env (split-string (with-temp-buffer
                              (insert-file-contents env-file)
                              (buffer-string))
@@ -83,8 +83,14 @@ colors: faces there take the fallback of their specs."
     (centaur-tabs-headline-match)))
 
 (defun ep-start ()
-  "Open dired on the directory bin/ep ran in, as a plain start without arguments does."
+  "Open dired on the directory bin/em ran in, as a plain start without arguments does."
   (dired (getenv "PWD"))
+  nil)
+
+(defun ep-call (fn)
+  "Call the command FN in the directory bin/em ran in, as `emacs -f' does."
+  (let ((default-directory (file-name-as-directory (getenv "PWD"))))
+    (call-interactively fn))
   nil)
 
 ;;; ep.el ends here

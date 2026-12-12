@@ -1,3 +1,190 @@
-#!/usr/bin/env bash
+#!/usr/bin/env bun
+// Opens a terminal Emacs from a pool of preloaded daemons, or a plain one when none is ready.
+//
+//   em [FILE...]   open FILEs (or dired on the current directory) in an idle daemon
+//   em -f FUNC     call the command FUNC in the current directory instead, as `emacs -f'
+//   em start       start idle daemons up to the pool size
+//   em status      list the daemons
+//   em refresh     replace the idle daemons, if any, after a config change
+//   em stop        stop the idle daemons
+//
+// EP_POOL_SIZE sets how many daemons wait idle (default: defaultPoolSize). Each serves one
+// session and exits.
+// Sockets live in Emacs's socket directory: ep-starting-ID while preloading (see
+// editor/emacs-leaf/ep.el), ep-pool-ID while idle, ep-used-ID once claimed. Claiming is a
+// rename, which only one em can win. A daemon has its stamp, ep-ID.stamp, from the moment it is
+// spawned, and no socket until its init file is loaded. `--bg-daemon' takes only a short name.
 
-CARGO_TARGET_DIR=target/ra emacs -nw --init-directory "$HOME/dotfiles/editor/emacs-leaf" "$@"
+import { spawn as spawnProcess } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const initDir = join(homedir(), "dotfiles/editor/emacs-leaf");
+const defaultPoolSize = 1;
+const size = Number(process.env.EP_POOL_SIZE ?? defaultPoolSize);
+// `server-socket-dir'
+const dir = process.env.XDG_RUNTIME_DIR
+  ? join(process.env.XDG_RUNTIME_DIR, "emacs")
+  : join(process.env.TMPDIR ?? "/tmp", `emacs${process.getuid!()}`);
+// Preloading takes seconds; a daemon still starting after this is stuck
+const stuckMs = 180_000;
+
+const pool = (id: string) => join(dir, `ep-pool-${id}`);
+const starting = (id: string) => join(dir, `ep-starting-${id}`);
+const used = (id: string) => join(dir, `ep-used-${id}`);
+const stampFile = (id: string) => join(dir, `ep-${id}.stamp`);
+const logFile = (id: string) => join(dir, `ep-${id}.log`);
+const envFile = (id: string) => join(dir, `ep-${id}.env`);
+
+const mtime = (file: string) => (existsSync(file) ? Math.floor(statSync(file).mtimeMs) : 0);
+const realpath = (file: string) => (existsSync(file) ? realpathSync(file) : "");
+const rm = (...files: string[]) => files.forEach((file) => rmSync(file, { force: true }));
+
+// What a daemon starts from; a daemon whose stamp differs from the current one is stale
+const stamp = () =>
+  [
+    realpath(Bun.which("emacs") ?? ""),
+    realpath(join(process.env.XDG_DATA_HOME ?? join(homedir(), ".local/share"), "emacs/toy-bundle")),
+    mtime(join(initDir, "early-init.el")),
+    mtime(join(initDir, "init.elc")),
+    mtime(join(initDir, "ep.el")),
+  ].join("\n");
+
+const fresh = (id: string, current: string) => existsSync(stampFile(id)) && readFileSync(stampFile(id), "utf8") === current;
+
+const evaluate = (socket: string, form: string) => {
+  const result = Bun.spawnSync(["emacsclient", "-s", socket, "--eval", form], { stdio: ["ignore", "pipe", "pipe"] });
+  return result.exitCode === 0 ? result.stdout.toString().trim() : undefined;
+};
+
+const alive = (socket: string) => evaluate(socket, "t") !== undefined;
+
+const ids = (pattern: RegExp) => readdirSync(dir).flatMap((name) => name.match(pattern)?.[1] ?? []);
+
+// The idle daemons, starting ones included
+const idleIds = () => ids(/^ep-(.*)\.stamp$/).filter((id) => !existsSync(used(id)));
+
+const usedIds = () => ids(/^ep-used-(.*)$/);
+
+// Stops an idle daemon without saving its (stale) history. One without a socket yet quits on
+// finding its stamp gone (ep.el).
+const stopIdle = (id: string) => {
+  for (const socket of [pool(id), starting(id)]) {
+    if (existsSync(socket)) evaluate(socket, "(ep-quit)");
+  }
+  rm(pool(id), starting(id), stampFile(id), logFile(id));
+};
+
+const forgetUsed = (id: string) => rm(used(id), stampFile(id), logFile(id), envFile(id));
+
+const spawn = (delay: number) => {
+  const id = `${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 4).toString(36)}`;
+  writeFileSync(stampFile(id), stamp());
+  const log = openSync(logFile(id), "w");
+  const command = `sleep ${delay} && exec nice -n 10 emacs --bg-daemon=ep-starting-${id} --init-directory "$1" -l "$1/ep.el"`;
+  spawnProcess("sh", ["-c", command, "sh", initDir], { cwd: homedir(), detached: true, stdio: ["ignore", log, log] }).unref();
+};
+
+// Drops stale, dead, stuck and surplus daemons, then starts new ones up to the pool size,
+// `delay` seconds from now
+const fill = (delay = 0) => {
+  const current = stamp();
+  let count = 0;
+  // Ready ones first, so a surplus drops the starting ones
+  for (const id of idleIds().sort((a, b) => Number(existsSync(pool(b))) - Number(existsSync(pool(a))))) {
+    const ok = fresh(id, current) && (existsSync(pool(id)) ? alive(pool(id)) : Date.now() - mtime(stampFile(id)) < stuckMs);
+    if (ok && count < size) count++;
+    else stopIdle(id);
+  }
+  // A session whose terminal closed under it ends its daemon, but not its em
+  for (const id of usedIds()) {
+    if (!alive(used(id))) forgetUsed(id);
+  }
+  for (; count < size; count++) spawn(delay);
+};
+
+const claim = () => {
+  const current = stamp();
+  for (const id of idleIds()) {
+    if (!existsSync(pool(id)) || !fresh(id, current)) continue;
+    try {
+      renameSync(pool(id), used(id));
+    } catch {
+      continue;
+    }
+    if (alive(used(id))) return id;
+    forgetUsed(id);
+  }
+};
+
+const run = (command: string[], env: Record<string, string | undefined>) =>
+  Bun.spawnSync(command, { stdio: ["inherit", "inherit", "inherit"], env }).exitCode ?? 1;
+
+const open = (args: string[]) => {
+  // As bin/emr: keep rust-analyzer's builds apart from cargo's
+  const env = { ...process.env, CARGO_TARGET_DIR: "target/ra", PWD: process.cwd() };
+  const plain = () => run(["emacs", "-nw", "--init-directory", initDir, ...args], env);
+  const fn = args[0] === "-f" && args.length === 2 ? args[1] : undefined;
+  // Emacs options aren't emacsclient's
+  if (!fn && args[0]?.startsWith("-")) return plain();
+  const id = claim();
+  if (!id) {
+    fill();
+    return plain();
+  }
+  // Preloading a replacement right away would compete with this session's start
+  fill(3);
+  const socket = used(id);
+  writeFileSync(envFile(id), Object.entries(env).map(([key, value]) => `${key}=${value ?? ""}`).join("\0"));
+  evaluate(socket, `(ep-adopt ${JSON.stringify(envFile(id))})`);
+  const client = fn ? ["--eval", `(ep-call #'${fn})`] : args.length > 0 ? args : ["--eval", "(ep-start)"];
+  const status = run(["emacsclient", "-t", "-s", socket, ...client], env);
+  // The daemon exits with its terminal (ep.el); this covers a client that left without it
+  if (alive(socket)) evaluate(socket, "(progn (do-auto-save t) (kill-emacs))");
+  forgetUsed(id);
+  return status;
+};
+
+const status = () => {
+  const current = stamp();
+  const rows = [["STATE", "ID", "PID", "RSS", "STAMP"]];
+  const add = (state: string, id: string, socket: string) => {
+    const pid = existsSync(socket) ? evaluate(socket, "(emacs-pid)") : undefined;
+    const rss = pid ? Bun.spawnSync(["ps", "-o", "rss=", "-p", pid]).stdout.toString().trim() : "";
+    rows.push([state, id, pid ?? "-", rss ? `${Math.round(Number(rss) / 1024)}M` : "-", fresh(id, current) ? "fresh" : "stale"]);
+  };
+  for (const id of idleIds()) {
+    const ready = existsSync(pool(id));
+    add(ready ? "pool" : "starting", id, ready ? pool(id) : starting(id));
+  }
+  for (const id of usedIds()) add("used", id, used(id));
+  for (const row of rows) console.log(row.map((cell, i) => cell.padEnd([9, 14, 7, 6, 0][i])).join(" "));
+};
+
+const stop = () => {
+  const idle = idleIds();
+  idle.forEach(stopIdle);
+  return idle.length > 0;
+};
+
+mkdirSync(dir, { recursive: true });
+chmodSync(dir, 0o700);
+
+const args = process.argv.slice(2);
+switch (args[0]) {
+  case "start":
+    fill();
+    break;
+  case "status":
+    status();
+    break;
+  case "refresh":
+    if (stop()) fill();
+    break;
+  case "stop":
+    stop();
+    break;
+  default:
+    process.exit(open(args));
+}

@@ -16,8 +16,8 @@ const starts = {
   file: { run: [...emacs, join(tmp, "file.txt")], cwd },
   org: { run: [...emacs, join(tmp, "notes.org")], cwd, instrument: ["processes"] },
   shell: { run: [...emacs, join(tmp, "script.sh")], cwd },
-  eg: { run: [join(repo, "bin/eg")], cwd: repo },
-  egl: { run: [join(repo, "bin/egl")], cwd: repo },
+  eg: { run: [join(repo, "bin/egr")], cwd: repo },
+  egl: { run: [join(repo, "bin/eglr")], cwd: repo },
 } satisfies Record<string, Start>;
 
 type In = keyof typeof starts;
