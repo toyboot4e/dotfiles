@@ -75,7 +75,7 @@ queued, which otherwise runs FN now once startup has drawn the frame."
     (toy/deferred--schedule)))
 
 (defun toy/deferred--schedule ()
-  ;; Not 0: timers due now run back to back before Emacs reads pending input
+  ;; Wait 1 ms, not 0, so Emacs reads pending input first: timers due now run back to back
   (setq toy/deferred--timer (run-at-time 0.001 nil #'toy/run-deferred)))
 
 (defmacro toy/defer (&rest body)
@@ -223,7 +223,8 @@ showing outline headings up to that level plus OFFSET, and z0 to opening every f
 ** ffap
 
 #+BEGIN_SRC elisp
-;; perf: loading ffap (evil requires it) computes these by spawning gcc and g++ (~50ms)
+;; perf: preset ffap's include paths: loading ffap (evil requires it) computes them by spawning
+;; gcc and g++ (~50ms)
 (defvar ffap-c-path '("/usr/include" "/usr/local/include"))
 (defvar ffap-c++-path ffap-c-path)
 #+END_SRC
@@ -231,7 +232,8 @@ showing outline headings up to that level plus OFFSET, and z0 to opening every f
 ** y/n
 
 #+BEGIN_SRC elisp
-;; Use this instead of `fset': redefining a primitive loads the native compiler for a trampoline (~12ms)
+;; perf: answer y/n by `use-short-answers', not `fset': redefining a primitive loads the native
+;; compiler for a trampoline (~12ms)
 (setopt use-short-answers t)
 #+END_SRC
 
@@ -290,7 +292,8 @@ Dired on the current directory when started with no arguments.
   ;; Activate packages from one concatenated autoloads file instead of ~200
   ;; package descriptors. Rebuild it whenever a package dir is added or removed:
   ;; `auto-package-update' installs without refreshing it.
-  ;; perf: not `setopt', which loads package.el (~100ms) for the type of `package-quickstart-file'
+  ;; perf: `setq', since `setopt' loads package.el (~100ms) for the type of
+  ;; `package-quickstart-file'
   (setq package-quickstart t
         package-quickstart-file (expand-file-name "var/package-quickstart.el" user-emacs-directory))
   ;; Declare it: `leaf-handler-package' reads it before package.el is loaded
@@ -307,10 +310,10 @@ Dired on the current directory when started with no arguments.
         (dolist (pkg package--builtins table)
           (puthash (car pkg) t table))))
     "Names of the packages built into this Emacs.")
-  ;; perf: one directory of links to the Lisp files of every package that ships nothing
-  ;; else stands in for their ~200 dirs, each of which a `require' would probe for 6
-  ;; suffixes. Packages with data files or subdirectories keep their own dir, since they
-  ;; look for those next to their own files. So do packages whose file names clash.
+  ;; perf: link the Lisp files of every package that ships nothing else into one directory,
+  ;; in place of their ~200 dirs, each of which a `require' would probe for 6 suffixes.
+  ;; Packages with data files or subdirectories keep their own dir, since they look for those
+  ;; next to their own files. So do packages whose file names clash.
   (defconst toy/elpa-flat-dir (expand-file-name "var/elpa-flat/" user-emacs-directory))
   (defconst toy/elpa-flat-manifest (expand-file-name "var/elpa-flat.eld" user-emacs-directory)
     "The package dirs linked into `toy/elpa-flat-dir'.")
@@ -377,7 +380,7 @@ Dired on the current directory when started with no arguments.
                  (gethash (intern (match-string 1 (substring dir* (length elpa))))
                           toy/builtin-packages))
             (push dir overrides))
-           ;; Behind the bundle, which wins once it has the package too
+           ;; Put elpa-extra behind the bundle, so the bundle wins once it has the package too
            ((and toy/nix-bundle (string-prefix-p elpa dir*)) (push dir extra))
            (t (push dir rest)))))
       (setq load-path (nconc (nreverse overrides) (nreverse builtins)
@@ -402,9 +405,9 @@ No dependency checks: the bundle or elpa-extra/ has the rest."
   (let ((inhibit-message t))
     (cond
      (toy/nix-bundle
-      ;; `package-quickstart' would cover the bundle's packages too, and turning it off
-      ;; makes package.el delete `package-quickstart-file': point that at a file of its own.
-      ;; perf: not `setopt', which loads package.el (~100ms) for their types
+      ;; Turn `package-quickstart' off and point its file at one of its own: it would cover the
+      ;; bundle's packages too, and turning it off makes package.el delete the file.
+      ;; perf: `setq', since `setopt' loads package.el (~100ms) for their types
       (setq package-user-dir (expand-file-name "elpa-extra" user-emacs-directory)
             package-quickstart nil
             package-quickstart-file (expand-file-name "var/package-quickstart-extra.el"
@@ -422,8 +425,8 @@ No dependency checks: the bundle or elpa-extra/ has the rest."
         (toy/elpa-flat-rebuild)))))
   (toy/load-path-builtins-first)
 
-  ;; Single package missing results in re-downloads of the entire archive.
-  ;; Trust the cache for a day instead.
+  ;; Trust the cached archive for a day: a single missing package otherwise re-downloads the
+  ;; entire archive
   (defvar toy/package-refresh-interval (* 24 60 60))
   (defun toy/package-refresh-throttle (orig &rest args)
     (let ((f (expand-file-name "archives/melpa/archive-contents" package-user-dir)))
@@ -451,9 +454,9 @@ No dependency checks: the bundle or elpa-extra/ has the rest."
       :config
       (leaf-keywords-init))))
 
-;; Soft: on a fresh `elpa', evil is installed later by `(leaf evil)'
+;; Require evil softly: on a fresh `elpa', `(leaf evil)' installs it later
 (eval-when-compile
-  ;; evil-collection needs this nil before evil loads.
+  ;; Turn it off before evil loads, as evil-collection needs.
   ;; Uncompiled, this `require' runs before `(leaf evil)'.
   (setopt evil-want-keybinding nil)
   (require 'evil nil t))
@@ -537,7 +540,7 @@ Loaded right after the packages, before anything redisplays: a frame painted ear
 
 ;; show tabs
 (setopt whitespace-style '(tabs  tab-mark))
-;; nerd-icons-dired separates icons from file names with a tab
+;; Leave out neotree and dired, where nerd-icons separates icons from file names with a tab
 (setopt whitespace-global-modes '(not neotree-mode dired-mode))
 
 (toy/defer (global-whitespace-mode 1))
@@ -700,14 +703,14 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
   ;; perf: load evil after the first frame (~130ms), ahead of other deferred setup but the
   ;; look of the first frame, so that keys typed early reach evil
   (toy/defer-first
-   ;; evil advises `select-window': installing the trampoline of a primitive loads the
-   ;; native compiler (~50ms), even when the trampoline is cached
+   ;; Load the native compiler in a body of its own: evil advises `select-window', and
+   ;; installing the trampoline of a primitive loads it (~50ms), even when it is cached
    (when (native-comp-available-p) (toy/defer-require 'comp-run))
    (toy/defer-require 'evil-common 'evil-core 'evil-states 'evil-repeat 'evil-macros
                       'evil-search 'evil-ex 'evil-types 'evil-command-window 'evil-jumps
                       'evil-commands 'evil-maps 'evil-integration
-                      ;; `evil-mode' is defined in evil-core: require evil for its
-                      ;; `with-eval-after-load' bodies
+                      ;; Require evil too, for its `with-eval-after-load' bodies:
+                      ;; `evil-mode' itself is defined in evil-core
                       'evil)
    (toy/defer (evil-mode 1)))
   :custom
@@ -760,7 +763,7 @@ lines on exit. Elsewhere, `evil-insert'."
               (forward-line 1)
               (move-to-column col)
               (push (make-overlay (point) (line-end-position)) ghosts)))
-          ;; Insertion types sort what is typed at a shared position: text typed at the
+          ;; Let insertion types place what is typed at a shared position: text typed at the
           ;; column lands between `:mid-beg' and `:mid-end', at the line end after `:orig-end'
           (setq toy/evil-block-template
                 (list :mid-beg (copy-marker pt) :mid-end (copy-marker pt t)
@@ -776,7 +779,7 @@ lines on exit. Elsewhere, `evil-insert'."
       (cl-destructuring-bind (&key mid-beg mid-end orig-end end ghosts shown &allow-other-keys) tpl
         (let ((mid (buffer-substring-no-properties mid-beg mid-end))
               (suffix (if orig-end (buffer-substring-no-properties orig-end end) "")))
-          ;; Motions change nothing: skip touching the overlays, which would redisplay them
+          ;; Skip the overlays when only point moved: touching them redisplays them
           (unless (and (equal mid (car shown)) (equal suffix (cdr shown)))
             (setcar shown mid)
             (setcdr shown suffix)
@@ -786,7 +789,7 @@ lines on exit. Elsewhere, `evil-insert'."
                 (overlay-put ov 'before-string mid)
                 (overlay-put ov 'after-string suffix))))))))
 
-  ;; Runs before insert state ends its undo step, so the whole edit is one undo
+  ;; Apply before insert state ends its undo step, so the whole edit is one undo
   (defun toy/evil-block-template-apply ()
     (remove-hook 'evil-insert-state-exit-hook #'toy/evil-block-template-apply t)
     (remove-hook 'post-command-hook #'toy/evil-block-template-preview t)
@@ -866,7 +869,7 @@ lines on exit. Elsewhere, `evil-insert'."
     (defmacro define-and-bind-quoted-text-object (name key start-regex end-regex)
       (let ((inner-name (intern (concat "toy/evil-inner-" name)))
             (outer-name (intern (concat "toy/evil-a-" name))))
-        ;; `_type': `evil-define-text-object' shadows it with its own `type' binding
+        ;; Name it `_type': `evil-define-text-object' shadows it with its own `type' binding
         `(progn
            (evil-define-text-object ,inner-name (count &optional beg end _type)
              (evil-select-paren ,start-regex ,end-regex beg end type count nil))
@@ -1299,7 +1302,8 @@ TODO: forbid repeat command
            (auto-package-update-interval . 7))
   :hook (emacs-startup-hook . toy/auto-package-update-later)
   :init
-  ;; `auto-package-update-maybe' blocks startup once the interval has passed
+  ;; Check for updates when idle: `auto-package-update-maybe' blocks startup once the
+  ;; interval has passed
   (defun toy/auto-package-update-later ()
     (run-with-idle-timer 5 nil #'auto-package-update-maybe)))
 #+END_SRC
@@ -1376,9 +1380,9 @@ Easy motion style jump.
     (setq-local tab-line-format nil)))
 (add-hook 'after-change-major-mode-hook #'toy/tab-line-drop-if-hidden)
 
-;; perf: powerline (for centaur-tabs) advises `handle-switch-frame', and looking up its
-;; trampoline loads the native compiler (~15ms). Only the command loop calls it, so it
-;; needs no trampoline.
+;; perf: never make a trampoline for `handle-switch-frame': only the command loop calls it,
+;; and looking one up for powerline's advice (for centaur-tabs) loads the native compiler
+;; (~15ms)
 (with-eval-after-load 'comp-common
   (add-to-list 'native-comp-never-optimize-functions 'handle-switch-frame))
 
@@ -1422,8 +1426,8 @@ Easy motion style jump.
                               0 5))))
       '("magit"))
      ((string-equal " *" (substring (buffer-name) 0 2)) '("mini"))
-     ;; It caches the group in the buffer for good, and centaur-tabs loads before projectile:
-     ;; till then, put files together and leave the rest to it uncached
+     ;; Until projectile loads, put files together and leave the rest to it uncached: it
+     ;; caches the group in the buffer for good, and centaur-tabs loads before projectile
      ((not (featurep 'projectile))
       (if buffer-file-name
           '("Other")
@@ -1442,7 +1446,7 @@ Easy motion style jump.
         (dolist (face '(centaur-tabs-selected centaur-tabs-selected-modified))
           (set-face-attribute face nil :underline color)))))
 
-  ;; On a terminal, centaur-tabs gives the icon `:underline nil', which breaks the tab's underline
+  ;; Underline the icon with its tab: on a terminal, centaur-tabs gives it `:underline nil'
   (defun toy/centaur-tabs-icon-underline (icon-fn tab face selected)
     (let ((icon (funcall icon-fn tab face selected)))
       (when (and (length> icon 0) (not (display-graphic-p)) (eq centaur-tabs-set-bar 'under))
@@ -1492,7 +1496,8 @@ Easy motion style jump.
                           (toy/diff-hl-read-match dotgit "^gitdir: \\(.+\\)$" root))))
       (let* ((head (expand-file-name "HEAD" gitdir))
              (commondir (expand-file-name "commondir" gitdir))
-             ;; Branch refs and packed-refs live in the main repository, not in a worktree's gitdir
+             ;; Read branch refs and packed-refs from the main repository: a worktree's gitdir
+             ;; lacks them
              (common (if (file-exists-p commondir)
                          (toy/diff-hl-read-match commondir "^\\(.+\\)$" gitdir)
                        gitdir))
@@ -1529,8 +1534,8 @@ Easy motion style jump.
     (when (frame-focus-state) (toy/diff-hl-refresh-visible t)))
   (add-function :after after-focus-change-function
                 #'toy/diff-hl-refresh-on-focus)
-  ;; Runs once per idle period, so it covers both switching to a buffer and
-  ;; just sitting in one. `after-focus-change-function' never fires on a TTY.
+  ;; Refresh once per idle period, which covers both switching to a buffer and just sitting
+  ;; in one: `after-focus-change-function' never fires on a TTY
   (defvar toy/diff-hl-refresh-timer
     (run-with-idle-timer 1 t #'toy/diff-hl-refresh-visible))
   :hook
@@ -1848,17 +1853,19 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
     (if (and (not magit-display-buffer-noselect)
              (eq (buffer-local-value 'major-mode buffer) 'magit-revision-mode))
         (progn
-          ;; Magit skips saving the layout when the buffer is already shown,
-          ;; e.g. after a `SPC' preview
+          ;; Save the layout even when the buffer is already shown, e.g. after a `SPC' preview:
+          ;; Magit skips it then
           (when (get-buffer-window buffer (selected-frame))
             (with-current-buffer buffer
               (setq magit-previous-window-configuration (current-window-configuration))))
           (display-buffer buffer '(magit--display-buffer-fullframe)))
       (magit-display-buffer-traditional buffer)))
 
-  ;; `git describe --long --tags' walks the whole history: 3.5 s in nixpkgs
+  ;; perf: drop the tag header: `git describe --long --tags' walks the whole history (3.5 s in
+  ;; nixpkgs)
   (remove-hook 'magit-status-headers-hook #'magit-insert-tags-header)
-  ;; Follows and Precedes run it too; Merged, Contained and notes spawn git while opening a commit
+  ;; perf: hide Follows and Precedes, which run it too, and Merged, Contained and notes, which
+  ;; spawn git while opening a commit
   (setopt magit-revision-insert-related-refs-display-alist
           '((follows . nil) (precedes . nil) (merged . nil) (contained . nil)))
   (remove-hook 'magit-revision-sections-hook #'magit-insert-revision-notes)
@@ -1869,7 +1876,7 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
   (define-advice vc-git-repository-url (:around (fn file-or-dir &rest rest) toy/magit-memo)
     (if (derived-mode-p 'magit-mode)
         (let ((key (cons (expand-file-name default-directory) rest)))
-          ;; A missing remote signals an error, which is kept too
+          ;; Keep the error of a missing remote too
           (pcase (gethash key toy/magit-repository-urls 'none)
             ('none (puthash key (condition-case err (apply fn file-or-dir rest) (error err))
                             toy/magit-repository-urls)
@@ -1981,7 +1988,7 @@ The first call loads lsp-mode and the buffer's client libraries a body per libra
   "Queue CLIENTS, or all of `lsp-client-packages' for t, a body each."
   (toy/deferred-add (lambda ()
                       (apply #'toy/defer-require (if (eq clients t) lsp-client-packages clients))
-                      ;; Not to load them all in `lsp'
+                      ;; Keep `lsp' from loading them all
                       (setq lsp--client-packages-required t))
                     'queue))
 
@@ -1992,8 +1999,8 @@ then load the rest of what lsp-mode uses."
                      'lsp-protocol 'lsp-mode)
   (toy/lsp-require-clients clients)
   (when then (toy/deferred-add then 'queue))
-  ;; The server's reply to `initialize' waits for the queue: Emacs reads process output only
-  ;; once it is idle
+  ;; Load the rest while the server starts: its reply to `initialize' waits for the queue
+  ;; anyway, as Emacs reads process output only once it is idle
   (toy/defer-require 'flycheck 'lsp-ui-sideline 'lsp-ui-peek 'lsp-ui-doc 'lsp-ui
                      'lsp-lens 'lsp-modeline 'lsp-diagnostics)
   (toy/deferred-add (lambda () (setq toy/lsp-loaded t)) 'queue))
@@ -2001,7 +2008,8 @@ then load the rest of what lsp-mode uses."
 (defun toy/lsp--start (buf)
   (when (buffer-live-p buf)
     (with-current-buffer buf
-      ;; `lsp-deferred' would wait for idle time, after the rest of the queue
+      ;; Start at once in a shown buffer: `lsp-deferred' would wait for idle time, after the
+      ;; rest of the queue
       (if (get-buffer-window buf t) (lsp) (lsp-deferred)))))
 
 (defun toy/lsp-deferred ()
@@ -2038,9 +2046,10 @@ then load the rest of what lsp-mode uses."
            (lsp-headerline-breadcrumb-enable)
            (lsp-modeline-diagnostics-scope . :workspace)
            (lsp-enable-file-watchers . nil)
-           ;; perf: dap-mode is unconfigured, and enabling it loads dap-ui and treemacs (~0.4s)
+           ;; perf: skip dap auto-configuration: dap-mode is unconfigured, and enabling it loads
+           ;; dap-ui and treemacs (~0.4s)
            (lsp-enable-dap-auto-configure . nil)
-           ;; This is for `emacs-lsp-booster'.
+           ;; Deserialize into plists, for `emacs-lsp-booster'.
            ;; https://emacs-lsp.github.io/lsp-mode/page/performance/#use-plists-for-deserialization
            (lsp-use-plists . toy/use-plists)
            (lsp-semantic-tokens-enable))
@@ -2089,7 +2098,7 @@ then load the rest of what lsp-mode uses."
                  (executable-find "emacs-lsp-booster"))
             (progn
               (message "Using emacs-lsp-booster for %s!" orig-result)
-              ;; The default `--json-object-type' is `plist', which must match `lsp-use-plists':
+              ;; Pass the `--json-object-type' that matches `lsp-use-plists': the default is `plist'
               (append (list "emacs-lsp-booster"
                             "--json-object-type" (if (bound-and-true-p lsp-use-plists) "plist" "hashtable")
                             "--")
@@ -2138,7 +2147,7 @@ then load the rest of what lsp-mode uses."
 (leaf reformatter
   :hook ((typescript-ts-base-mode-hook js-base-mode-hook) . toy/biome-format-on-save-maybe)
   :config
-  ;; Its `defvar-local' isn't at top level inside `leaf'
+  ;; Silence the warning: its `defvar-local' isn't at top level inside `leaf'
   (with-no-warnings
     (reformatter-define biome-format
       ;; NOTE: It requires `biome` to be in path. Is it npm-compatible?
@@ -2217,8 +2226,8 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
   :ensure nil
   :custom (treesit-font-lock-level . 4)
   :init
-  ;; Not `rust-ts-mode', which `rust-mode' derives from, nor `php-ts-mode', which skips the
-  ;; `php-mode' setup
+  ;; Leave out `rust-ts-mode', which `rust-mode' derives from, and `php-ts-mode', which skips
+  ;; the `php-mode' setup
   (setq treesit-enabled-modes '(bash-ts-mode
                                 c-ts-mode c++-ts-mode c-or-c++-ts-mode
                                 csharp-ts-mode
@@ -2230,21 +2239,22 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
                                 toml-ts-mode
                                 typescript-ts-mode tsx-ts-mode
                                 yaml-ts-mode))
-  ;; perf: what the setter of `treesit-enabled-modes' does: customizing it loads treesit (~20ms)
+  ;; perf: remap the modes as the setter of `treesit-enabled-modes' does: customizing it loads
+  ;; treesit (~20ms)
   (dolist (remap treesit-major-mode-remap-alist)
     (when (memq (cdr remap) treesit-enabled-modes)
       (add-to-list 'major-mode-remap-alist remap)))
-  ;; perf: every grammar load (each parser, each check below) tries the paths in order, and
-  ;; dlopen of a missing file is slow on macOS. no-littering puts its empty grammar folder
-  ;; first; after the Nix one it's still where `treesit-install-language-grammar' writes.
+  ;; perf: move no-littering's empty grammar folder after the Nix one, where
+  ;; `treesit-install-language-grammar' still writes: every grammar load (each parser, each
+  ;; check below) tries the paths in order, and dlopen of a missing file is slow on macOS
   (with-eval-after-load 'treesit
     (let ((dir (no-littering-expand-var-file-name "treesit/")))
       (when (member dir treesit-extra-load-path)
         (setopt treesit-extra-load-path
                 (append (delete dir treesit-extra-load-path) (list dir))))))
-  ;; perf: each -ts-mode buffer asks this twice, and each answer loads the grammar again, so
-  ;; opening many files at once froze for ~50ms a file. Only found grammars are cached, so a
-  ;; grammar installed later is still seen.
+  ;; perf: cache found grammars: each -ts-mode buffer asks this twice, and each answer loads
+  ;; the grammar again, so opening many files at once froze for ~50ms a file. Misses aren't
+  ;; cached, so a grammar installed later is still seen.
   (defvar toy/treesit-available nil)
   (define-advice treesit-language-available-p (:around (fn lang &optional detail) toy/cache)
     (if (memq lang toy/treesit-available)
@@ -2522,13 +2532,14 @@ Thanks: `https://www.masteringemacs.org/article/executing-shell-commands-emacs'"
       (treesit-parser-create 'haskell)
       (setq-local treesit-font-lock-settings haskell-ts-font-lock
                   treesit-font-lock-feature-list haskell-ts-font-lock-feature-list)
-      ;; Its rules and the grammar can disagree on a node type, which disables only the rule
+      ;; Silence rule mismatches: the rules and the grammar can disagree on a node type, which
+      ;; disables only the rule
       (let ((warning-suppress-log-types (cons '(treesit-font-lock-rules-mismatch)
                                               warning-suppress-log-types)))
         (treesit-major-mode-setup))))
   :hook (haskell-mode-hook . toy/haskell-treesit-font-lock)
   :config
-  ;; Loading it puts `haskell-ts-mode' ahead of `haskell-mode' for .hs files
+  ;; Keep `haskell-mode' for .hs files: loading it puts `haskell-ts-mode' ahead
   (setq auto-mode-alist (delete '("\\.hs\\'" . haskell-ts-mode) auto-mode-alist)))
 #+END_SRC
 
@@ -3057,7 +3068,7 @@ Toolings (TODO: move):
 (leaf typescript-ts-mode
   :ensure nil
   :init
-  ;; Ahead of `typescript-mode''s "\\.tsx?\\'" when that package is still installed
+  ;; Map .tsx ahead of `typescript-mode''s "\\.tsx?\\'" when that package is still installed
   (add-to-list 'auto-mode-alist '("\\.tsx\\'" . tsx-ts-mode))
   (add-to-list 'auto-mode-alist '("\\.eslintrc.cjs\\'" . typescript-ts-mode))
   :custom
@@ -4420,7 +4431,7 @@ Note that this hack is ill-designed often causes other issues. Fix it.
 #+BEGIN_SRC elisp
 (defun toy/disable-cursor-at-eof ()
   ;; FIXME: line number works in all the situations: in an empty buffer, in the Evil commnd line
-  ;; perf: `line-number-at-pos' counts from the top, so it comes last in a post-command hook
+  ;; perf: check `line-number-at-pos' last in a post-command hook: it counts from the top
   (when (and (eobp) (bolp)
              (not (window-minibuffer-p))
              (not (derived-mode-p 'comint-mode))
@@ -5429,8 +5440,8 @@ TODO: merge
   :config
   (toy/defer
     (beacon-mode 1)
-    ;; perf: its blink runs 0.3 s after a magit buffer opens, and on a terminal each of its ~40
-    ;; frames repaints the whole screen
+    ;; perf: no blink in magit buffers: it runs 0.3 s after one opens, and on a terminal each
+    ;; of its ~40 frames repaints the whole screen
     (add-to-list 'beacon-dont-blink-major-modes 'magit-mode)))
 #+END_SRC
 
@@ -5546,7 +5557,7 @@ TODO: merge
 
 #+BEGIN_SRC elisp
 (defun toy/on-start ()
-  ;; Emacs leaves the last file selected; show the first, as emacsclient (bin/em) does
+  ;; Show the first file, as emacsclient (bin/em) does: Emacs leaves the last one selected
   (when-let* ((file (car toy/visited-args))
               (buf (find-buffer-visiting (expand-file-name file command-line-default-directory))))
     (switch-to-buffer buf))
