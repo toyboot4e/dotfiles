@@ -1941,27 +1941,32 @@ The first call loads lsp-mode, its ~120 client libraries, lsp-ui and treemacs a 
 #+BEGIN_SRC elisp
 (defvar toy/lsp-loaded nil)
 
+(defun toy/lsp-load (&optional then)
+  "Load lsp-mode and what it needs a library at a time, then call THEN."
+  (toy/defer-require 'epg 'ht 'markdown-mode 'network-stream 'spinner 'xref
+                     'lsp-protocol 'lsp-mode)
+  (toy/deferred-add (lambda () (apply #'toy/defer-require lsp-client-packages)) 'queue)
+  (toy/defer-require 'flycheck 'lsp-ui-sideline 'lsp-ui-peek 'lsp-ui-doc 'lsp-ui
+                     'lsp-lens 'lsp-modeline 'lsp-diagnostics)
+  ;; lsp-modeline requires lsp-treemacs for a mouse map once diagnostics show (~0.35s)
+  (toy/defer-require 'treemacs-core-utils 'treemacs-icons 'treemacs-visuals
+                     'treemacs-workspaces 'treemacs-rendering 'treemacs-interface
+                     'treemacs-mode 'treemacs 'lsp-treemacs)
+  (toy/deferred-add (lambda ()
+                      (setq toy/lsp-loaded t)
+                      ;; `lsp' would look for the clients that aren't installed again (~5ms each)
+                      (setq lsp-client-packages (seq-filter #'featurep lsp-client-packages))
+                      (when then (funcall then)))
+                    'queue))
+
 (defun toy/lsp-deferred ()
   "Like `lsp-deferred', but load what it needs a library at a time the first time."
   (if toy/lsp-loaded
       (lsp-deferred)
     (let ((buf (current-buffer)))
-      (toy/defer-require 'epg 'ht 'markdown-mode 'network-stream 'spinner 'xref
-                         'lsp-protocol 'lsp-mode)
-      (toy/deferred-add (lambda () (apply #'toy/defer-require lsp-client-packages)) 'queue)
-      (toy/defer-require 'flycheck 'lsp-ui-sideline 'lsp-ui-peek 'lsp-ui-doc 'lsp-ui
-                         'lsp-lens 'lsp-modeline 'lsp-diagnostics)
-      ;; lsp-modeline requires lsp-treemacs for a mouse map once diagnostics show (~0.35s)
-      (toy/defer-require 'treemacs-core-utils 'treemacs-icons 'treemacs-visuals
-                         'treemacs-workspaces 'treemacs-rendering 'treemacs-interface
-                         'treemacs-mode 'treemacs 'lsp-treemacs)
-      (toy/deferred-add (lambda ()
-                          (setq toy/lsp-loaded t)
-                          ;; `lsp' would look for the clients that aren't installed again (~5ms each)
-                          (setq lsp-client-packages (seq-filter #'featurep lsp-client-packages))
-                          (when (buffer-live-p buf)
-                            (with-current-buffer buf (lsp-deferred))))
-                        'queue))))
+      (toy/lsp-load (lambda ()
+                      (when (buffer-live-p buf)
+                        (with-current-buffer buf (lsp-deferred))))))))
 #+END_SRC
 
 #+BEGIN_SRC elisp
