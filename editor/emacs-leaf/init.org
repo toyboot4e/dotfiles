@@ -1427,7 +1427,7 @@ Easy motion style jump.
 
 (leaf centaur-tabs
   :url "https://github.com/ema2159/centaur-tabs"
-  :after projectile
+  :require t
   :custom (;; (centaur-tabs--buffer-show-groups)
            (centaur-tabs-cycle-scope quote tabs)
            (centaur-tabs-set-bar quote under)
