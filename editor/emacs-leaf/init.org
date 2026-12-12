@@ -1863,8 +1863,8 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
           '((follows . nil) (precedes . nil) (merged . nil) (contained . nil)))
   (remove-hook 'magit-revision-sections-hook #'magit-insert-revision-notes)
 
-  ;; perf: `bug-reference-mode' asks git for the remote URLs of every revision buffer; a
-  ;; remote changing its URL lasts until restart
+  ;; perf: remember the remote URLs of each repository, which `bug-reference-mode' asks git
+  ;; for in every revision buffer
   (defvar toy/magit-repository-urls (make-hash-table :test 'equal))
   (define-advice vc-git-repository-url (:around (fn file-or-dir &rest rest) toy/magit-memo)
     (if (derived-mode-p 'magit-mode)
@@ -1877,6 +1877,14 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
             ((and (pred consp) err) (signal (car err) (cdr err)))
             (url url)))
       (apply fn file-or-dir rest)))
+
+  ;; Update changed remote URLs on a manual refresh (`gr', `gR'), not on the one after every
+  ;; Magit command
+  (defun toy/magit-forget-repository-urls (&rest _)
+    (when (memq this-command '(magit-refresh magit-refresh-all))
+      (clrhash toy/magit-repository-urls)))
+  (advice-add 'magit-refresh :before #'toy/magit-forget-repository-urls)
+  (advice-add 'magit-refresh-all :before #'toy/magit-forget-repository-urls)
 
   (evil-define-key 'normal 'magit-mode-map
     "zz" #'recenter-top-bottom
