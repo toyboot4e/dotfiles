@@ -3524,7 +3524,6 @@ FIXME
    (org-ellipsis . "⤵")
    (org-log-done . 'time)
    (org-src-fontify-natively . t)
-   (org-use-speed-commands . t)
    (org-clock-persist . t)
    ;; perf: only the link types in use; the default set loads gnus, message and eww and spawns openssl
    (org-modules . '(ol-doi ol-info))
