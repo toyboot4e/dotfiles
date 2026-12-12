@@ -1,0 +1,19 @@
+lsp-mode: don't load treemacs to draw diagnostics in the mode line
+
+The mode line's diagnostics count requires lsp-treemacs, just to bind mouse-1 to
+`lsp-treemacs-errors-list'. That loads treemacs and its eight libraries (~0.35 s) the first
+time a diagnostic shows. The command's autoload is enough to bind it.
+
+Upstream candidate: https://github.com/emacs-lsp/lsp-mode
+
+--- a/lsp-modeline.el
++++ b/lsp-modeline.el
+@@ -247,7 +247,7 @@
+     (-> (s-join "/" strs)
+         (propertize 'mouse-face 'mode-line-highlight
+                     'help-echo "mouse-1: Show diagnostics"
+-                    'local-map (when (require 'lsp-treemacs nil t)
++                    'local-map (when (fboundp 'lsp-treemacs-errors-list)
+                                  (make-mode-line-mouse-map
+                                   'mouse-1 #'lsp-treemacs-errors-list))))))
+ 

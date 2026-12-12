@@ -1936,7 +1936,7 @@ FIXME: Not working under Evil
 
 Hooks call =toy/lsp-deferred= instead of =lsp-deferred=. It is defined outside the leaf, whose =:after evil= would define it only after the first frame. Advice can't do this: advice on an autoload waits for the real definition.
 
-The first call loads lsp-mode, its ~120 client libraries, lsp-ui and treemacs a body per library: in one go, as =lsp= does, they freeze input for ~1.5s.
+The first call loads lsp-mode, its ~150 client libraries and lsp-ui a body per library: in one go, as =lsp= does, they freeze input for ~1.5s.
 
 #+BEGIN_SRC elisp
 (defvar toy/lsp-loaded nil)
@@ -1948,10 +1948,6 @@ The first call loads lsp-mode, its ~120 client libraries, lsp-ui and treemacs a 
   (toy/deferred-add (lambda () (apply #'toy/defer-require lsp-client-packages)) 'queue)
   (toy/defer-require 'flycheck 'lsp-ui-sideline 'lsp-ui-peek 'lsp-ui-doc 'lsp-ui
                      'lsp-lens 'lsp-modeline 'lsp-diagnostics)
-  ;; lsp-modeline requires lsp-treemacs for a mouse map once diagnostics show (~0.35s)
-  (toy/defer-require 'treemacs-core-utils 'treemacs-icons 'treemacs-visuals
-                     'treemacs-workspaces 'treemacs-rendering 'treemacs-interface
-                     'treemacs-mode 'treemacs 'lsp-treemacs)
   (toy/deferred-add (lambda ()
                       (setq toy/lsp-loaded t)
                       ;; `lsp' would look for the clients that aren't installed again (~5ms each)
