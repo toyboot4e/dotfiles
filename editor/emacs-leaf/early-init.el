@@ -85,6 +85,6 @@
   (setenv "LSP_USE_PLISTS" "true"))
 
 
-;; `test/check.sh' instruments startup through this
+;; `test/check.ts' instruments startup through this
 (when-let* ((probe (getenv "TOY_EMACS_PROBE")))
   (load probe nil t))
