@@ -2,7 +2,8 @@
 
 ;; bin/em starts each daemon on the socket ep-starting-ID with this file loaded. Once the deferred
 ;; setup and the preloads are done, the daemon renames its socket to ep-pool-ID, and bin/em claims
-;; it by renaming the socket again. A claimed daemon serves one terminal session and then exits.
+;; it by renaming the socket again. A claimed daemon serves one terminal session, which it takes
+;; over from the first frame that bin/em's emacsclient makes, and then exits.
 
 (defun ep--join-pool ()
   (let* ((socket (expand-file-name server-name server-socket-dir))
@@ -13,7 +14,8 @@
         (let ((pool (expand-file-name (concat "ep-pool-" id) dir)))
           (rename-file socket pool)
           ;; with-editor points git's emacsclient at `server-name'
-          (setq server-name pool))
+          (setq server-name pool)
+          (add-hook 'after-make-frame-functions #'ep--adopt))
       (delete-file socket)
       (ep-quit))))
 
@@ -58,27 +60,25 @@ copies of recentf, savehist and the like are older than the files."
   ;; Like a plain terminal Emacs losing its terminal: auto-save, then exit
   (run-at-time 0 nil (lambda () (do-auto-save t) (kill-emacs))))
 
-(defun ep-adopt (env-file)
-  "Take over the session of the bin/em that wrote ENV-FILE, NUL-separated as `env -0' prints it."
-  ;; bin/em claimed the socket by renaming it
-  (setq server-name (replace-regexp-in-string "/ep-pool-\\([^/]*\\)\\'" "/ep-used-\\1" server-name))
-  (let ((env (split-string (with-temp-buffer
-                             (insert-file-contents env-file)
-                             (buffer-string))
-                           "\0" t)))
-    (delete-file env-file)
-    (setq process-environment env)
-    (setopt exec-path (append (parse-colon-path (getenv "PATH")) (list exec-directory))))
-  (ep--reload-history)
-  (setopt server-client-instructions nil)
-  ;; Quitting ends the daemon, after offering to save every buffer, as quitting a plain Emacs does
-  (keymap-global-set "<remap> <save-buffers-kill-terminal>" #'save-buffers-kill-emacs)
-  (add-hook 'delete-terminal-functions #'ep--terminal-deleted)
-  ;; `my-fix-default-bg' makes the background transparent for one frame only
-  (when (memq 'my-fix-default-bg (bound-and-true-p after-load-theme-hook))
-    (add-hook 'server-after-make-frame-hook #'my-fix-default-bg))
-  (add-hook 'server-after-make-frame-hook #'ep--copy-frame-colors)
-  t)
+(defun ep--adopt (frame)
+  "Take over the session of the bin/em whose emacsclient made FRAME, with its environment.
+It runs before the client's files are visited."
+  (when-let* ((env (frame-parameter frame 'environment)))
+    (remove-hook 'after-make-frame-functions #'ep--adopt)
+    ;; bin/em claimed the socket by renaming it
+    (setq server-name (replace-regexp-in-string "/ep-pool-\\([^/]*\\)\\'" "/ep-used-\\1" server-name))
+    ;; server.el binds `process-environment' while it makes the frame
+    (set-default-toplevel-value 'process-environment (copy-sequence env))
+    (setopt exec-path (append (parse-colon-path (getenv-internal "PATH" env)) (list exec-directory)))
+    (ep--reload-history)
+    (setopt server-client-instructions nil)
+    ;; Quitting ends the daemon, after offering to save every buffer, as quitting a plain Emacs does
+    (keymap-global-set "<remap> <save-buffers-kill-terminal>" #'save-buffers-kill-emacs)
+    (add-hook 'delete-terminal-functions #'ep--terminal-deleted)
+    ;; `my-fix-default-bg' makes the background transparent for one frame only
+    (when (memq 'my-fix-default-bg (bound-and-true-p after-load-theme-hook))
+      (add-hook 'server-after-make-frame-hook #'my-fix-default-bg))
+    (add-hook 'server-after-make-frame-hook #'ep--copy-frame-colors)))
 
 (defun ep--copy-frame-colors ()
   "Copy face colors again, from the client frame.

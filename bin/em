@@ -35,7 +35,6 @@ const starting = (id: string) => join(dir, `ep-starting-${id}`);
 const used = (id: string) => join(dir, `ep-used-${id}`);
 const stampFile = (id: string) => join(dir, `ep-${id}.stamp`);
 const logFile = (id: string) => join(dir, `ep-${id}.log`);
-const envFile = (id: string) => join(dir, `ep-${id}.env`);
 
 const mtime = (file: string) => (existsSync(file) ? Math.floor(statSync(file).mtimeMs) : 0);
 const realpath = (file: string) => (existsSync(file) ? realpathSync(file) : "");
@@ -76,7 +75,7 @@ const stopIdle = (id: string) => {
   rm(pool(id), starting(id), stampFile(id), logFile(id));
 };
 
-const forgetUsed = (id: string) => rm(used(id), stampFile(id), logFile(id), envFile(id));
+const forgetUsed = (id: string) => rm(used(id), stampFile(id), logFile(id));
 
 const spawn = (delay: number) => {
   const id = `${Date.now().toString(36)}${Math.floor(Math.random() * 36 ** 4).toString(36)}`;
@@ -104,20 +103,15 @@ const fill = (delay = 0, session?: string) => {
   for (; count < size; count++) spawn(delay);
 };
 
-// Claims an idle daemon and hands it the session of this em, with its environment
-const claim = (env: Record<string, string | undefined>) => {
+// The daemon takes over this em's session from the first frame its emacsclient makes (ep.el)
+const claim = () => {
   const current = stamp();
   for (const id of idleIds()) {
     if (!existsSync(pool(id)) || !fresh(id, current)) continue;
     try {
       renameSync(pool(id), used(id));
-    } catch {
-      continue;
-    }
-    writeFileSync(envFile(id), Object.entries(env).map(([key, value]) => `${key}=${value ?? ""}`).join("\0"));
-    // A daemon that died while idle fails it
-    if (evaluate(used(id), `(ep-adopt ${JSON.stringify(envFile(id))})`) !== undefined) return id;
-    forgetUsed(id);
+      return id;
+    } catch {}
   }
 };
 
@@ -131,17 +125,25 @@ const open = async (args: string[]) => {
   const fn = args[0] === "-f" && args.length === 2 ? args[1] : undefined;
   // Emacs options aren't emacsclient's
   if (!fn && args[0]?.startsWith("-")) return plain();
-  const id = claim(env);
-  if (!id) {
-    fill();
-    return plain();
+  const client = fn ? ["--eval", `(ep-call #'${fn})`] : args.length > 0 ? args : ["--eval", "(ep-start)"];
+  let id: string | undefined;
+  let status: number;
+  for (;;) {
+    id = claim();
+    if (!id) {
+      fill();
+      return plain();
+    }
+    const started = Date.now();
+    const session = Bun.spawn(["emacsclient", "-t", "-s", used(id), ...client], { stdio: ["inherit", "inherit", "inherit"], env });
+    // While the session starts; preloading a replacement right away would compete with it
+    fill(3, id);
+    status = (await session.exited) ?? 1;
+    // A daemon that died while idle refuses the connection at once: try the next one
+    if (status === 0 || Date.now() - started > 1000 || alive(used(id))) break;
+    forgetUsed(id);
   }
   const socket = used(id);
-  const client = fn ? ["--eval", `(ep-call #'${fn})`] : args.length > 0 ? args : ["--eval", "(ep-start)"];
-  const session = Bun.spawn(["emacsclient", "-t", "-s", socket, ...client], { stdio: ["inherit", "inherit", "inherit"], env });
-  // While the session starts; preloading a replacement right away would compete with it
-  fill(3, id);
-  const status = (await session.exited) ?? 1;
   // The daemon exits with its terminal (ep.el); this covers a client that left without it
   if (alive(socket)) evaluate(socket, "(progn (do-auto-save t) (kill-emacs))");
   forgetUsed(id);
