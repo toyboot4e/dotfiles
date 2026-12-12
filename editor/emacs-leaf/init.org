@@ -5372,10 +5372,11 @@ TODO: merge
 #+BEGIN_SRC elisp
 (leaf beacon
   :config
-  ;; perf: its blink runs 0.3 s after a magit buffer opens, and on a terminal each of its ~40
-  ;; frames repaints the whole screen
-  (add-to-list 'beacon-dont-blink-major-modes 'magit-mode)
-  (toy/defer (beacon-mode 1)))
+  (toy/defer
+    (beacon-mode 1)
+    ;; perf: its blink runs 0.3 s after a magit buffer opens, and on a terminal each of its ~40
+    ;; frames repaints the whole screen
+    (add-to-list 'beacon-dont-blink-major-modes 'magit-mode)))
 #+END_SRC
 
 ** Demo
