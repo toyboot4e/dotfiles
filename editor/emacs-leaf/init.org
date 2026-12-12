@@ -729,11 +729,16 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
 ** Multi-line block insertion
 
 =C-v ... I= takes the first line's edit as a template: the text inserted around its original
-text, newlines included, wraps the text of each other line.
+text, newlines included, wraps the text of each other line. While typing, the other lines show
+the edit as overlays; the buffer changes once, on exit.
 
 #+BEGIN_SRC elisp
 (with-eval-after-load 'evil
   (defvar-local toy/evil-block-template nil)
+
+  (defface toy/evil-block-ghost '((t :inherit shadow))
+    "Face of the edit that the other lines of a block insertion preview."
+    :group 'evil)
 
   (defun toy/evil-block-template-insert ()
     "In Visual Block state, insert into the first line and apply the edit to the other
@@ -749,21 +754,45 @@ lines on exit. Elsewhere, `evil-insert'."
         (evil-exit-visual-state)
         (goto-char beg)
         (move-to-column col)
-        (let ((pt (point)) (lend (line-end-position)))
+        (let ((pt (point)) (lend (line-end-position)) ghosts)
+          (save-excursion
+            (dotimes (_ lines)
+              (forward-line 1)
+              (move-to-column col)
+              (push (make-overlay (point) (line-end-position)) ghosts)))
           ;; Insertion types sort what is typed at a shared position: text typed at the
           ;; column lands between `:mid-beg' and `:mid-end', at the line end after `:orig-end'
           (setq toy/evil-block-template
                 (list :mid-beg (copy-marker pt) :mid-end (copy-marker pt t)
                       :orig-end (and (< pt lend) (copy-marker lend))
-                      :end (copy-marker lend t) :lines lines :col col)))
+                      :end (copy-marker lend t) :lines lines :col col :ghosts ghosts
+                      :shown (cons "" ""))))
+        (add-hook 'post-command-hook #'toy/evil-block-template-preview nil t)
         (add-hook 'evil-insert-state-exit-hook #'toy/evil-block-template-apply nil t)
         (evil-insert-state 1))))
+
+  (defun toy/evil-block-template-preview ()
+    (when-let* ((tpl toy/evil-block-template))
+      (cl-destructuring-bind (&key mid-beg mid-end orig-end end ghosts shown &allow-other-keys) tpl
+        (let ((mid (buffer-substring-no-properties mid-beg mid-end))
+              (suffix (if orig-end (buffer-substring-no-properties orig-end end) "")))
+          ;; Motions change nothing: skip touching the overlays, which would redisplay them
+          (unless (and (equal mid (car shown)) (equal suffix (cdr shown)))
+            (setcar shown mid)
+            (setcdr shown suffix)
+            (let ((mid (propertize mid 'face 'toy/evil-block-ghost))
+                  (suffix (propertize suffix 'face 'toy/evil-block-ghost)))
+              (dolist (ov ghosts)
+                (overlay-put ov 'before-string mid)
+                (overlay-put ov 'after-string suffix))))))))
 
   ;; Runs before insert state ends its undo step, so the whole edit is one undo
   (defun toy/evil-block-template-apply ()
     (remove-hook 'evil-insert-state-exit-hook #'toy/evil-block-template-apply t)
+    (remove-hook 'post-command-hook #'toy/evil-block-template-preview t)
     (when-let* ((tpl (prog1 toy/evil-block-template (setq toy/evil-block-template nil))))
-      (cl-destructuring-bind (&key mid-beg mid-end orig-end end lines col) tpl
+      (mapc #'delete-overlay (plist-get tpl :ghosts))
+      (cl-destructuring-bind (&key mid-beg mid-end orig-end end lines col &allow-other-keys) tpl
         (let ((mid (buffer-substring-no-properties mid-beg mid-end))
               (suffix (if orig-end (buffer-substring-no-properties orig-end end) ""))
               starts)
