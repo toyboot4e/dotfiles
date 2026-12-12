@@ -1406,16 +1406,15 @@ Easy motion style jump.
   (or (window-dedicated-p (selected-window))
       (toy/centaur-tabs-hidden-buffer-p (format "%s" x))))
 
-;; Reserve the tab line from the first frame: centaur-tabs loads later, after projectile.
-;; It drops the line in buffers whose tabs it hides, so leave it out of those too.
+;; Reserve the tab line from the first frame, before centaur-tabs sets it.
+;; centaur-tabs drops the line in buffers whose tabs it hides only while drawing them, so a
+;; window showing one would draw the line once and then lose it: leave it out from the start.
 (setq-default tab-line-format "")
 (set-face-attribute 'tab-line nil :inherit nil :box nil :overline nil :underline nil
                     :background (doom-color 'bg-alt))
 (defun toy/tab-line-drop-if-hidden ()
-  (if (featurep 'centaur-tabs)
-      (remove-hook 'after-change-major-mode-hook #'toy/tab-line-drop-if-hidden)
-    (when (toy/centaur-tabs-hidden-buffer-p (buffer-name))
-      (setq-local tab-line-format nil))))
+  (when (toy/centaur-tabs-hidden-buffer-p (buffer-name))
+    (setq-local tab-line-format nil)))
 (add-hook 'after-change-major-mode-hook #'toy/tab-line-drop-if-hidden)
 
 ;; perf: powerline (for centaur-tabs) advises `handle-switch-frame', and looking up its
