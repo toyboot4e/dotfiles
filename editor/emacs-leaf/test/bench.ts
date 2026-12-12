@@ -4,7 +4,7 @@
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { emacs, probe, requireCompiledInit, tmp } from "./probe";
+import { emacs, probe, requireCompiledInit, tmp, useCurrentBundle } from "./probe";
 
 const runs = Number(process.env.EMACS_BENCH_RUNS ?? 10);
 const budget = Number(process.env.EMACS_STARTUP_BUDGET ?? 0.09);
@@ -12,6 +12,7 @@ const budget = Number(process.env.EMACS_STARTUP_BUDGET ?? 0.09);
 const initTime = "(float-time (time-subtract after-init-time before-init-time))";
 
 requireCompiledInit();
+await useCurrentBundle();
 const cwd = join(tmp, "cwd");
 mkdirSync(cwd);
 

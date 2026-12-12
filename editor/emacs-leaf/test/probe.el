@@ -23,6 +23,13 @@
    (car (seq-find (lambda (entry) (string-match-p "/init\\.elc?\\'" (or (car entry) "")))
                   load-history))))
 
+(defun toy-probe-loaded-p (file)
+  "Whether FILE, without its extension, was loaded."
+  (and (seq-find (lambda (entry)
+                   (equal (file-name-sans-extension (or (car entry) "")) (expand-file-name file)))
+                 load-history)
+       t))
+
 (defun toy-probe-load-path-front ()
   "The package folders on `load-path' ahead of the first builtin one."
   (let (front)

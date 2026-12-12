@@ -7,7 +7,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { emacs, probe, repo, requireCompiledInit, tmp, type Eval, type Moment, type Result, type Start } from "./probe";
+import { emacs, repo, report, requireCompiledInit, runChecks, tmp, useCurrentBundle, type Check as AnyCheck, type Start } from "./probe";
 
 const cwd = join(tmp, "cwd");
 
@@ -21,7 +21,7 @@ const starts = {
 } satisfies Record<string, Start>;
 
 type In = keyof typeof starts;
-type Check = { in: In; name: string; at: Moment; form: string } & ({ is: string } | { same: Moment });
+type Check = AnyCheck<In>;
 type Idea = { idea: string; why: string; checks: Check[] };
 
 const list = (xs: string[]) => `(${xs.join(" ")})`;
@@ -66,7 +66,11 @@ const ideas: Idea[] = [
   {
     idea: "Activate packages from one autoloads file",
     why: "reading every package descriptor takes most of a second",
-    checks: [{ in: "noarg", name: "init does not load package.el", at: "init", form: "(featurep 'package)", is: "nil" }],
+    checks: [
+      { in: "noarg", name: "init loads the bundle's autoloads", at: "init", form: `(toy-probe-loaded-p (expand-file-name "autoloads" toy/nix-bundle))`, is: "t" },
+      { in: "noarg", name: "init does not load package.el", at: "init", form: "(featurep 'package)", is: "nil" },
+      { in: "noarg", name: "most packages share one load-path folder", at: "init", form: "(length (seq-remove #'toy-probe--builtin-p load-path))", atMost: 30 },
+    ],
   },
   {
     idea: "Compute at compile time",
@@ -140,39 +144,12 @@ const ideas: Idea[] = [
   },
 ];
 
-function verdict(label: string, check: Check, results: Map<string, Result>, id: string): string {
-  const describe = (r: Result | undefined, at: Moment) =>
-    r === undefined ? `${at} never came` : r.error !== undefined ? `error: ${r.error}` : r.value!;
-  const actual = results.get(id);
-  if (actual?.value === undefined) return `FAIL ${label}: ${describe(actual, check.at)}`;
-  if ("is" in check) return actual.value === check.is ? `PASS ${label}` : `FAIL ${label}: ${actual.value}`;
-  const other = results.get(`${id}@`);
-  return other?.value === actual.value
-    ? `PASS ${label}`
-    : `FAIL ${label}: ${describe(other, check.same)} at ${check.same}, ${actual.value} at ${check.at}`;
-}
-
 requireCompiledInit();
+await useCurrentBundle();
 mkdirSync(cwd);
 writeFileSync(join(tmp, "file.txt"), "");
 writeFileSync(join(tmp, "notes.org"), "* Notes\n");
 writeFileSync(join(tmp, "script.sh"), "#!/usr/bin/env bash\necho hi\n");
 
-const checks = ideas.flatMap(({ idea, checks }) =>
-  checks.map((check, i) => ({ check, id: `${idea}/${i}`, label: `${idea}: ${check.name} (${check.in})` })));
-const lines: string[] = [];
-for (const [name, start] of Object.entries(starts) as [In, Start][]) {
-  const mine = checks.filter(({ check }) => check.in === name);
-  const evals = mine.flatMap(({ check, id }): Eval[] => [
-    { id, at: check.at, form: check.form },
-    ...("same" in check ? [{ id: `${id}@`, at: check.same, form: check.form }] : []),
-  ]);
-  const results = await probe(start, evals);
-  if (results === undefined) lines.push(`FAIL ${name}: no result (Emacs failed or hung)`);
-  else for (const { check, id, label } of mine) lines.push(verdict(label, check, results, id));
-}
-
-for (const line of lines) if (!line.startsWith("PASS")) console.log(line);
-const failed = lines.filter((l) => l.startsWith("FAIL")).length;
-console.log(`${lines.length - failed} passed, ${failed} failed`);
-process.exit(failed > 0 ? 1 : 0);
+const checks = ideas.flatMap(({ idea, checks }) => checks.map((check) => ({ check, label: `${idea}: ${check.name} (${check.in})` })));
+report(await runChecks(starts, checks));
