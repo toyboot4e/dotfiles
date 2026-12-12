@@ -62,6 +62,48 @@
           (push mode modes))))
     (sort (delete-dups modes))))
 
+;; `toy/lsp-mode-clients' is kept by hand, against what lsp-mode registers
+(defun toy-probe-lsp-unlisted-modes ()
+  "The modes whose hook starts LSP but that `toy/lsp-mode-clients' leaves out."
+  (let (modes)
+    (mapatoms
+     (lambda (hook)
+       (let ((name (symbol-name hook)))
+         (when (and (string-suffix-p "-mode-hook" name) (boundp hook)
+                    (memq 'toy/lsp-deferred (ensure-list (default-value hook))))
+           (let ((mode (intern (string-remove-suffix "-hook" name))))
+             (unless (seq-find (lambda (entry) (provided-mode-derived-p mode (car entry)))
+                               toy/lsp-mode-clients)
+               (push mode modes)))))))
+    (sort modes)))
+
+(defun toy-probe-lsp-missing-clients ()
+  "Each mode of `toy/lsp-mode-clients' with the client libraries it leaves out that serve it."
+  (require 'lsp-mode)
+  (let ((owners (make-hash-table)) missing)
+    (cl-letf* ((register (symbol-function 'lsp-register-client))
+               ((symbol-function 'lsp-register-client)
+                (lambda (client)
+                  (when load-file-name
+                    (puthash (lsp--client-server-id client) (intern (file-name-base load-file-name)) owners))
+                  (funcall register client))))
+      (dolist (library lsp-client-packages)
+        (let ((inhibit-message t)) (ignore-errors (load (symbol-name library) t t)))))
+    (dolist (entry toy/lsp-mode-clients)
+      (with-temp-buffer
+        (setq major-mode (car entry) buffer-file-name "/tmp/x")
+        (let (serving)
+          (maphash (lambda (id client)
+                     (let ((owner (gethash id owners)))
+                       (when (and owner (memq owner lsp-client-packages)
+                                  (not (memq owner (cdr entry)))
+                                  (ignore-errors (lsp--supports-buffer? client)))
+                         (cl-pushnew owner serving))))
+                   lsp-clients)
+          (when serving (push (cons (car entry) (sort serving)) missing)))
+        (setq buffer-file-name nil)))
+    (nreverse missing)))
+
 (defconst toy-probe--spec
   (with-temp-buffer
     (insert-file-contents (getenv "TOY_EMACS_PROBE_SPEC"))

@@ -18,6 +18,8 @@ const starts = {
   shell: { run: [...emacs, join(tmp, "script.sh")], cwd },
   eg: { run: [join(repo, "bin/egr")], cwd: repo },
   egl: { run: [join(repo, "bin/eglr")], cwd: repo },
+  // Loads every lsp-mode client, so apart from the others
+  lsp: { run: emacs, cwd },
 } satisfies Record<string, Start>;
 
 type In = keyof typeof starts;
@@ -92,6 +94,14 @@ const ideas: Idea[] = [
       { in: "shell", name: "shell scripts open in the builtin tree-sitter mode", at: "settled", form: "major-mode", is: "bash-ts-mode" },
       { in: "shell", name: "the buffer has a tree-sitter parser", at: "settled", form: "(mapcar #'treesit-parser-language (treesit-parser-list))", is: "(bash)" },
       { in: "shell", name: "elisp-tree-sitter stays out", at: "settled", form: "(featurep 'tree-sitter)", is: "nil" },
+    ],
+  },
+  {
+    idea: "Load only the buffer's lsp-mode clients",
+    why: "lsp-mode would load all of its ~150 client libraries (~0.7s)",
+    checks: [
+      { in: "lsp", name: "each mode that starts LSP lists its clients", at: "settled", form: "(toy-probe-lsp-unlisted-modes)", is: "nil" },
+      { in: "lsp", name: "each mode lists every client library that serves it", at: "settled", form: "(toy-probe-lsp-missing-clients)", is: "nil" },
     ],
   },
   {
