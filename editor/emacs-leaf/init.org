@@ -104,15 +104,18 @@ early bodies, for what changes the look of the first frame."
   (dolist (feature features)
     (toy/deferred-add (lambda () (let ((inhibit-message t)) (require feature nil t))) 'queue)))
 
-(defvar toy/visiting-args-p
+(defvar toy/visited-args
   (let ((opts-with-arg '("-f" "--funcall" "-l" "--load" "--eval" "--execute"
                          "-L" "--directory" "-insert" "--insert"))
         prev found)
-    (dolist (arg (cdr command-line-args) found)
+    (dolist (arg (cdr command-line-args) (nreverse found))
       (unless (or (string-prefix-p "-" arg) (string-prefix-p "+" arg)
                   (member prev opts-with-arg))
-        (setq found t))
+        (push arg found))
       (setq prev arg)))
+  "The files the command line visits.")
+
+(defvar toy/visiting-args-p (and toy/visited-args t)
   "Whether the command line visits files.")
 
 (defmacro toy/defer-unless-visiting (&rest body)
@@ -5651,6 +5654,10 @@ TODO: merge
 
 #+BEGIN_SRC elisp
 (defun toy/on-start ()
+  ;; Emacs leaves the last file selected; show the first, as emacsclient (bin/em) does
+  (when-let* ((file (car toy/visited-args))
+              (buf (find-buffer-visiting (expand-file-name file command-line-default-directory))))
+    (switch-to-buffer buf))
   (delete-other-windows))
 (add-hook 'window-setup-hook #'toy/on-start)
 #+END_SRC
