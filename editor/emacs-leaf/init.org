@@ -4717,12 +4717,97 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 *** Magit bindings
 
 #+BEGIN_SRC elisp
+;; perf: Magit asks git one query at a time, ~40 for a status buffer (0.14 s; 0.25 s in nixpkgs).
+;; Remember which a buffer asked in a directory, and next time run them all at once first.
+(defvar toy/magit-replay nil
+  "Table of (DIRECTORY . ARGS) to the (EXIT STDOUT STDERR) of git, answering those queries.")
+(defvar toy/magit-recorded nil
+  "The git queries asked so far, as (DIRECTORY . ARGS), when non-nil, last first.")
+
+(with-eval-after-load 'magit-process
+  (define-advice magit-process-git (:around (fn destination &rest args) toy/replay)
+    (let ((key (cons default-directory (flatten-tree args))))
+      (when toy/magit-recorded
+        (push key (cdr toy/magit-recorded)))
+      (if-let* ((hit (and toy/magit-replay (gethash key toy/magit-replay)))
+                ;; Where stderr goes nowhere, or there was none
+                (_(or (null destination)
+                      (equal destination '(t nil))
+                      (and (or (eq destination t) (eq (car-safe destination) t))
+                           (equal (nth 2 hit) "")))))
+          (progn (when destination
+                   (insert (nth 1 hit)))
+                 (car hit))
+        (apply fn destination args)))))
+
+(defun toy/magit-prefetch (keys)
+  "Run the git queries KEYS at once and return a table for `toy/magit-replay'.
+A query still running after a second is left out."
+  (let ((table (make-hash-table :test 'equal))
+        (process-environment (magit-process-environment))
+        (coding (magit--process-coding-system))
+        (deadline (+ (float-time) 1))
+        jobs)
+    (dolist (key keys)
+      (let* ((default-directory (car key))
+             (err (make-pipe-process :name "toy-git-err" :noquery t :sentinel #'ignore
+                                     :buffer (generate-new-buffer " *toy-git*" t) :coding coding))
+             (proc (make-process :name "toy-git" :noquery t :sentinel #'ignore :stderr err
+                                 :buffer (generate-new-buffer " *toy-git*" t) :coding coding
+                                 :connection-type 'pipe
+                                 :command (cons (magit-git-executable)
+                                                (magit-process-git-arguments (cdr key))))))
+        (process-send-eof proc)
+        (push (list key proc err) jobs)
+        ;; It takes the index lock, and the queries after it want a refreshed index
+        (when (member "update-index" (cdr key))
+          (while (and (process-live-p proc) (< (float-time) deadline))
+            (accept-process-output proc 0.01)))))
+    (while (and (< (float-time) deadline)
+                (seq-some (pcase-lambda (`(,_ ,proc ,err))
+                            (or (process-live-p proc) (process-live-p err)))
+                          jobs))
+      (accept-process-output nil 0.005))
+    (pcase-dolist (`(,key ,proc ,err) jobs)
+      (when (and (eq (process-status proc) 'exit) (not (process-live-p err)))
+        (puthash key (list (process-exit-status proc)
+                           (with-current-buffer (process-buffer proc) (buffer-string))
+                           (with-current-buffer (process-buffer err) (buffer-string)))
+                 table))
+      (dolist (process (list proc err))
+        (delete-process process)
+        (kill-buffer (process-buffer process))))
+    table))
+
+(defun toy/magit-replay-file ()
+  (no-littering-expand-var-file-name "magit-replay.eld"))
+
+(defun toy/magit-call-replaying (kind fn)
+  "Call FN with the git queries that KIND last asked in this directory run at once first."
+  (let* ((file (toy/magit-replay-file))
+         (all (and (file-exists-p file)
+                   (with-temp-buffer
+                     (insert-file-contents file)
+                     (ignore-errors (read (current-buffer))))))
+         (id (cons kind default-directory))
+         (keys (alist-get id all nil nil #'equal))
+         (toy/magit-replay (and keys (toy/magit-prefetch keys)))
+         (toy/magit-recorded (list nil)))
+    (prog1 (funcall fn)
+      (let ((asked (delete-dups (reverse (cdr toy/magit-recorded)))))
+        (unless (equal asked keys)
+          (make-directory (file-name-directory file) t)
+          (with-temp-file file
+            (let ((print-length nil) (print-level nil))
+              (prin1 (seq-take (cons (cons id asked) (assoc-delete-all id all)) 64)
+                     (current-buffer)))))))))
+
 ;; open magit in the full frame
 (defun toy/magit-frame ()
   (interactive)
   (require 'magit)
   (dlet ((magit-display-buffer-function #'magit-display-buffer-fullframe-status-v1))
-    (magit-status-setup-buffer)))
+    (toy/magit-call-replaying 'status #'magit-status-setup-buffer)))
 
 (defvar-local toy/magit-status-timer nil)
 
@@ -4734,7 +4819,8 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
   (let ((magit--refresh-cache (list (cons 0 0))))
     (dlet ((magit-display-buffer-function
             (lambda (buffer) (display-buffer buffer '(magit--display-buffer-fullframe)))))
-      (apply #'magit-log-current (magit-log-arguments))))
+      (toy/magit-call-replaying
+       'log (lambda () (apply #'magit-log-current (magit-log-arguments))))))
   ;; perf: the status buffer takes longer than the log (0.15–0.6 s): set it up once the log is
   ;; drawn
   (let ((log (window-buffer)))
