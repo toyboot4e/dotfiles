@@ -87,8 +87,8 @@ const spawn = (delay: number) => {
 };
 
 // Drops stale, dead, stuck and surplus daemons, then starts new ones up to the pool size,
-// `delay` seconds from now
-const fill = (delay = 0) => {
+// `delay` seconds from now. The daemon of `session` is left alone.
+const fill = (delay = 0, session?: string) => {
   const current = stamp();
   let count = 0;
   // Ready ones first, so a surplus drops the starting ones
@@ -99,12 +99,13 @@ const fill = (delay = 0) => {
   }
   // A session whose terminal closed under it ends its daemon, but not its em
   for (const id of usedIds()) {
-    if (!alive(used(id))) forgetUsed(id);
+    if (id !== session && !alive(used(id))) forgetUsed(id);
   }
   for (; count < size; count++) spawn(delay);
 };
 
-const claim = () => {
+// Claims an idle daemon and hands it the session of this em, with its environment
+const claim = (env: Record<string, string | undefined>) => {
   const current = stamp();
   for (const id of idleIds()) {
     if (!existsSync(pool(id)) || !fresh(id, current)) continue;
@@ -113,7 +114,9 @@ const claim = () => {
     } catch {
       continue;
     }
-    if (alive(used(id))) return id;
+    writeFileSync(envFile(id), Object.entries(env).map(([key, value]) => `${key}=${value ?? ""}`).join("\0"));
+    // A daemon that died while idle fails it
+    if (evaluate(used(id), `(ep-adopt ${JSON.stringify(envFile(id))})`) !== undefined) return id;
     forgetUsed(id);
   }
 };
@@ -121,25 +124,24 @@ const claim = () => {
 const run = (command: string[], env: Record<string, string | undefined>) =>
   Bun.spawnSync(command, { stdio: ["inherit", "inherit", "inherit"], env }).exitCode ?? 1;
 
-const open = (args: string[]) => {
+const open = async (args: string[]) => {
   // As bin/emr: keep rust-analyzer's builds apart from cargo's
   const env = { ...process.env, CARGO_TARGET_DIR: "target/ra", PWD: process.cwd() };
   const plain = () => run(["emacs", "-nw", "--init-directory", initDir, ...args], env);
   const fn = args[0] === "-f" && args.length === 2 ? args[1] : undefined;
   // Emacs options aren't emacsclient's
   if (!fn && args[0]?.startsWith("-")) return plain();
-  const id = claim();
+  const id = claim(env);
   if (!id) {
     fill();
     return plain();
   }
-  // Preloading a replacement right away would compete with this session's start
-  fill(3);
   const socket = used(id);
-  writeFileSync(envFile(id), Object.entries(env).map(([key, value]) => `${key}=${value ?? ""}`).join("\0"));
-  evaluate(socket, `(ep-adopt ${JSON.stringify(envFile(id))})`);
   const client = fn ? ["--eval", `(ep-call #'${fn})`] : args.length > 0 ? args : ["--eval", "(ep-start)"];
-  const status = run(["emacsclient", "-t", "-s", socket, ...client], env);
+  const session = Bun.spawn(["emacsclient", "-t", "-s", socket, ...client], { stdio: ["inherit", "inherit", "inherit"], env });
+  // While the session starts; preloading a replacement right away would compete with it
+  fill(3, id);
+  const status = (await session.exited) ?? 1;
   // The daemon exits with its terminal (ep.el); this covers a client that left without it
   if (alive(socket)) evaluate(socket, "(progn (do-auto-save t) (kill-emacs))");
   forgetUsed(id);
@@ -186,5 +188,5 @@ switch (args[0]) {
     stop();
     break;
   default:
-    process.exit(open(args));
+    process.exit(await open(args));
 }
