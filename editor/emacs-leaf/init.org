@@ -183,13 +183,26 @@ Startup loads =init.elc=. =just tangle= rebuilds it right after tangling. Otherw
 (setopt frame-resize-pixelwise t)
 #+END_SRC
 
-** Macro utilities
+** Outline levels
 
 #+BEGIN_SRC elisp
-(defmacro _fn (&rest body)
-  "Shorthand for interactive lambda."
-  (declare (doc-string 1))
-    `(lambda () (interactive) ,@body))
+(defun toy/outline-level-command (level)
+  "A command that shows outline headings up to LEVEL, named after it."
+  (let ((command (intern (format "toy/outline-show-level-%d" level))))
+    (unless (fboundp command)
+      (defalias command (lambda () (interactive) (outline-hide-sublevels level))
+        (format "Show outline headings up to level %d." level)))
+    command))
+
+(defun toy/evil-bind-outline-levels (feature map &optional offset)
+  "Once FEATURE and evil load, bind z1-z9 in the normal state of keymap variable MAP to
+showing outline headings up to that level plus OFFSET, and z0 to opening every fold."
+  (with-eval-after-load 'evil
+    (with-eval-after-load feature
+      (dotimes (i 9)
+        (evil-define-key* 'normal (symbol-value map) (format "z%d" (1+ i))
+                          (toy/outline-level-command (+ i 1 (or offset 0)))))
+      (evil-define-key* 'normal (symbol-value map) "z0" #'evil-open-folds))))
 #+END_SRC
 
 ** No backup files
@@ -2324,17 +2337,7 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
    ;; TODO: Do it for org-ai only
    (markdown-fontify-code-blocks-natively . t))
   :config
-  (evil-define-key 'normal markdown-mode-map
-    "z1" (_fn (outline-hide-sublevels 1))
-    "z2" (_fn (outline-hide-sublevels 2))
-    "z3" (_fn (outline-hide-sublevels 3))
-    "z4" (_fn (outline-hide-sublevels 4))
-    "z5" (_fn (outline-hide-sublevels 5))
-    "z6" (_fn (outline-hide-sublevels 6))
-    "z7" (_fn (outline-hide-sublevels 7))
-    "z8" (_fn (outline-hide-sublevels 8))
-    "z9" (_fn (outline-hide-sublevels 9))
-    "z0" #'evil-open-folds))
+  (toy/evil-bind-outline-levels 'markdown-mode 'markdown-mode-map))
 #+END_SRC
 
 ** RON
@@ -3246,7 +3249,7 @@ Toolings (TODO: move):
                      :category 'tab
                      :face     'font-lock-doc-face
                      :open     #'tab-bar-select-tab-by-name
-                     :items    #'(lambda () (mapcar #'(lambda (tab) (cdr (assq 'name tab))) (tab-bar-tabs))))
+                     :items    (lambda () (mapcar (lambda (tab) (cdr (assq 'name tab))) (tab-bar-tabs))))
                'append))
 #+END_SRC
 
@@ -4038,18 +4041,9 @@ Add the followings to the org file header:
     "zR" #'org-fold-show-all
     ;; close/open
     "zC" #'org-fold-hide-sublevels
-    "zO" #'org-fold-show-subtree
-    ;; fold at level
-    "z1" (_fn (outline-hide-sublevels 1))
-    "z2" (_fn (outline-hide-sublevels 2))
-    "z3" (_fn (outline-hide-sublevels 3))
-    "z4" (_fn (outline-hide-sublevels 4))
-    "z5" (_fn (outline-hide-sublevels 5))
-    "z6" (_fn (outline-hide-sublevels 6))
-    "z7" (_fn (outline-hide-sublevels 7))
-    "z8" (_fn (outline-hide-sublevels 8))
-    "z9" (_fn (outline-hide-sublevels 9))
-    "z0" #'evil-open-folds))
+    "zO" #'org-fold-show-subtree))
+
+(toy/evil-bind-outline-levels 'org 'org-mode-map)
 #+END_SRC
 
 ** Diagrams
@@ -4540,11 +4534,14 @@ Note that this hack is ill-designed often causes other issues. Fix it.
 #+BEGIN_SRC elisp
 (defun toy/disable-cursor-at-eof ()
   ;; FIXME: line number works in all the situations: in an empty buffer, in the Evil commnd line
-  (unless (or (window-minibuffer-p) (<= (line-number-at-pos) 1))
-    (when (and (= (point) (point-max)) (bolp) (not (derived-mode-p 'comint-mode)))
-      (forward-line -1))))
+  ;; perf: `line-number-at-pos' counts from the top, so it comes last in a post-command hook
+  (when (and (eobp) (bolp)
+             (not (window-minibuffer-p))
+             (not (derived-mode-p 'comint-mode))
+             (> (line-number-at-pos) 1))
+    (forward-line -1)))
 ;; FIXME: 'post-command-hook is too generic.
-(add-hook 'post-command-hook (_fn (toy/disable-cursor-at-eof)))
+(add-hook 'post-command-hook #'toy/disable-cursor-at-eof)
 #+END_SRC
 
 *** Let ={=, =}= skip multiple bulelts like Vim
@@ -4588,17 +4585,21 @@ Cannot be repated though.
     (goto-char (or jump-point start-point))
     jump-point))
 
-(defun toy/vf (&optional target-char)
-  "Searches forward a character in the same column.
+(defun toy/vf (target-char)
+  "Searches forward a character in the same column, recentering on a jump.
 Returns the point on jump or nil on failure."
-  (interactive)
-  (toy/vf--impl (or target-char (evil-read-key)) 1))
+  (interactive (list (evil-read-key)))
+  (when (toy/vf--impl target-char 1)
+    (toy/smart-recenter)
+    (point)))
 
-(defun toy/vF (&optional target-char)
-  "Searches backward a character in the same column.
+(defun toy/vF (target-char)
+  "Searches backward a character in the same column, recentering on a jump.
 Returns the point on jump or nil on failure."
-  (interactive)
-  (toy/vf--impl (or target-char (evil-read-key)) -1))
+  (interactive (list (evil-read-key)))
+  (when (toy/vf--impl target-char -1)
+    (toy/smart-recenter)
+    (point)))
     #+END_SRC
 
 *** Blackhole register
@@ -4861,7 +4862,7 @@ TODO: merge all
     ;; TODO: copy upstream link URL instead
     " oL" #' org-insert-link
     " oc" #' org-capture
-    " oa" #' (lambda () (interactive) (org-agenda-list))
+    " oa" #'org-agenda-list
 
     " ob" #'org-switchb
     " or" #' org-refile
@@ -4951,29 +4952,20 @@ TODO: merge all
 ** Outline
 
 #+BEGIN_SRC elisp
-(with-eval-after-load 'evil
-  (evil-define-key 'normal outline-minor-mode-map
-    "z1" (_fn (outline-hide-sublevels 3))
-    "z2" (_fn (outline-hide-sublevels 4))
-    "z3" (_fn (outline-hide-sublevels 5))
-    "z4" (_fn (outline-hide-sublevels 6))
-    "z5" (_fn (outline-hide-sublevels 7))
-    "z6" (_fn (outline-hide-sublevels 8))
-    "z9" (_fn (outline-hide-sublevels 11))
-    "z0" #'evil-open-folds))
+(toy/evil-bind-outline-levels 'outline 'outline-minor-mode-map 2)
 #+END_SRC
 
 ** Save
 
 #+BEGIN_SRC elisp
-(with-eval-after-load 'evil
-  (evil-define-key 'insert 'global
-    "\C-s" (_fn (evil-force-normal-state)
-                (save-buffer)))
+(defun toy/normal-state-and-save ()
+  "Return to the normal state and save the buffer."
+  (interactive)
+  (evil-force-normal-state)
+  (save-buffer))
 
-  (evil-define-key 'replace 'global
-    "\C-s" (_fn (evil-force-normal-state)
-                (save-buffer))))
+(with-eval-after-load 'evil
+  (evil-define-key '(insert replace) 'global "\C-s" #'toy/normal-state-and-save))
 #+END_SRC
 
 ** SKK (ddskk)
@@ -5097,6 +5089,7 @@ $ git clone git@github.com:skk-dev/ddskk
 
 #+BEGIN_SRC elisp
 (defun toy/swap-line-up ()
+  (interactive)
   (let ((col (current-column)))
     (progn
       (forward-line)
@@ -5113,8 +5106,29 @@ $ git clone git@github.com:skk-dev/ddskk
       ;; we have to manually restore the column position if we modify the line
       (move-to-column col))))
 
-(defun toy/insert-line-down (count)
+(defun toy/insert-line-above (count)
+  "Insert COUNT empty lines above, keeping the cursor."
+  (interactive "p")
+  (dotimes (_ count) (save-excursion (evil-insert-newline-above))))
+
+(defun toy/insert-line-below (count)
+  "Insert COUNT empty lines below, keeping the cursor."
+  (interactive "p")
   (dotimes (_ count) (save-excursion (evil-insert-newline-below))))
+
+(defun toy/diff-hl-previous-hunk ()
+  "Go to the previous hunk and recenter."
+  (interactive)
+  (diff-hl-previous-hunk)
+  (recenter))
+
+(defun toy/diff-hl-next-hunk ()
+  "Go to the next hunk and recenter."
+  (interactive)
+  (diff-hl-next-hunk)
+  (recenter))
+
+(setopt next-error-recenter '(4))
 #+END_SRC
 
 #+BEGIN_SRC elisp
@@ -5144,19 +5158,39 @@ FIXME: why skipped?
            (funcall nav-fn)
            (set-window-dedicated-p win t))
           (t (funcall nav-fn)))))
+
+(defun toy/centaur-tabs-backward ()
+  "Select the previous tab, even from a dedicated window."
+  (interactive)
+  (toy/run-with-non-dedicated #'centaur-tabs-backward))
+
+(defun toy/centaur-tabs-forward ()
+  "Select the next tab, even from a dedicated window."
+  (interactive)
+  (toy/run-with-non-dedicated #'centaur-tabs-forward))
+
+(defun toy/centaur-tabs-backward-group ()
+  "Select the previous tab group, skipping special buffers."
+  (interactive)
+  (toy/skip-star #'centaur-tabs-backward-group))
+
+(defun toy/centaur-tabs-forward-group ()
+  "Select the next tab group, skipping special buffers."
+  (interactive)
+  (toy/skip-star #'centaur-tabs-forward-group))
 #+END_SRC
 
 #+BEGIN_SRC elisp
 (with-eval-after-load 'evil
   (evil-define-key 'normal 'toy/global-mode-map
     ;; cycle through buffers
-    "[b" (_fn (toy/run-with-non-dedicated #'centaur-tabs-backward))
-    "]b" (_fn (toy/run-with-non-dedicated #'centaur-tabs-forward))
+    "[b" #'toy/centaur-tabs-backward
+    "]b" #'toy/centaur-tabs-forward
 
     ;; "[g" #'centaur-tabs-backward-group
     ;; "]g" #'centaur-tabs-forward-group
-    "[g" (_fn (toy/skip-star #'centaur-tabs-backward-group))
-    "]g" (_fn (toy/skip-star #'centaur-tabs-forward-group))
+    "[g" #'toy/centaur-tabs-backward-group
+    "]g" #'toy/centaur-tabs-forward-group
 
     "[{" #'centaur-tabs-move-current-tab-to-left
     "]}" #'centaur-tabs-move-current-tab-to-right
@@ -5167,20 +5201,20 @@ FIXME: why skipped?
     "]T" #'tab-bar-move-tab
 
     ;; goto previous/next hunk and center cursor
-    "[c" (_fn (diff-hl-previous-hunk) (recenter))
-    "]c" (_fn (diff-hl-next-hunk) (recenter))
+    "[c" #'toy/diff-hl-previous-hunk
+    "]c" #'toy/diff-hl-next-hunk
 
     ;; go to next/previous error and center the cursor
-    "[l" (_fn (previous-error) (recenter))
-    "]l" (_fn (next-error) (recenter))
+    "[l" #'previous-error
+    "]l" #'next-error
 
     ;; swap lines
-    "[e" (_fn (toy/swap-line-up))
-    "]e" (_fn (toy/swap-line-down))
+    "[e" #'toy/swap-line-up
+    "]e" #'toy/swap-line-down
 
     ;; insert newline keeping the cursor position
-    "[ " (_fn  (save-excursion (evil-insert-newline-above)))
-    "] " (_fn  (save-excursion (evil-insert-newline-below)))
+    "[ " #'toy/insert-line-above
+    "] " #'toy/insert-line-below
 
     ;; cycle through windows
     "[w" #'evil-window-prev
@@ -5190,15 +5224,6 @@ FIXME: why skipped?
 ** M-x
 
 #+BEGIN_SRC elisp
-;; FIXME: just use let?
-(defmacro _cd (&rest body)
-  "Call consult function with `default-directory' as root directory."
-  (declare (doc-string 1))
-  `(lambda () (interactive)
-     (let ((consult-project-root-functiom nil))
-       ,@body
-       )))
-
 (with-eval-after-load 'evil
   (evil-define-key 'normal 'toy/global-mode-map
     " :" #'execute-extended-command)
@@ -5228,12 +5253,10 @@ TODO: merge
 
 (with-eval-after-load 'evil
   (evil-define-key 'normal 'toy/global-mode-map
-    " v" (lambda () (interactive) (when (toy/vf) (toy/smart-recenter)))
-    " V" (lambda () (interactive) (when (toy/vF) (toy/smart-recenter)))
+    " v" #'toy/vf
+    " V" #'toy/vF
 
     ;; " ff" (lambda () (interactive) (consult-find-file-with-preview default-directory))
-    ;; " ff" (_cd find-file)
-    ;; " ff" (_cd (call-interactively #'find-file))
     " ff" #'find-file
 
     " fF" #'toy/proj-find
