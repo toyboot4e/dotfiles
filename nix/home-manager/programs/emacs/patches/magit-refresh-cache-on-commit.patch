@@ -1,10 +1,10 @@
-magit: cache git queries while starting and setting up a commit
+magit: cache git queries while starting, setting up and showing a commit
 
 Outside `magit-refresh' nothing binds `magit--refresh-cache', so each `magit-toplevel'
 and friends spawns git again: about 50 git processes per commit, between running
-git with the editor, showing the pending diff and setting up the message buffer.
-Binding the cache in those three entry points, as `magit-refresh' does, reuses
-the answers.
+git with the editor, showing the pending diff and setting up the message buffer,
+and about 20 before opening a commit sets up its buffer. Binding the cache in those
+four entry points, as `magit-refresh' does, reuses the answers.
 
 --- a/lisp/magit-process.el
 +++ b/lisp/magit-process.el
@@ -256,3 +256,44 @@ the answers.
  
  (define-minor-mode git-commit-mode
    "Auxiliary minor mode used when editing Git commit messages.
+--- a/lisp/magit-diff.el
++++ b/lisp/magit-diff.el
+@@ -1606,22 +1606,23 @@
+             (and mcommit
+                  (magit-section-parent-value (magit-current-section))))))
+   (require 'magit)
+-  (let* ((file (magit-file-relative-name))
+-         (line (and file (line-number-at-pos))))
+-    (magit-with-toplevel
+-      (when module
+-        (setq default-directory
+-              (expand-file-name (file-name-as-directory module))))
+-      (unless (magit-commit-oid rev t)
+-        (user-error "%s cannot be dereferenced as a commit" rev))
+-      (when file
+-        (save-buffer))
+-      (let ((buf (magit-revision-setup-buffer rev args files)))
++  (let ((magit--refresh-cache (or magit--refresh-cache (list (cons 0 0)))))
++    (let* ((file (magit-file-relative-name))
++           (line (and file (line-number-at-pos))))
++      (magit-with-toplevel
++        (when module
++          (setq default-directory
++                (expand-file-name (file-name-as-directory module))))
++        (unless (magit-commit-oid rev t)
++          (user-error "%s cannot be dereferenced as a commit" rev))
+         (when file
+-          (let ((line (magit-diff-visit--offset line file "-R" rev))
+-                (col (current-column)))
+-            (with-current-buffer buf
+-              (magit-diff--goto-file-position file line col))))))))
++          (save-buffer))
++        (let ((buf (magit-revision-setup-buffer rev args files)))
++          (when file
++            (let ((line (magit-diff-visit--offset line file "-R" rev))
++                  (col (current-column)))
++              (with-current-buffer buf
++                (magit-diff--goto-file-position file line col)))))))))
+ 
+ ;;;###autoload
+ (defun magit-show-commit-removing-file (file &optional args)
