@@ -64,6 +64,10 @@ if.app-id = 'com.apple.apps.launcher'
 run = 'layout floating'
 
 [[on-window-detected]]
+if.app-id = 'com.coteditor.CotEditor'
+run = 'layout floating'
+
+[[on-window-detected]]
 if.app-id = 'com.apple.Music'
 run = 'layout floating'
 
