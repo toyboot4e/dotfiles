@@ -215,7 +215,7 @@ Startup loads =init.elc=. =just tangle= rebuilds it right after tangling. Otherw
 ** ffap
 
 #+BEGIN_SRC elisp
-;; perf: loading ffap (nix-mode requires it) computes these by spawning gcc and g++ (~50ms)
+;; perf: loading ffap (evil requires it) computes these by spawning gcc and g++ (~50ms)
 (defvar ffap-c-path '("/usr/include" "/usr/local/include"))
 (defvar ffap-c++-path ffap-c-path)
 #+END_SRC
@@ -691,7 +691,8 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
    (evil-want-Y-yank-to-eol . t)
    ;; else
    (evil-move-cursor-back . t)
-   (evil-search-module quote evil-search)))
+   (evil-search-module quote evil-search)
+   (evil-undo-system quote undo-redo)))
 #+END_SRC
 
 ** dmacro
@@ -712,18 +713,6 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
 ;;   :ensure nil
 ;;   :after evil
 ;;   :straight (empv :type git :host github :repo "isamert/empv.el"))
-#+END_SRC
-
-** undo-tree
-
-#+BEGIN_SRC elisp
-(leaf undo-tree
-  :custom (undo-tree-auto-save-history . nil)
-  :init
-  (toy/defer
-   (global-undo-tree-mode)
-   (with-eval-after-load 'evil
-     (evil-set-undo-system 'undo-tree))))
 #+END_SRC
 
 ** evil-anzu
@@ -1748,12 +1737,6 @@ Easy motion style jump.
 ;;   (add-hook 'vterm-mode-hook #'evil-collection-vterm-escape-stay))
 #+END_SRC
 
-** CMake
-
-#+BEGIN_SRC elisp
-(leaf cmake-mode)
-#+END_SRC
-
 ** Docker
 
 https://www.rahuljuliato.com/posts/emacs-docker-podman
@@ -1774,14 +1757,11 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
            docker-container-tramp-method "podman"))))
 #+END_SRC
 
-#+BEGIN_SRC elisp
-(leaf dockerfile-mode)
-#+END_SRC
-
 ** Editor config
 
 #+BEGIN_SRC elisp
 (leaf editorconfig
+  :ensure nil
   :config
   (toy/defer-unless-visiting (editorconfig-mode 1)))
 #+END_SRC
@@ -1794,10 +1774,9 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
   :hook
   ((html-mode-hook . emmet-mode)
    (web-mode-hook . emmet-mode)
-   (css-mode-hook . emmet-mode)
-   (javascript-mode-hook . emmet-mode)
-   (typescript-mode-hook . emmet-mode)
-   (typescript-tsx-mode-hook . emmet-mode)
+   (css-base-mode-hook . emmet-mode)
+   (js-base-mode-hook . emmet-mode)
+   (typescript-ts-base-mode-hook . emmet-mode)
    (vue-mode-hook . emmet-mode)))
 #+END_SRC
 
@@ -1975,8 +1954,7 @@ The first call loads lsp-mode, its ~120 client libraries, lsp-ui and treemacs a 
 
   :hook ((lsp-mode-hook . lsp-enable-which-key-integration)
          (lsp-mode-hook . hs-minor-mode)
-         (c-mode-hook . toy/lsp-deferred)
-         (cpp-mode-hook . toy/lsp-deferred)
+         (c-ts-base-mode-hook . toy/lsp-deferred)
          (lsp-completion-mode . my/lsp-mode-setup-completion))
 
   :init
@@ -2031,12 +2009,12 @@ The first call loads lsp-mode, its ~120 client libraries, lsp-ui and treemacs a 
   (delete 'lsp-terraform lsp-client-packages)
   (progn
     (defun toy/c-on-save nil
-      (when (eq major-mode 'c-mode)
+      (when (eq major-mode 'c-ts-mode)
         (lsp-format-buffer)))
 
     (add-hook 'before-save-hook #'toy/c-on-save)
     (defun toy/cpp-on-save nil
-      (when (eq major-mode 'c++-mode)
+      (when (eq major-mode 'c++-ts-mode)
         (lsp-format-buffer)))
 
     (add-hook 'before-save-hook #'toy/cpp-on-save))
@@ -2079,8 +2057,8 @@ The first call loads lsp-mode, its ~120 client libraries, lsp-ui and treemacs a 
     (when (toy/nearest-marker '("biome.json" "biome.jsonc"))
       (biome-format-on-save-mode)))
 
-  (add-hook 'typescript-mode-hook 'toy/biome-format-on-save-maybe)
-  (add-hook 'js-mode-hook 'toy/biome-format-on-save-maybe))
+  (add-hook 'typescript-ts-base-mode-hook 'toy/biome-format-on-save-maybe)
+  (add-hook 'js-base-mode-hook 'toy/biome-format-on-save-maybe))
 #+END_SRC
 
 ** lsp-ui
@@ -2139,45 +2117,32 @@ https://github.com/jscheid/prettier.el?tab=readme-ov-file#enabling-per-file--per
   )
 #+END_SRC
 
-** Tree Sitter packages
+** Tree-sitter
 
-*** Tree Sit
-
-#+BEGIN_SRC elisp
-(leaf treesit-auto
-  :custom
-  (treesit-auto-install . t)
-  ;; FIXME: not working
-  ;; :config
-  ;; (global-treesit-auto-mode)
-  )
-#+END_SRC
-
-*** Tree Sitter
+The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.with-all-grammars=). =treesit-enabled-modes= remaps the major modes below to their =-ts-mode=. A =-ts-mode= doesn't derive from the mode it replaces, so hooks go on the =-ts-mode= or on their common =-base-mode=.
 
 #+BEGIN_SRC elisp
-(leaf tree-sitter
-  :doc "Incremental parsing system"
-  :url "https://github.com/emacs-tree-sitter/elisp-tree-sitter"
+(leaf treesit
+  :ensure nil
+  :custom (treesit-font-lock-level . 4)
   :init
-  ;; perf: unset, as only grammar building needs it; its default runs `git rev-parse' on load
-  (defvar tree-sitter-langs-git-dir nil)
-  (toy/defer-early
-   (toy/defer-require 'tsc 'tree-sitter 'tree-sitter-hl 'url 'tar-mode 'tree-sitter-langs)
-   (toy/defer (let ((inhibit-message t)) (global-tree-sitter-mode))))
-  :defer-config
-  (add-hook 'tree-sitter-after-on-hook #'tree-sitter-hl-mode))
-#+END_SRC
-
-#+BEGIN_SRC elisp
-(leaf tree-sitter-langs
-  :after tree-sitter
-  :defer-config
-  ;; TODO: need this check?
-  (with-eval-after-load 'typescript-mode
-    (tree-sitter-require 'tsx)
-    (add-to-list 'tree-sitter-major-mode-language-alist '(ts-tsx-mode . tsx))
-    (add-to-list 'tree-sitter-major-mode-language-alist '(typescript-tsx-mode . tsx))))
+  ;; Not `rust-ts-mode', which `rust-mode' derives from, nor `php-ts-mode', which skips the
+  ;; `php-mode' setup
+  (setq treesit-enabled-modes '(bash-ts-mode
+                                c-ts-mode c++-ts-mode c-or-c++-ts-mode
+                                csharp-ts-mode
+                                css-ts-mode
+                                go-ts-mode go-mod-ts-mode go-work-ts-mode
+                                js-ts-mode json-ts-mode
+                                lua-ts-mode
+                                python-ts-mode
+                                toml-ts-mode
+                                typescript-ts-mode tsx-ts-mode
+                                yaml-ts-mode))
+  ;; perf: what the setter of `treesit-enabled-modes' does: customizing it loads treesit (~20ms)
+  (dolist (remap treesit-major-mode-remap-alist)
+    (when (memq (cdr remap) treesit-enabled-modes)
+      (add-to-list 'major-mode-remap-alist remap))))
 #+END_SRC
 
 ** Vue
@@ -2301,13 +2266,10 @@ TODO
 ** YAML
 
 #+BEGIN_SRC elisp
-(leaf yaml-mode
-  :hook ((yaml-mode-hook . flycheck-mode)
-         (yaml-mode-hook . flycheck-inline-mode))
-  :config
-  (flycheck-yamllint-setup))
-
-(leaf flycheck-yamllint)
+(leaf yaml-ts-mode
+  :ensure nil
+  :hook ((yaml-ts-mode-hook . flycheck-mode)
+         (yaml-ts-mode-hook . flycheck-inline-mode)))
 #+END_SRC
 
 ** YAML (Ansible)
@@ -2345,15 +2307,6 @@ TODO
   )
 #+END_SRC
 
-** C#
-
-#+BEGIN_SRC elisp
-(leaf csharp-mode)
-(leaf omnisharp
-    ;; https://github.com/OmniSharp/omnisharp-emacs#:~:text=omnisharp-emacs%20is%20a%20port,that%20works%20in%20the%20background.
-    )
-#+END_SRC
-
 ** ELisp (Emacs Lisp)
 
 #+BEGIN_SRC elisp
@@ -2389,23 +2342,16 @@ TODO
 ** Go
 
 #+BEGIN_SRC elisp
-(leaf go-mode
+(leaf go-ts-mode
+  :ensure nil
   :init
-  ;; perf: don't load go-mode on the first file visit; the autoloaded `go--is-go-asm'
-  ;; in `magic-mode-alist' pulls in go-mode and ffap
-  ;; https://github.com/dominikh/go-mode.el/issues/455
-  (defun toy/go-asm-p ()
-    (and buffer-file-name (string-suffix-p ".s" buffer-file-name) (go--is-go-asm)))
-  (setq magic-mode-alist (assq-delete-all 'go--is-go-asm magic-mode-alist))
-  (add-to-list 'magic-mode-alist (cons #'toy/go-asm-p #'go-asm-mode))
-  :config
-  (add-hook 'go-mode-hook
-            ;; FIXME: it would work even if it's not in `go-mode`
-            (_fn (add-hook 'before-save-hook #'lsp-format-buffer t t)
-                 (add-hook 'before-save-hook #'lsp-organize-imports t t)
-                 (lsp-mode)
-                 (lsp-ui-mode)
-                 (flycheck-mode))))
+  (defun toy/on-go-mode ()
+    (add-hook 'before-save-hook #'lsp-format-buffer t t)
+    (add-hook 'before-save-hook #'lsp-organize-imports t t)
+    (lsp-mode)
+    (lsp-ui-mode)
+    (flycheck-mode))
+  :hook (go-ts-mode-hook . toy/on-go-mode))
 #+END_SRC
 
 ** Haskell
@@ -2466,6 +2412,30 @@ Thanks: `https://www.masteringemacs.org/article/executing-shell-commands-emacs'"
     (evil-define-key 'normal haskell-mode-map
       "o" 'haskell-evil-open-below
       "O" 'haskell-evil-open-above)))
+#+END_SRC
+
+#+BEGIN_SRC elisp
+(leaf haskell-ts-mode
+  :doc "Only its font-lock rules, which `haskell-mode' takes on"
+  :init
+  (defun toy/haskell-treesit-font-lock ()
+    "Highlight with tree-sitter, keeping the rest of `haskell-mode'."
+    (defvar haskell-ts-font-lock)
+    (defvar haskell-ts-font-lock-feature-list)
+    (when (and (eq major-mode 'haskell-mode)
+               (require 'haskell-ts-mode nil t)
+               (treesit-ready-p 'haskell t))
+      (treesit-parser-create 'haskell)
+      (setq-local treesit-font-lock-settings haskell-ts-font-lock
+                  treesit-font-lock-feature-list haskell-ts-font-lock-feature-list)
+      ;; Its rules and the grammar can disagree on a node type, which disables only the rule
+      (let ((warning-suppress-log-types (cons '(treesit-font-lock-rules-mismatch)
+                                              warning-suppress-log-types)))
+        (treesit-major-mode-setup))))
+  :hook (haskell-mode-hook . toy/haskell-treesit-font-lock)
+  :config
+  ;; Loading it puts `haskell-ts-mode' ahead of `haskell-mode' for .hs files
+  (setq auto-mode-alist (delete '("\\.hs\\'" . haskell-ts-mode) auto-mode-alist)))
 #+END_SRC
 
 ** Html
@@ -2721,10 +2691,13 @@ Thanks: `https://www.masteringemacs.org/article/executing-shell-commands-emacs'"
 ** Nix
 
 #+BEGIN_SRC elisp
-(leaf nix-mode
-  ;; :mode "\\.nix\\'"
-  :hook (nix-mode-hook . toy/lsp-deferred)
-  :custom (lsp-nix-nil-formatter . ["nixfmt"]))
+(leaf nix-ts-mode
+  :mode "\\.nix\\'"
+  :hook (nix-ts-mode-hook . toy/lsp-deferred)
+  :custom (lsp-nix-nil-formatter . ["nixfmt"])
+  :init
+  (with-eval-after-load 'org-src
+    (add-to-list 'org-src-lang-modes '("nix" . nix-ts))))
 #+END_SRC
 
 ** OCaml
@@ -2813,11 +2786,9 @@ Toolings (TODO: move):
 ** Python
 
 #+BEGIN_SRC elisp
-(leaf python-mode
-   :hook
-   ((python-mode-hook . toy/lsp-deferred)
-    ;; (python-mode-hook . python-ts-mode)
-    ))
+(leaf python
+  :ensure nil
+  :hook (python-base-mode-hook . toy/lsp-deferred))
 
 ;; I got a lot of error somehow
 (setq python-shell-completion-native-enable nil)
@@ -2936,7 +2907,8 @@ Toolings (TODO: move):
   :hook (rust-mode-hook . toy/on-rust-mode)
   :mode ("\\.rs\\'" . rust-mode)
 
-  :custom ((rust-load-optional-libraries . t)
+  :custom ((rust-mode-treesitter-derive . t)
+           (rust-load-optional-libraries . t)
            (rust-format-on-save . t)
            (rust-format-show-buffer)
            (lsp-rust-analyzer-server-display-inlay-hints))
@@ -2993,18 +2965,17 @@ Toolings (TODO: move):
 ** TypeScript
 
 #+BEGIN_SRC elisp
-(leaf typescript-mode
-  :mode "\\.ts\\'"
+(leaf typescript-ts-mode
+  :ensure nil
   :init
-  (define-derived-mode typescript-tsx-mode typescript-mode "TSX"
-    "Major mode for editing TSX files.")
-  (add-to-list 'auto-mode-alist '("\\.tsx?\\'" . typescript-tsx-mode))
+  ;; Ahead of `typescript-mode''s "\\.tsx?\\'" when that package is still installed
+  (add-to-list 'auto-mode-alist '("\\.tsx\\'" . tsx-ts-mode))
   (add-to-list 'auto-mode-alist '("\\.eslintrc.cjs\\'" . typescript-ts-mode))
   :custom
-  ((typescript-indent-level . 2)
+  ((typescript-ts-mode-indent-offset . 2)
    (lsp-eslint-multi-root . t))
   :hook
-  ((typescript-mode-hook . my/ts-hook))
+  ((typescript-ts-base-mode-hook . my/ts-hook))
   :config
   ;; TODO: clean it up, or use an existing utility
   (defun my/ts-deno-p ()
@@ -5426,6 +5397,7 @@ TODO: merge
 
 #+BEGIN_SRC elisp
 (leaf which-key
+  :ensure nil
   :custom ((which-key-idle-delay . 0.01)
            (which-key-idle-secondary-delay . 0.01))
   :config
