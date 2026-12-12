@@ -10,7 +10,10 @@
          (id (string-remove-prefix "ep-starting-" (file-name-nondirectory socket))))
     ;; `em stop' and `em refresh' remove the stamp of a daemon they can't reach yet
     (if (file-exists-p (expand-file-name (format "ep-%s.stamp" id) dir))
-        (rename-file socket (expand-file-name (concat "ep-pool-" id) dir))
+        (let ((pool (expand-file-name (concat "ep-pool-" id) dir)))
+          (rename-file socket pool)
+          ;; with-editor points git's emacsclient at `server-name'
+          (setq server-name pool))
       (delete-file socket)
       (ep-quit))))
 
@@ -57,6 +60,8 @@ copies of recentf, savehist and the like are older than the files."
 
 (defun ep-adopt (env-file)
   "Take over the session of the bin/em that wrote ENV-FILE, NUL-separated as `env -0' prints it."
+  ;; bin/em claimed the socket by renaming it
+  (setq server-name (replace-regexp-in-string "/ep-pool-\\([^/]*\\)\\'" "/ep-used-\\1" server-name))
   (let ((env (split-string (with-temp-buffer
                              (insert-file-contents env-file)
                              (buffer-string))
