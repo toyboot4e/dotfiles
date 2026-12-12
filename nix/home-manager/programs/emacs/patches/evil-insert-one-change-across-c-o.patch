@@ -7,7 +7,10 @@ the step open makes the whole insertion, the command included, one undo and one 
 Repeat recording also stops at C-o: `.' then repeats only `dw', and nothing typed after it.
 Recording the command into the insertion's repeat makes `.' replay the whole insertion. C-o
 is dropped from the repeat when its command records nothing (`zz'), since replaying C-o
-alone would run the next key in Normal state.
+alone would run the next key in Normal state. A command that would abort the repeat (`u',
+`:') is dropped the same way, so the insertion around it is kept. The command keeps its
+count (`2dw'), a motion is recorded with the keys it reads (`fx', `/foo RET'), and a count
+given to `.' goes to the insertion instead of the command.
 
 Upstream candidate: https://github.com/emacs-evil/evil
 
@@ -37,7 +40,7 @@ Upstream candidate: https://github.com/emacs-evil/evil
    (setq evil-replace-alist nil))
 --- a/evil-commands.el
 +++ b/evil-commands.el
-@@ -5212,12 +5212,10 @@
+@@ -5212,12 +5212,12 @@
               (forward-char))
          (unless (memq evil-state '(replace insert))
            (evil-change-state state))
@@ -47,6 +50,8 @@ Upstream candidate: https://github.com/emacs-evil/evil
 -          (add-hook 'evil-insert-state-exit-hook #'evil--restore-repeat-hooks))
          (setq evil-execute-normal-keys nil))))
    (setq evil-insert-count nil
++        ;; A count given to `.' is for the insertion, not for C-o's command
++        evil-repeat-count nil
 +        evil--execute-normal-repeat-length (and (evil-repeat-recording-p)
 +                                                (length evil-repeat-info))
          evil--execute-normal-return-state evil-state
@@ -54,7 +59,7 @@ Upstream candidate: https://github.com/emacs-evil/evil
          evil-execute-normal-keys (this-command-keys))
 --- a/evil-repeat.el
 +++ b/evil-repeat.el
-@@ -121,6 +121,11 @@
+@@ -121,6 +121,19 @@
  
  (require 'evil-states)
  
@@ -63,10 +68,18 @@ Upstream candidate: https://github.com/emacs-evil/evil
 +(defvar evil--execute-normal-repeat-length nil
 +  "The length of `evil-repeat-info' before C-o was recorded.")
 +
++(defvar evil--execute-normal-ignored nil
++  "Non-nil while C-o runs a command that its insertion's repeat drops.")
++
++(defun evil--execute-normal-first-p ()
++  "Whether only C-o was recorded since the insertion before it."
++  (and evil--execute-normal-repeat-length
++       (= (length evil-repeat-info) (1+ evil--execute-normal-repeat-length))))
++
  (defmacro evil-without-repeat (&rest body)
    (declare (indent defun)
             (debug t))
-@@ -203,6 +208,7 @@
+@@ -203,6 +216,7 @@
           evil-repeat-pos
           evil-repeat-keys
           evil-repeat-buffer
@@ -74,7 +87,21 @@ Upstream candidate: https://github.com/emacs-evil/evil
           this-command
           last-command)
       ,@body))
-@@ -275,9 +281,12 @@
+@@ -262,6 +276,13 @@
+   "Prepare the current command for recording the repeation."
+   (when evil-local-mode
+     (let ((repeat-type (evil--repeat-type this-command)))
++      ;; Aborting would also lose the insertion that C-o interrupts
++      (setq evil--execute-normal-ignored
++            (and (eq repeat-type 'abort)
++                 evil-execute-normal-keys
++                 (evil-repeat-recording-p)))
++      (when evil--execute-normal-ignored
++        (setq repeat-type nil))
+       (cond
+        ;; abort the repeat
+        ((evil-repeat-force-abort-p repeat-type)
+@@ -275,9 +296,12 @@
         ;; record command
         (t
          ;; In normal-state or visual state, each command is a single
@@ -90,7 +117,18 @@ Upstream candidate: https://github.com/emacs-evil/evil
            (evil-repeat-start))
          (setq evil-recording-current-command t)
          (funcall repeat-type 'pre))))))
-@@ -302,10 +311,18 @@
+@@ -288,6 +312,10 @@
+   "Finish recording of repeat-information for the current-command."
+   (when (and evil-local-mode evil-recording-repeat)
+     (let ((repeat-type (evil--repeat-type this-command)))
++      ;; `this-command' may have changed, as `evil-undo' runs `undo'
++      (when (and evil--execute-normal-ignored (not (minibufferp)))
++        (setq repeat-type nil
++              evil--execute-normal-ignored nil))
+       (cond
+        ;; abort the repeat
+        ((evil-repeat-force-abort-p repeat-type)
+@@ -302,10 +330,18 @@
         (t
          (funcall repeat-type 'post)
          ;; In normal state, the repeat sequence is complete, so record it.
@@ -105,9 +143,32 @@ Upstream candidate: https://github.com/emacs-evil/evil
 +  ;; Replaying C-o without its command would run the next key in Normal state
 +  (when (and evil--execute-normal-repeat-length
 +             (not evil-execute-normal-keys))
-+    (when (= (length evil-repeat-info) (1+ evil--execute-normal-repeat-length))
++    (when (evil--execute-normal-first-p)
 +      (setq evil-repeat-info (butlast evil-repeat-info)))
 +    (setq evil--execute-normal-repeat-length nil)))
  (put 'evil-repeat-post-hook 'permanent-local-hook t)
  
  (defun evil-clear-command-keys ()
+@@ -321,7 +357,8 @@
+    (let ((arg (if post-cmd current-prefix-arg prefix-arg)))
+      (and (numberp arg)
+           ;; Only add prefix if no repeat info recorded yet
+-          (null evil-repeat-info)
++          (or (null evil-repeat-info)
++              (evil--execute-normal-first-p))
+           (number-to-string arg)))
+    (this-single-command-keys)))
+ 
+@@ -343,7 +380,11 @@
+ (defun evil-repeat-motion (flag)
+   "Repetition for motions.
+ Motions are recorded by keystroke but only in Insert state."
+-  (when (memq evil-state '(insert replace))
++  (when (or (memq evil-state '(insert replace))
++            ;; or as the command that C-o runs, not as an operator's motion
++            (and (evil-normal-state-p)
++                 evil-execute-normal-keys
++                 (evil-repeat-recording-p)))
+     (evil-repeat-keystrokes flag)))
+ 
+ (defun evil-repeat-changes (flag)

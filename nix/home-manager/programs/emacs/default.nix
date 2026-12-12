@@ -15,6 +15,16 @@ let
 
   # Fail the build when a package update breaks a patch that still applies
   checks = {
+    evil = {
+      doInstallCheck = true;
+      installCheckPhase = ''
+        runHook preInstallCheck
+        HOME=$TMPDIR emacs --batch -f package-activate-all \
+          -L "$(echo $out/share/emacs/site-lisp/elpa/evil-*)" \
+          -l ${./tests/evil-c-o-repeat.el}
+        runHook postInstallCheck
+      '';
+    };
     magit = {
       doInstallCheck = true;
       nativeInstallCheckInputs = [ pkgs.git ];
