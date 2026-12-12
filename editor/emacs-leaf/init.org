@@ -4724,13 +4724,43 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
   (dlet ((magit-display-buffer-function #'magit-display-buffer-fullframe-status-v1))
     (magit-status-setup-buffer)))
 
+(defvar-local toy/magit-status-timer nil)
+
 (defun toy/magit-log-frame ()
   "Show the current branch's log in the full frame, over `toy/magit-frame'."
   (interactive)
-  (toy/magit-frame)
-  (dlet ((magit-display-buffer-function
-          (lambda (buffer) (display-buffer buffer '(magit--display-buffer-fullframe)))))
-    (apply #'magit-log-current (magit-log-arguments))))
+  (require 'magit)
+  ;; perf: share git's answers within the setup (25 → 12 processes), as `magit-refresh' does
+  (let ((magit--refresh-cache (list (cons 0 0))))
+    (dlet ((magit-display-buffer-function
+            (lambda (buffer) (display-buffer buffer '(magit--display-buffer-fullframe)))))
+      (apply #'magit-log-current (magit-log-arguments))))
+  ;; perf: the status buffer takes longer than the log (0.15–0.6 s): set it up once the log is
+  ;; drawn
+  (let ((log (window-buffer)))
+    (with-current-buffer log
+      (setq toy/magit-status-timer
+            (run-with-idle-timer 0 nil #'toy/magit-status-under-log log)))))
+
+;; An idle timer doesn't run while input is pending, as a `q' typed before the log was drawn
+(define-advice magit-mode-bury-buffer (:before (&rest _) toy/status-under-log)
+  (when (timerp toy/magit-status-timer)
+    (toy/magit-status-under-log (current-buffer))))
+
+(defun toy/magit-status-under-log (log)
+  "Set up `toy/magit-frame' out of sight, for `q' in LOG to go back to."
+  (when (and (buffer-live-p log) (eq (window-buffer) log))
+    (with-current-buffer log
+      (cancel-timer toy/magit-status-timer)
+      (setq toy/magit-status-timer nil)
+      (let ((before magit-previous-window-configuration) status winconf)
+        (save-window-excursion
+          (toy/magit-frame)
+          (setq status (current-buffer) winconf (current-window-configuration)))
+        ;; Set up while the log was shown, it would return to the log
+        (with-current-buffer status
+          (setq magit-previous-window-configuration before))
+        (setq magit-previous-window-configuration winconf)))))
 
 (defun toy/magit-tab ()
   (interactive)
