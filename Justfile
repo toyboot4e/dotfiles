@@ -67,10 +67,10 @@ switch:
     host="$(whoami)"
     if [ $(uname) = Darwin ] ; then
         sudo nix run nix-darwin --extra-experimental-features 'flakes nix-command' -- switch --flake .#$host --option sandbox false
-        just hex
     else
         sudo nixos-rebuild --flake .#$host switch
     fi
+    just sync
 
 [private]
 alias sw := switch
