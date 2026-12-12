@@ -1,205 +1,175 @@
 #!/usr/bin/env bun
-// Checks Emacs startup in a terminal: lazy loading, startup time and behavior.
-// Run after `just tangle`. EMACS_STARTUP_BUDGET (seconds) and EMACS_BENCH_RUNS override defaults.
+// Checks that Emacs keeps its startup ideas and behavior, in a terminal. Run after `just tangle`.
 //
-// Each case starts Emacs once, or `repeat` times, with `probe.el`, which evaluates the checks'
-// forms at their moment of startup. A check passes when the printed value of its form is
-// `is`, or equals the value of the same form at the moment `same`.
+// Each idea holds checks. A check names the start it runs in, the moment of startup to
+// evaluate its form at, and either the printed value it expects (`is`) or the moment whose
+// value of the same form it must equal (`same`). Each start runs once, for all its checks.
 
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync, readFileSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { emacs, probe, repo, requireCompiledInit, tmp, type Eval, type Moment, type Result, type Start } from "./probe";
 
-type Moment = "init" | "setup" | "first-file-draw" | "settled";
-type Check = { name: string; at: Moment; form: string } & ({ is: string } | { same: Moment });
-type Case = {
-  name: string;
-  run: string[];
-  cwd: string;
-  instrument?: "processes"[];
-  checks: Check[];
-};
-type Bench = { name: string; run: string[]; cwd: string; repeat: number; at: Moment; form: string; medianMax: number };
-
-const dir = resolve(import.meta.dir, "..");
-const repo = resolve(dir, "../..");
-const tmp = mkdtempSync(join(tmpdir(), "emacs-check-"));
 const cwd = join(tmp, "cwd");
-const file = join(tmp, "file.txt");
-const emacs = ["emacs", "-nw", "--init-directory", dir];
 
-// Init must not load these nor spawn processes: they belong after the first frame or on first use
-const unloaded = [
-  "evil", "evil-core", "org", "org-ai", "magit", "transient", "nerd-icons", "finder-inf",
-  "centaur-tabs", "projectile", "doom-modeline", "vertico", "marginalia", "consult", "corfu",
-  "embark", "envrc", "editorconfig", "lsp-mode", "eglot", "flycheck", "treesit", "go-mode",
-  "hydra", "undo-tree", "diff-hl", "dired", "tempel", "leaf-keywords",
+const starts = {
+  noarg: { run: emacs, cwd, instrument: ["processes"] },
+  file: { run: [...emacs, join(tmp, "file.txt")], cwd },
+  org: { run: [...emacs, join(tmp, "notes.org")], cwd, instrument: ["processes"] },
+  shell: { run: [...emacs, join(tmp, "script.sh")], cwd },
+  eg: { run: [join(repo, "bin/eg")], cwd: repo },
+  egl: { run: [join(repo, "bin/egl")], cwd: repo },
+} satisfies Record<string, Start>;
+
+type In = keyof typeof starts;
+type Check = { in: In; name: string; at: Moment; form: string } & ({ is: string } | { same: Moment });
+type Idea = { idea: string; why: string; checks: Check[] };
+
+const list = (xs: string[]) => `(${xs.join(" ")})`;
+const strings = (xs: string[]) => list(xs.map((x) => JSON.stringify(x)));
+
+// Packages that replace their builtin copy on purpose
+const overrides: string[] = [];
+// Package modes kept over the builtin tree-sitter mode that would replace them
+const keptModes = ["rust-mode", "php-mode"];
+
+// Libraries that belong after the first frame or to first use
+const deferred = [
+  "evil", "evil-core", "org", "org-ai", "magit", "transient", "nerd-icons", "centaur-tabs",
+  "projectile", "doom-modeline", "vertico", "marginalia", "consult", "corfu", "embark", "envrc",
+  "editorconfig", "lsp-mode", "eglot", "flycheck", "treesit", "go-mode", "hydra", "undo-tree",
+  "diff-hl", "dired", "tempel", "ffap",
 ];
 
-const tabLineKept: Check = {
-  name: "tab line keeps its height after startup",
-  at: "settled",
-  form: "(window-tab-line-height)",
-  same: "setup",
-};
-
-const cases: Case[] = [
+const ideas: Idea[] = [
   {
-    name: "lazy",
-    run: emacs,
-    cwd,
-    instrument: ["processes"],
+    idea: "Defer to after the first frame",
+    why: "the first frame shows before what it doesn't need loads",
     checks: [
-      ...unloaded.map((f): Check => ({ name: `init does not load ${f}`, at: "init", form: `(featurep '${f})`, is: "nil" })),
-      { name: "init spawns no process", at: "init", form: "(reverse toy-probe-processes)", is: "nil" },
+      ...deferred.map((f): Check => ({ in: "noarg", name: `init does not load ${f}`, at: "init", form: `(featurep '${f})`, is: "nil" })),
+      { in: "file", name: "the file draws before evil loads", at: "first-file-draw", form: "(featurep 'evil)", is: "nil" },
     ],
   },
   {
-    name: "noarg",
-    run: emacs,
-    cwd,
+    idea: "Spawn no process at init",
+    why: "each one blocks startup",
+    checks: [{ in: "noarg", name: "init spawns no process", at: "init", form: "(reverse toy-probe-processes)", is: "nil" }],
+  },
+  {
+    idea: "Load bytecode during init",
+    why: "on macOS native code loads slower than bytecode",
     checks: [
-      { name: "evil is in normal state", at: "settled", form: "(bound-and-true-p evil-state)", is: "normal" },
-      tabLineKept,
-      { name: "opens dired", at: "settled", form: "major-mode", is: "dired-mode" },
-      { name: "reserves the tab line", at: "settled", form: "(window-tab-line-height)", is: "1" },
-      { name: "x is the blackhole delete", at: "settled", form: `(keymap-lookup evil-normal-state-map "x")`, is: "toy/null-x" },
+      { in: "noarg", name: "init loads init.elc", at: "init", form: "(toy-probe-init-file)", is: `"init.elc"` },
+      { in: "noarg", name: "init skips native code", at: "init", form: "load-no-native", is: "t" },
+      { in: "noarg", name: "native code loads after startup", at: "settled", form: "load-no-native", is: "nil" },
     ],
   },
   {
-    name: "file",
-    run: [...emacs, file],
-    cwd,
+    idea: "Activate packages from one autoloads file",
+    why: "reading every package descriptor takes most of a second",
+    checks: [{ in: "noarg", name: "init does not load package.el", at: "init", form: "(featurep 'package)", is: "nil" }],
+  },
+  {
+    idea: "Compute at compile time",
+    why: "what init.elc can carry needs no work at startup",
     checks: [
-      { name: "evil is in normal state", at: "settled", form: "(bound-and-true-p evil-state)", is: "normal" },
-      tabLineKept,
-      { name: "visits the file", at: "settled", form: "major-mode", is: "text-mode" },
-      { name: "draws the file before loading evil", at: "first-file-draw", form: "(featurep 'evil)", is: "nil" },
-      { name: "keeps its margins after the first frame", at: "settled", form: "(window-margins)", same: "first-file-draw" },
-      { name: "reserves the tab line", at: "settled", form: "(window-tab-line-height)", is: "1" },
+      { in: "noarg", name: "init does not load finder-inf", at: "init", form: "(featurep 'finder-inf)", is: "nil" },
+      { in: "noarg", name: "init does not load leaf-keywords", at: "init", form: "(featurep 'leaf-keywords)", is: "nil" },
+      { in: "noarg", name: "the startup message does not load time.el", at: "init", form: "(featurep 'time)", is: "nil" },
     ],
   },
   {
-    name: "eg",
-    run: [join(repo, "bin/eg")],
-    cwd: repo,
+    idea: "Prefer builtin packages",
+    why: "a package copy of a builtin library costs load-path lookups and can hide what Emacs ships",
     checks: [
-      { name: "evil is in normal state", at: "settled", form: "(bound-and-true-p evil-state)", is: "normal" },
-      tabLineKept,
-      { name: "opens magit status", at: "settled", form: "major-mode", is: "magit-status-mode" },
-      { name: "has no tab line", at: "settled", form: "(window-tab-line-height)", is: "0" },
-      { name: "x discards", at: "settled", form: `(key-binding "x")`, is: "magit-discard" },
+      { in: "noarg", name: "builtin library folders come first", at: "settled", form: "(toy-probe-load-path-front)", is: strings(overrides) === "()" ? "nil" : strings(overrides) },
+      { in: "noarg", name: "no package shadows a builtin library", at: "settled", form: `(seq-difference (toy-probe-builtin-shadows) '${strings(overrides)})`, is: "nil" },
+      { in: "noarg", name: "no package mode stands in for a builtin tree-sitter mode", at: "settled", form: `(seq-difference (toy-probe-ts-replaced-modes) '${list(keptModes)})`, is: "nil" },
+      { in: "shell", name: "shell scripts open in the builtin tree-sitter mode", at: "settled", form: "major-mode", is: "bash-ts-mode" },
+      { in: "shell", name: "the buffer has a tree-sitter parser", at: "settled", form: "(mapcar #'treesit-parser-language (treesit-parser-list))", is: "(bash)" },
+      { in: "shell", name: "elisp-tree-sitter stays out", at: "settled", form: "(featurep 'tree-sitter)", is: "nil" },
     ],
   },
   {
-    name: "egl",
-    run: [join(repo, "bin/egl")],
-    cwd: repo,
+    idea: "Start file-dependent modes before visiting files",
+    why: "envrc and editorconfig are deferred unless the command line names files, whose hooks need them",
     checks: [
-      { name: "evil is in normal state", at: "settled", form: "(bound-and-true-p evil-state)", is: "normal" },
-      tabLineKept,
-      { name: "opens the magit log", at: "settled", form: "major-mode", is: "magit-log-mode" },
-      { name: "has no tab line", at: "settled", form: "(window-tab-line-height)", is: "0" },
-      { name: "q returns to magit status", at: "settled", form: "(progn (magit-mode-bury-buffer) major-mode)", is: "magit-status-mode" },
+      { in: "file", name: "envrc is on when the file draws", at: "first-file-draw", form: "(bound-and-true-p envrc-global-mode)", is: "t" },
+      { in: "file", name: "editorconfig is on when the file draws", at: "first-file-draw", form: "(bound-and-true-p editorconfig-mode)", is: "t" },
+    ],
+  },
+  {
+    idea: "Ask only Git for version control",
+    why: "every file visit otherwise probes each VC backend",
+    checks: [{ in: "noarg", name: "Git is the only VC backend", at: "settled", form: "vc-handled-backends", is: "(Git)" }],
+  },
+  {
+    idea: "Load only the org link modules in use",
+    why: "the default modules load gnus and eww (122ms) and spawn openssl",
+    checks: [
+      { in: "org", name: "org loads only doi and info links", at: "settled", form: "org-modules", is: "(ol-doi ol-info)" },
+      { in: "org", name: "org does not load gnus", at: "settled", form: "(featurep 'gnus)", is: "nil" },
+      { in: "org", name: "org spawns no openssl", at: "settled", form: `(seq-filter (lambda (p) (string-search "openssl" p)) toy-probe-processes)`, is: "nil" },
+    ],
+  },
+  {
+    idea: "Load org-ai only for AI blocks",
+    why: "it takes 43ms",
+    checks: [{ in: "org", name: "an org file without AI blocks does not load org-ai", at: "settled", form: "(featurep 'org-ai)", is: "nil" }],
+  },
+  {
+    idea: "Startup behavior",
+    why: "the deferred setup still ends where it should",
+    checks: [
+      ...(["noarg", "file", "eg", "egl"] as const).flatMap((s): Check[] => [
+        { in: s, name: "evil is in normal state", at: "settled", form: "(bound-and-true-p evil-state)", is: "normal" },
+        { in: s, name: "tab line keeps its height after startup", at: "settled", form: "(window-tab-line-height)", same: "setup" },
+      ]),
+      { in: "noarg", name: "opens dired", at: "settled", form: "major-mode", is: "dired-mode" },
+      { in: "noarg", name: "reserves the tab line", at: "settled", form: "(window-tab-line-height)", is: "1" },
+      { in: "noarg", name: "x is the blackhole delete", at: "settled", form: `(keymap-lookup evil-normal-state-map "x")`, is: "toy/null-x" },
+      { in: "file", name: "visits the file", at: "settled", form: "major-mode", is: "text-mode" },
+      { in: "file", name: "keeps its margins after the first frame", at: "settled", form: "(window-margins)", same: "first-file-draw" },
+      { in: "file", name: "reserves the tab line", at: "settled", form: "(window-tab-line-height)", is: "1" },
+      { in: "eg", name: "opens magit status", at: "settled", form: "major-mode", is: "magit-status-mode" },
+      { in: "eg", name: "has no tab line", at: "settled", form: "(window-tab-line-height)", is: "0" },
+      { in: "eg", name: "x discards", at: "settled", form: `(key-binding "x")`, is: "magit-discard" },
+      { in: "egl", name: "opens the magit log", at: "settled", form: "major-mode", is: "magit-log-mode" },
+      { in: "egl", name: "has no tab line", at: "settled", form: "(window-tab-line-height)", is: "0" },
+      { in: "egl", name: "q returns to magit status", at: "settled", form: "(progn (magit-mode-bury-buffer) major-mode)", is: "magit-status-mode" },
     ],
   },
 ];
 
-const bench: Bench = {
-  name: "startup",
-  run: emacs,
-  cwd,
-  repeat: Number(process.env.EMACS_BENCH_RUNS ?? 10),
-  at: "init",
-  form: "(float-time (time-subtract after-init-time before-init-time))",
-  medianMax: Number(process.env.EMACS_STARTUP_BUDGET ?? 0.09),
-};
-
-type Eval = { id: string; at: Moment; form: string };
-type Result = { value?: string; error?: string };
-
-const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
-
-// Emacs needs a terminal; `script` gives it one
-async function runProbe(run: string[], at: string, evals: Eval[], instrument: string[] = []): Promise<Map<string, Result>> {
-  const spec = join(tmp, "spec.json");
-  const out = join(tmp, "out.json");
-  writeFileSync(spec, JSON.stringify({ evals, instrument }));
-  rmSync(out, { force: true });
-  const cmd = process.platform === "darwin"
-    ? ["script", "-q", "/dev/null", ...run]
-    : ["script", "-qec", run.map(shellQuote).join(" "), "/dev/null"];
-  const proc = Bun.spawn(cmd, {
-    cwd: at,
-    env: {
-      ...process.env,
-      TERM: "xterm-256color",
-      TOY_EMACS_PROBE: join(import.meta.dir, "probe.el"),
-      TOY_EMACS_PROBE_SPEC: spec,
-      TOY_EMACS_PROBE_OUT: out,
-    },
-    stdin: "ignore",
-    stdout: "ignore",
-    stderr: "ignore",
-    timeout: 60_000,
-  });
-  await proc.exited;
-  if (!existsSync(out)) return new Map();
-  return new Map(Object.entries(JSON.parse(readFileSync(out, "utf8")) as Record<string, Result>));
-}
-
-function verdict(label: string, check: Check, results: Map<string, Result>, i: number): string {
-  const actual = results.get(`${i}`);
+function verdict(label: string, check: Check, results: Map<string, Result>, id: string): string {
   const describe = (r: Result | undefined, at: Moment) =>
     r === undefined ? `${at} never came` : r.error !== undefined ? `error: ${r.error}` : r.value!;
+  const actual = results.get(id);
   if (actual?.value === undefined) return `FAIL ${label}: ${describe(actual, check.at)}`;
-  if ("is" in check) {
-    return actual.value === check.is ? `PASS ${label}` : `FAIL ${label}: ${actual.value}`;
-  }
-  const other = results.get(`${i}@`);
+  if ("is" in check) return actual.value === check.is ? `PASS ${label}` : `FAIL ${label}: ${actual.value}`;
+  const other = results.get(`${id}@`);
   return other?.value === actual.value
     ? `PASS ${label}`
     : `FAIL ${label}: ${describe(other, check.same)} at ${check.same}, ${actual.value} at ${check.at}`;
 }
 
-async function runCase(c: Case): Promise<string[]> {
-  const evals = c.checks.flatMap((check, i): Eval[] => [
-    { id: `${i}`, at: check.at, form: check.form },
-    ...("same" in check ? [{ id: `${i}@`, at: check.same, form: check.form }] : []),
-  ]);
-  const results = await runProbe(c.run, c.cwd, evals, c.instrument);
-  if (results.size === 0) return [`FAIL ${c.name}: no result (Emacs failed or hung)`];
-  return c.checks.map((check, i) => verdict(`${c.name}: ${check.name}`, check, results, i));
-}
-
-async function runBench(b: Bench): Promise<string[]> {
-  const times: number[] = [];
-  for (let i = 0; i < b.repeat; i++) {
-    const value = (await runProbe(b.run, b.cwd, [{ id: "0", at: b.at, form: b.form }])).get("0")?.value;
-    if (value !== undefined) times.push(Number(value));
-  }
-  if (times.length === 0) return [`FAIL ${b.name}: no result (Emacs failed or hung)`];
-  times.sort((x, y) => x - y);
-  const median = times[Math.floor((times.length - 1) / 2)];
-  return [median <= b.medianMax
-    ? `PASS ${b.name} median ${median}s within ${b.medianMax}s`
-    : `FAIL ${b.name} median ${median}s over ${b.medianMax}s`];
-}
-
-const elc = join(dir, "init.elc");
-if (!existsSync(elc) || statSync(join(dir, "init.el")).mtimeMs > statSync(elc).mtimeMs) {
-  console.error("init.elc is missing or stale: run just tangle");
-  process.exit(1);
-}
-
+requireCompiledInit();
 mkdirSync(cwd);
-writeFileSync(file, "");
+writeFileSync(join(tmp, "file.txt"), "");
+writeFileSync(join(tmp, "notes.org"), "* Notes\n");
+writeFileSync(join(tmp, "script.sh"), "#!/usr/bin/env bash\necho hi\n");
+
+const checks = ideas.flatMap(({ idea, checks }) =>
+  checks.map((check, i) => ({ check, id: `${idea}/${i}`, label: `${idea}: ${check.name} (${check.in})` })));
 const lines: string[] = [];
-try {
-  for (const c of cases) lines.push(...(await runCase(c)));
-  lines.push(...(await runBench(bench)));
-} finally {
-  rmSync(tmp, { recursive: true, force: true });
+for (const [name, start] of Object.entries(starts) as [In, Start][]) {
+  const mine = checks.filter(({ check }) => check.in === name);
+  const evals = mine.flatMap(({ check, id }): Eval[] => [
+    { id, at: check.at, form: check.form },
+    ...("same" in check ? [{ id: `${id}@`, at: check.same, form: check.form }] : []),
+  ]);
+  const results = await probe(start, evals);
+  if (results === undefined) lines.push(`FAIL ${name}: no result (Emacs failed or hung)`);
+  else for (const { check, id, label } of mine) lines.push(verdict(label, check, results, id));
 }
 
 for (const line of lines) if (!line.startsWith("PASS")) console.log(line);

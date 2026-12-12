@@ -46,9 +46,14 @@ tangle:
 [private]
 alias t := tangle
 
-# checks Emacs startup in a terminal: lazy loading, startup time and behavior
+# checks Emacs startup in a terminal: its performance ideas, behavior and time
 emacs-check:
     bun editor/emacs-leaf/test/check.ts
+    bun editor/emacs-leaf/test/bench.ts
+
+# benchmarks Emacs startup in a terminal
+emacs-bench:
+    bun editor/emacs-leaf/test/bench.ts
 
 fetch:
     nix run github:berberman/nvfetcher

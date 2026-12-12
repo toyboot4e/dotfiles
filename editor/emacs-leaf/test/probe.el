@@ -13,6 +13,48 @@
 
 (defvar toy-probe-processes nil)
 
+(defun toy-probe--builtin-p (file)
+  (string-prefix-p (file-name-as-directory (file-truename lisp-directory))
+                   (file-name-as-directory (file-truename file))))
+
+(defun toy-probe-init-file ()
+  "The file name of the init file that startup loaded."
+  (file-name-nondirectory
+   (car (seq-find (lambda (entry) (string-match-p "/init\\.elc?\\'" (or (car entry) "")))
+                  load-history))))
+
+(defun toy-probe-load-path-front ()
+  "The package folders on `load-path' ahead of the first builtin one."
+  (let (front)
+    (catch 'done
+      (dolist (dir load-path)
+        (if (toy-probe--builtin-p dir)
+            (throw 'done nil)
+          (push (file-name-nondirectory (directory-file-name dir)) front))))
+    (nreverse front)))
+
+(defun toy-probe-builtin-shadows ()
+  "The libraries that a package ships although Emacs has them built in."
+  (require 'shadow)
+  (let ((pairs (load-path-shadows-find)) names)
+    (while pairs
+      (let ((a (pop pairs)) (b (pop pairs)))
+        (unless (eq (toy-probe--builtin-p a) (toy-probe--builtin-p b))
+          (push (file-name-nondirectory a) names))))
+    (sort (delete-dups names))))
+
+(defun toy-probe-ts-replaced-modes ()
+  "The package major modes that a builtin tree-sitter mode replaces."
+  (let (modes)
+    (dolist (remap treesit-major-mode-remap-alist)
+      (let* ((mode (car remap))
+             (fn (symbol-function mode))
+             (file (cond ((autoloadp fn) (locate-library (cadr fn)))
+                         (fn (symbol-file mode 'defun)))))
+        (when (and file (not (toy-probe--builtin-p file)))
+          (push mode modes))))
+    (sort (delete-dups modes))))
+
 (defconst toy-probe--spec
   (with-temp-buffer
     (insert-file-contents (getenv "TOY_EMACS_PROBE_SPEC"))
