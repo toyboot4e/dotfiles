@@ -4330,11 +4330,20 @@ Add the followings to the org file header:
 ;;     :vc (:url "https://github.com/vim-jp-radio/vim-jp-radio.el"))
 #+END_SRC
 
-* Hydra
+* Transient menus
+
+The window and tab menus stay open across their commands, as hydras do. Other keys close them and run as usual.
 
 #+BEGIN_SRC elisp
-(leaf hydra
-  :init (toy/defer (require 'hydra)))
+(toy/defer (require 'transient))
+
+(defun toy/transient-add-digits (prefix first-key command)
+  "Bind the digits 2-9 in PREFIX to COMMAND, after the key FIRST-KEY that binds 1 to it.
+FIRST-KEY may lead with letters, as \"m1\" does."
+  (let ((lead (substring first-key 0 -1)))
+    (dotimes (i 8)
+      (transient-append-suffix prefix (format "%s%d" lead (1+ i))
+        (list (format "%s%d" lead (+ i 2)) (number-to-string (+ i 2)) command)))))
 #+END_SRC
 
 ** Window move
@@ -4349,98 +4358,72 @@ Add the followings to the org file header:
   ;; windswap-left|right|up|down
   :commands (windswap-up windswap-down windswap-left windswap-right))
 
-(defun toy/tab-move-right ()
+(defun toy/tab-move-to-digit ()
+  "Move the current tab to the position of the digit key that ran this, as
+`tab-bar-select-tab' selects one."
   (interactive)
-  (let* ((ix (tab-bar--current-tab-index))
-         (n-tabs (length (funcall tab-bar-tabs-function)))
-         (next-ix (mod (+ ix 1) n-tabs)))
-    ;; use 1-based index
-    (tab-bar-move-tab-to (+ 1 next-ix))))
-
-(defun toy/tab-move-left ()
-  (interactive)
-  (let* ((ix (tab-bar--current-tab-index))
-         (n-tabs (length (funcall tab-bar-tabs-function)))
-         (next-ix (mod (+ ix n-tabs -1) n-tabs)))
-    ;; use 1-based index
-    (tab-bar-move-tab-to (+ 1 next-ix))))
+  (tab-bar-move-tab-to (- (event-basic-type last-command-event) ?0)))
 
 (defvar toy/expand-unit 5)
 #+END_SRC
 
 #+BEGIN_SRC elisp
-(with-eval-after-load 'hydra
-  (defhydra toy/hydra-window (:color red :hint nil)
-    "
-hjkl: focus     rR: rotate          t: tab (prefix)
-HJKL: resize    =: equlize          C-h, C-l: tab focus
-sd: split       c/q: close          1-9: move to tab
-WASD: swap      x: kill, X: both    u: undo window change
-"
+(defun toy/window-narrower ()
+  (interactive)
+  (enlarge-window-horizontally (- toy/expand-unit)))
 
-    ("u" winner-undo)
-    ;; doesn't work
-    ;; ("C-r" winner-redo)
+(defun toy/window-wider ()
+  (interactive)
+  (enlarge-window-horizontally toy/expand-unit))
 
-    ;; switch to hydra for `tab-bar-mode` (Emacs 27)
-    ;; ("t" (lambda () (interactive)
-    ;;          (hydra--body-exit)
-    ;;          (toy/hydra-tab/body)))
+(defun toy/window-shorter ()
+  (interactive)
+  (enlarge-window (- toy/expand-unit)))
 
-    ;; select centaur-tabs tabs
-    ("1" (_fn (tab-bar-switch-to-tab 1)))
-    ("2" (_fn (tab-bar-switch-to-tab 2)))
-    ("3" (_fn (tab-bar-switch-to-tab 3)))
-    ("4" (_fn (tab-bar-switch-to-tab 4)))
-    ("5" (_fn (tab-bar-switch-to-tab 5)))
-    ("6" (_fn (tab-bar-switch-to-tab 6)))
-    ("7" (_fn (tab-bar-switch-to-tab 7)))
-    ("8" (_fn (tab-bar-switch-to-tab 8)))
-    ("9" (_fn (tab-bar-switch-to-tab 9)))
-    ;; TODO: move tab
+(defun toy/window-taller ()
+  (interactive)
+  (enlarge-window toy/expand-unit))
 
-    ;; focus
-    ("h" #'evil-window-left)
-    ("j" #'evil-window-down)
-    ("k" #'evil-window-up)
-    ("l" #'evil-window-right)
-
-    ("]"  #'evil-forward-section-begin)
-    ("["  #'evil-backward-section-begin)
-
-    ;; enlarge/shrink
-    ("H" (_fn (enlarge-window-horizontally (- toy/expand-unit))))
-    ("L" (_fn (enlarge-window-horizontally toy/expand-unit)))
-    ("K" (_fn (enlarge-window (- toy/expand-unit))))
-    ("J" (_fn (enlarge-window toy/expand-unit)))
-
-    ;; split
-    ("s" #'evil-window-split)
-    ("d" #'evil-window-vsplit)
-
-    ;; swap to neighbor
-    ("W" (_fn (windswap-up)))
-    ("A" (_fn (windswap-left)))
-    ("S" (_fn (windswap-down)))
-    ("D" (_fn (windswap-right)))
-
-    ;; close
-    ("c" #'toy/evil-quit) ;; NOTE: defined in `keymap.el`
-    ("q" #'toy/evil-quit) ;; NOTE: defined in `keymap.el`
-
-    ;; delete
-    ("x" #'kill-current-buffer)
-    ("X" #'evil-delete)
-
-    ("C-s" #'save-buffer)
-
-    ("r" #'evil-window-rotate-downwards)
-    ("R" #'evil-window-rotate-upwards)
-    ("=" #'balance-windows)
-
-    ("b" 'evil-buffer-new)
-
-    ("ESC" nil)))
+(with-eval-after-load 'transient
+  (transient-define-prefix toy/window-menu ()
+    "Window commands."
+    :transient-suffix 'transient--do-stay
+    :transient-non-suffix 'transient--do-leave
+    [["Focus"
+      ("h" "left" evil-window-left)
+      ("j" "down" evil-window-down)
+      ("k" "up" evil-window-up)
+      ("l" "right" evil-window-right)
+      ("[" "previous section" evil-backward-section-begin)
+      ("]" "next section" evil-forward-section-begin)]
+     ["Resize"
+      ("H" "narrower" toy/window-narrower)
+      ("L" "wider" toy/window-wider)
+      ("K" "shorter" toy/window-shorter)
+      ("J" "taller" toy/window-taller)
+      ("=" "balance" balance-windows)]
+     ["Split and swap"
+      ("s" "split" evil-window-split)
+      ("d" "split right" evil-window-vsplit)
+      ("W" "swap up" windswap-up)
+      ("A" "swap left" windswap-left)
+      ("S" "swap down" windswap-down)
+      ("D" "swap right" windswap-right)]
+     ["Close"
+      ("c" "close" toy/evil-quit)
+      ("q" "close" toy/evil-quit)
+      ("x" "kill buffer" kill-current-buffer)
+      ("X" "delete" evil-delete)]
+     ["Other"
+      ("r" "rotate down" evil-window-rotate-downwards)
+      ("R" "rotate up" evil-window-rotate-upwards)
+      ("u" "undo" winner-undo)
+      ("b" "new buffer" evil-buffer-new)
+      ("C-s" "save" save-buffer)
+      ("<escape>" "quit" transient-quit-one)]]
+    ["Go to tab" :class transient-row
+     ("1" "1" tab-bar-select-tab)])
+  (toy/transient-add-digits 'toy/window-menu "1" #'tab-bar-select-tab))
 #+END_SRC
 
 ** Tab
@@ -4451,61 +4434,32 @@ WASD: swap      x: kill, X: both    u: undo window change
   (tab-bar-new-tab)
   (call-interactively #'tab-bar-rename-tab))
 
-(with-eval-after-load 'hydra
-  (defhydra toy/hydra-tab (:color red :hint nil)
-    "
-hl      move        r   rename
-HL      swap        n   new
-[1-9]   focus       x   close
-m[1-9]  move
-"
-
-    ("u" winner-undo)
-    ;; doesn't work
-    ;; ("C-r" winner-redo)
-
-    ;; tab-bar-mode (Emacs 27)
-    ;; `awesome-tab`: https://github.com/manateelazycat/awesome-tab
-    ("h"  #'tab-bar-switch-to-prev-tab)
-    ("l"  #'tab-bar-switch-to-next-tab)
-    ("H"  #'toy/tab-move-left)
-    ("L"  #'toy/tab-move-right)
-    ;; TODO: swap tab
-
-    ;; FIXME:
-    ;; ("w" #'toy/hydra-window/body)
-    ("w" (_fn (hydra-disable)
-              (toy/hydra-window/body)))
-
-    ("rr" #'tab-bar-rename-tab)
-
-    ("n" #'tab-bar-new-tab)
-    ;; new tab and set name
-    ("N" #'toy/tab-bar-new-named-tab)
-    ("x" #'tab-bar-close-tab)
-
-    ;; select tab
-    ("1" (_fn (tab-bar-select-tab 1)))
-    ("2" (_fn (tab-bar-select-tab 2)))
-    ("3" (_fn (tab-bar-select-tab 3)))
-    ("4" (_fn (tab-bar-select-tab 4)))
-    ("5" (_fn (tab-bar-select-tab 5)))
-    ("6" (_fn (tab-bar-select-tab 6)))
-    ("7" (_fn (tab-bar-select-tab 7)))
-    ("8" (_fn (tab-bar-select-tab 8)))
-    ("9" (lambda () (interactive) (tab-bar-select-tab 9)))
-
-    ;; move tab
-    ("m1" (_fn (tab-bar-move-tab-to 1)))
-    ("m2" (_fn (tab-bar-move-tab-to 2)))
-    ("m3" (_fn (tab-bar-move-tab-to 3)))
-    ("m4" (_fn (tab-bar-move-tab-to 4)))
-    ("m5" (_fn (tab-bar-move-tab-to 5)))
-    ("m6" (_fn (tab-bar-move-tab-to 6)))
-    ("m7" (_fn (tab-bar-move-tab-to 7)))
-    ("m8" (_fn (tab-bar-move-tab-to 8)))
-    ("m9" (_fn (tab-bar-move-tab-to 9)))
-    ("ESC" nil)))
+(with-eval-after-load 'transient
+  (transient-define-prefix toy/tab-menu ()
+    "Tab commands."
+    :transient-suffix 'transient--do-stay
+    :transient-non-suffix 'transient--do-leave
+    [["Focus"
+      ("h" "previous" tab-bar-switch-to-prev-tab)
+      ("l" "next" tab-bar-switch-to-next-tab)]
+     ["Move"
+      ("H" "left" tab-bar-move-tab-backward)
+      ("L" "right" tab-bar-move-tab)]
+     ["Edit"
+      ("n" "new" tab-bar-new-tab)
+      ("N" "new named" toy/tab-bar-new-named-tab)
+      ("rr" "rename" tab-bar-rename-tab)
+      ("x" "close" tab-bar-close-tab)]
+     ["Other"
+      ("u" "undo window change" winner-undo)
+      ("w" "window menu" toy/window-menu)
+      ("<escape>" "quit" transient-quit-one)]]
+    ["Go to tab" :class transient-row
+     ("1" "1" tab-bar-select-tab)]
+    ["Move to" :class transient-row
+     ("m1" "1" toy/tab-move-to-digit)])
+  (toy/transient-add-digits 'toy/tab-menu "1" #'tab-bar-select-tab)
+  (toy/transient-add-digits 'toy/tab-menu "m1" #'toy/tab-move-to-digit))
 #+END_SRC
 
 * Key Mappings
@@ -4837,9 +4791,8 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
     " zx" #'zoom-window-zoom
     " zd" #'darkroom-mode
 
-    " w" #'toy/hydra-window/body
-    " t" #'toy/hydra-tab/body
-    ;; " o" #'toy/hydra-org/body
+    " w" #'toy/window-menu
+    " t" #'toy/tab-menu
     ))
 #+END_SRC
 
@@ -5210,8 +5163,8 @@ FIXME: why skipped?
 
     "[t" #'tab-bar-switch-to-prev-tab
     "]t" #'tab-bar-switch-to-next-tab
-    "[T" #'toy/tab-move-left   ;; NOTE: defined in `hydra.el`
-    "]T" #'toy/tab-move-right  ;; NOTE: defined in `hydra.el`
+    "[T" #'tab-bar-move-tab-backward
+    "]T" #'tab-bar-move-tab
 
     ;; goto previous/next hunk and center cursor
     "[c" (_fn (diff-hl-previous-hunk) (recenter))

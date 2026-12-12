@@ -39,7 +39,7 @@ const deferred = [
   // centaur-tabs (with nerd-icons for its icons) loads at init, so the first frame shows the tabs
   "evil", "evil-core", "org", "org-ai", "magit", "transient",
   "projectile", "doom-modeline", "vertico", "marginalia", "consult", "corfu", "embark", "envrc",
-  "editorconfig", "lsp-mode", "eglot", "flycheck", "treesit", "go-mode", "hydra", "undo-tree",
+  "editorconfig", "lsp-mode", "eglot", "flycheck", "treesit", "go-mode", "undo-tree",
   "diff-hl", "dired", "tempel", "ffap",
 ];
 
