@@ -481,20 +481,6 @@ Loaded right after the packages, before anything redisplays: a frame painted ear
 ** =PATH= and =exec-path=
 
 #+BEGIN_SRC elisp
-;; (leaf exec-path-from-shell
-;;     :url "https://github.com/purcell/exec-path-from-shell"
-;;     :custom
-;;     ((exec-path-from-shell-shell-name . "sh")
-;;      (exec-path-from-shell-variables . '("PATH"
-;;                                          "GOROOT"
-;;                                          "GOPATH"
-;;                                          "LSP_USE_PLISTS"
-;;                                          "TERM")))
-;;     :config
-;;     (exec-path-from-shell-initialize))
-#+END_SRC
-
-#+BEGIN_SRC elisp
 ;; Set up `PATH` and `exec-path`
 (dolist (dir (list "/sbin" "/usr/sbin" "/bin" "/usr/bin" "/opt/local/bin" "/sw/bin"
                    "~/.cargo/bin"
