@@ -4,10 +4,6 @@
 #+LINK: evil https://github.com/emacs-evil/evil
 #+LINK: leaf https://github.com/conao3/leaf.el
 
-- TODO: use the modern keymap-set
-  https://pxaka.tokyo/blog/2025/0222-replace-define-key-with-keymap-set/
-- TODO: use the modern advice
-
 * Introduction
 
 This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
@@ -2126,7 +2122,7 @@ then load the rest of what lsp-mode uses."
     (add-hook 'before-save-hook #'toy/cpp-on-save))
 
   :defer-config
-  (define-key evil-normal-state-map " l" lsp-command-map)
+  (keymap-set evil-normal-state-map "SPC l" lsp-command-map)
   (evil-define-key 'normal lsp-mode-map
     "K" #'lsp-describe-thing-at-point))
 #+END_SRC
@@ -3345,7 +3341,7 @@ https://github.com/armindarvish/consult-gh
 (leaf consult-lsp
   :after (consult lsp)
   :config
-  (define-key lsp-mode-map [remap xref-find-apropos] #'consult-lsp-symbols))
+  (keymap-set lsp-mode-map "<remap> <xref-find-apropos>" #'consult-lsp-symbols))
 #+END_SRC
 
 ** vertico
@@ -5371,8 +5367,7 @@ TODO: merge
 
 #+BEGIN_SRC elisp
 (with-eval-after-load 'evil
-  (define-key evil-window-map (kbd "g d")
-    #'xref-find-definitions-other-window))
+  (keymap-set evil-window-map "g d" #'xref-find-definitions-other-window))
 #+END_SRC
 
 * Misc
