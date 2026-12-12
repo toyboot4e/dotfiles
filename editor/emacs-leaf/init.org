@@ -1477,6 +1477,22 @@ Easy motion style jump.
     (centaur-tabs-buffer-update-groups)
     (centaur-tabs-display-update))
 
+  (defun toy/centaur-tabs-underline ()
+    "Underline the selected tab in the color of `centaur-tabs-active-bar-face' on this frame."
+    (when (eq centaur-tabs-set-bar 'under)
+      (let ((color (face-background 'centaur-tabs-active-bar-face nil 'default)))
+        (dolist (face '(centaur-tabs-selected centaur-tabs-selected-modified))
+          (set-face-attribute face nil :underline color)))))
+
+  ;; On a terminal, centaur-tabs gives the icon `:underline nil', which breaks the tab's underline
+  (defun toy/centaur-tabs-icon-underline (icon-fn tab face selected)
+    (let ((icon (funcall icon-fn tab face selected)))
+      (when (and (length> icon 0) (not (display-graphic-p)) (eq centaur-tabs-set-bar 'under))
+        (add-face-text-property 0 (length icon) `(:underline ,(face-attribute face :underline nil t))
+                                nil icon))
+      icon))
+  (advice-add 'centaur-tabs-icon :around #'toy/centaur-tabs-icon-underline)
+
   (centaur-tabs-mode t)
   :defer-config (centaur-tabs-headline-match))
 #+END_SRC

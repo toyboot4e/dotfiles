@@ -80,7 +80,8 @@ copies of recentf, savehist and the like are older than the files."
 At load time they were copied from the daemon's initial frame, which has no terminal and so no
 colors: faces there take the fallback of their specs."
   (when (fboundp 'centaur-tabs-headline-match)
-    (centaur-tabs-headline-match)))
+    (centaur-tabs-headline-match)
+    (toy/centaur-tabs-underline)))
 
 (defun ep-start ()
   "Open dired on the directory bin/em ran in, as a plain start without arguments does."
