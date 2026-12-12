@@ -726,6 +726,67 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
    (evil-undo-system quote undo-redo)))
 #+END_SRC
 
+** Multi-line block insertion
+
+=C-v ... I= takes the first line's edit as a template: the text inserted around its original
+text, newlines included, wraps the text of each other line.
+
+#+BEGIN_SRC elisp
+(with-eval-after-load 'evil
+  (defvar-local toy/evil-block-template nil)
+
+  (defun toy/evil-block-template-insert ()
+    "In Visual Block state, insert into the first line and apply the edit to the other
+lines on exit. Elsewhere, `evil-insert'."
+    (interactive)
+    (if (not (and (evil-visual-state-p) (eq (evil-visual-type) 'block)))
+        (call-interactively #'evil-insert)
+      (let* ((range (evil-visual-range))
+             (beg (evil-range-beginning range))
+             (end (evil-range-end range))
+             (col (min (evil-column beg) (evil-column end)))
+             (lines (- (line-number-at-pos end) (line-number-at-pos beg))))
+        (evil-exit-visual-state)
+        (goto-char beg)
+        (move-to-column col)
+        (let ((pt (point)) (lend (line-end-position)))
+          ;; Insertion types sort what is typed at a shared position: text typed at the
+          ;; column lands between `:mid-beg' and `:mid-end', at the line end after `:orig-end'
+          (setq toy/evil-block-template
+                (list :mid-beg (copy-marker pt) :mid-end (copy-marker pt t)
+                      :orig-end (and (< pt lend) (copy-marker lend))
+                      :end (copy-marker lend t) :lines lines :col col)))
+        (add-hook 'evil-insert-state-exit-hook #'toy/evil-block-template-apply nil t)
+        (evil-insert-state 1))))
+
+  ;; Runs before insert state ends its undo step, so the whole edit is one undo
+  (defun toy/evil-block-template-apply ()
+    (remove-hook 'evil-insert-state-exit-hook #'toy/evil-block-template-apply t)
+    (when-let* ((tpl (prog1 toy/evil-block-template (setq toy/evil-block-template nil))))
+      (cl-destructuring-bind (&key mid-beg mid-end orig-end end lines col) tpl
+        (let ((mid (buffer-substring-no-properties mid-beg mid-end))
+              (suffix (if orig-end (buffer-substring-no-properties orig-end end) ""))
+              starts)
+          (save-excursion
+            (goto-char end)
+            (dotimes (_ lines)
+              (forward-line 1)
+              (push (point-marker) starts))
+            (setq starts (nreverse starts))
+            (when starts
+              (combine-change-calls (car starts) (line-end-position)
+                (dolist (start starts)
+                  (goto-char start)
+                  (move-to-column col)
+                  (insert mid)
+                  (end-of-line)
+                  (insert suffix)))))
+          (dolist (m (append starts (list mid-beg mid-end orig-end end)))
+            (when m (set-marker m nil)))))))
+
+  (keymap-set evil-visual-state-map "I" #'toy/evil-block-template-insert))
+#+END_SRC
+
 ** dmacro
 
 #+BEGIN_SRC elisp
