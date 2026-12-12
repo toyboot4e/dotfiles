@@ -1,0 +1,258 @@
+magit: cache git queries while starting and setting up a commit
+
+Outside `magit-refresh' nothing binds `magit--refresh-cache', so each `magit-toplevel'
+and friends spawns git again: about 50 git processes per commit, between running
+git with the editor, showing the pending diff and setting up the message buffer.
+Binding the cache in those three entry points, as `magit-refresh' does, reuses
+the answers.
+
+--- a/lisp/magit-process.el
++++ b/lisp/magit-process.el
+@@ -659,18 +659,19 @@
+ and still alive), as well as the respective Magit status buffer.
+ 
+ See `magit-start-process' and `with-editor' for more information."
+-  (magit-msg "Running %s %s" (magit-git-executable)
+-             (let ((m (string-join (flatten-tree args) " ")))
+-               (remove-list-of-text-properties 0 (length m) '(face) m)
+-               m))
+-  (magit--record-separated-gitdir)
+-  (magit-with-editor
+-    (if (or (not magit-run-hooks-from-githooks)
+-            (not with-editor-emacsclient-executable)
+-            (file-remote-p default-directory))
+-        (magit-start-git nil args)
+-      (setenv "MAGIT_HOOK_EDITOR" (getenv magit-with-editor-envvar))
+-      (magit-start-git nil args))))
++  (let ((magit--refresh-cache (or magit--refresh-cache (list (cons 0 0)))))
++    (magit-msg "Running %s %s" (magit-git-executable)
++               (let ((m (string-join (flatten-tree args) " ")))
++                 (remove-list-of-text-properties 0 (length m) '(face) m)
++                 m))
++    (magit--record-separated-gitdir)
++    (magit-with-editor
++      (if (or (not magit-run-hooks-from-githooks)
++              (not with-editor-emacsclient-executable)
++              (file-remote-p default-directory))
++          (magit-start-git nil args)
++        (setenv "MAGIT_HOOK_EDITOR" (getenv magit-with-editor-envvar))
++        (magit-start-git nil args)))))
+ 
+ (defun magit-run-git-sequencer (&rest args)
+   "Export GIT_EDITOR and start Git.
+--- a/lisp/magit-commit.el
++++ b/lisp/magit-commit.el
+@@ -657,28 +657,29 @@
+ ;;; Pending Diff
+ 
+ (defun magit-commit-diff ()
+-  (magit-repository-local-set 'this-commit-command
+-                              (if (eq this-command 'with-editor-finish)
+-                                  'magit-commit--rebase
+-                                last-command))
+-  (when (and git-commit-mode magit-commit-show-diff)
+-    (when-let ((diff-buffer
+-                ;; This signals an error if not inside a Git repository,
+-                ;; but the user may be visiting COMMIT_EDITMSG using a
+-                ;; tool other than git, which can be used outside a Git
+-                ;; repository.  See #5527.
+-                (ignore-error magit-outside-git-repo
+-                  (magit-get-mode-buffer 'magit-diff-mode))))
+-      ;; This window just started displaying the commit message buffer.
+-      ;; Without unrecording that buffer would immediately be replaced
+-      ;; with the diff buffer.  See #2632.
+-      (unrecord-window-buffer nil diff-buffer))
+-    (message "Diffing changes to be committed (C-g to abort diffing)")
+-    (let ((inhibit-quit nil))
+-      (condition-case nil
+-          (with-demoted-errors "Error showing commit diff: %S"
+-            (magit-commit-diff--show))
+-        (quit)))))
++  (let ((magit--refresh-cache (or magit--refresh-cache (list (cons 0 0)))))
++    (magit-repository-local-set 'this-commit-command
++                                (if (eq this-command 'with-editor-finish)
++                                    'magit-commit--rebase
++                                  last-command))
++    (when (and git-commit-mode magit-commit-show-diff)
++      (when-let ((diff-buffer
++                  ;; This signals an error if not inside a Git repository,
++                  ;; but the user may be visiting COMMIT_EDITMSG using a
++                  ;; tool other than git, which can be used outside a Git
++                  ;; repository.  See #5527.
++                  (ignore-error magit-outside-git-repo
++                    (magit-get-mode-buffer 'magit-diff-mode))))
++        ;; This window just started displaying the commit message buffer.
++        ;; Without unrecording that buffer would immediately be replaced
++        ;; with the diff buffer.  See #2632.
++        (unrecord-window-buffer nil diff-buffer))
++      (message "Diffing changes to be committed (C-g to abort diffing)")
++      (let ((inhibit-quit nil))
++        (condition-case nil
++            (with-demoted-errors "Error showing commit diff: %S"
++              (magit-commit-diff--show))
++          (quit))))))
+ 
+ (defun magit-commit-diff--args ()
+   (let ((rev nil)
+--- a/lisp/git-commit.el
++++ b/lisp/git-commit.el
+@@ -524,82 +524,83 @@
+   (setq git-commit-usage-message nil) ; show a shorter message")
+ 
+ (defun git-commit-setup ()
+-  ;; If an error occurs when `emacsclient' is used, and it turns out
+-  ;; to not be triggered by something in this function, then another
+-  ;; likely source are functions on `server-switch-hook'.  Debugging
+-  ;; is suppressed while running that hook, so it may be necessary to
+-  ;; force debugging by modifying those functions directly.  Enabling
+-  ;; `magit-process-record-invocations' may also help.
+-  (let ((gitdir default-directory)
+-        (cd (and git-commit-cd-to-toplevel
+-                 (or (car (rassoc default-directory magit--separated-gitdirs))
+-                     (magit-toplevel)))))
+-    ;; Pretend that git-commit-mode is a major-mode,
+-    ;; so that directory-local settings can be used.
+-    (let ((default-directory
+-           (or (and (not (file-exists-p
+-                          (expand-file-name ".dir-locals.el" gitdir)))
+-                    ;; When $GIT_DIR/.dir-locals.el doesn't exist,
+-                    ;; fallback to $GIT_WORK_TREE/.dir-locals.el,
+-                    ;; because the maintainer can use the latter
+-                    ;; to enforce conventions, while s/he has no
+-                    ;; control over the former.
+-                    (or cd (magit-toplevel)))
+-               gitdir)))
+-      (let ((buffer-file-name nil)         ; trick hack-dir-local-variables
+-            (major-mode 'git-commit-mode)) ; trick dir-locals-collect-variables
+-        (hack-dir-local-variables)
+-        (hack-local-variables-apply)))
+-    (when cd
+-      (setq default-directory cd)))
+-  (when git-commit-major-mode
+-    (let ((auto-mode-alist
+-           ;; `set-auto-mode--apply-alist' removes the remote part from
+-           ;; the file-name before looking it up in `auto-mode-alist'.
+-           ;; For our temporary entry to be found, we have to modify the
+-           ;; file-name the same way.
+-           (list (cons (concat "\\`"
+-                               (regexp-quote
+-                                (or (file-remote-p buffer-file-name 'localname)
+-                                    buffer-file-name))
+-                               "\\'")
+-                       git-commit-major-mode)))
+-          ;; The major-mode hook might want to consult these minor
+-          ;; modes, while the minor-mode hooks might want to consider
+-          ;; the major mode.
+-          (git-commit-mode t)
+-          (with-editor-mode t))
+-      (normal-mode t)))
+-  ;; Below we instead explicitly show a message.
+-  (setq with-editor-show-usage nil)
+-  (unless with-editor-mode
+-    ;; Maybe already enabled when using `shell-command' or an Emacs shell.
+-    (with-editor-mode 1))
+-  (add-hook 'with-editor-finish-query-functions
+-            #'git-commit-finish-query-functions nil t)
+-  (add-hook 'with-editor-pre-finish-hook #'git-commit-save-message nil t)
+-  (add-hook 'with-editor-pre-cancel-hook #'git-commit-save-message nil t)
+-  (when (fboundp 'magit-commit--reset-command)
+-    (add-hook 'with-editor-post-finish-hook #'magit-commit--reset-command)
+-    (add-hook 'with-editor-post-cancel-hook #'magit-commit--reset-command))
+-  (git-commit-add-post-finish-hook)
+-  (setq with-editor-cancel-message
+-        #'git-commit-cancel-message)
+-  (git-commit-setup-font-lock)
+-  (git-commit-prepare-message-ring)
+-  (when (boundp 'save-place)
+-    (setq save-place nil))
+-  (let ((git-commit-mode-hook nil))
+-    (git-commit-mode 1))
+-  (with-demoted-errors "Error running git-commit-setup-hook: %S"
+-    (run-hooks 'git-commit-setup-hook))
+-  (set-buffer-modified-p nil)
+-  (when$ git-commit-header-line-format
+-    (setq header-line-format
+-          (if (stringp $) (substitute-command-keys $) $)))
+-  (when git-commit-usage-message
+-    (setq with-editor-usage-message git-commit-usage-message))
+-  (with-editor-usage-message))
++  (let ((magit--refresh-cache (or magit--refresh-cache (list (cons 0 0)))))
++    ;; If an error occurs when `emacsclient' is used, and it turns out
++    ;; to not be triggered by something in this function, then another
++    ;; likely source are functions on `server-switch-hook'.  Debugging
++    ;; is suppressed while running that hook, so it may be necessary to
++    ;; force debugging by modifying those functions directly.  Enabling
++    ;; `magit-process-record-invocations' may also help.
++    (let ((gitdir default-directory)
++          (cd (and git-commit-cd-to-toplevel
++                   (or (car (rassoc default-directory magit--separated-gitdirs))
++                       (magit-toplevel)))))
++      ;; Pretend that git-commit-mode is a major-mode,
++      ;; so that directory-local settings can be used.
++      (let ((default-directory
++             (or (and (not (file-exists-p
++                            (expand-file-name ".dir-locals.el" gitdir)))
++                      ;; When $GIT_DIR/.dir-locals.el doesn't exist,
++                      ;; fallback to $GIT_WORK_TREE/.dir-locals.el,
++                      ;; because the maintainer can use the latter
++                      ;; to enforce conventions, while s/he has no
++                      ;; control over the former.
++                      (or cd (magit-toplevel)))
++                 gitdir)))
++        (let ((buffer-file-name nil)         ; trick hack-dir-local-variables
++              (major-mode 'git-commit-mode)) ; trick dir-locals-collect-variables
++          (hack-dir-local-variables)
++          (hack-local-variables-apply)))
++      (when cd
++        (setq default-directory cd)))
++    (when git-commit-major-mode
++      (let ((auto-mode-alist
++             ;; `set-auto-mode--apply-alist' removes the remote part from
++             ;; the file-name before looking it up in `auto-mode-alist'.
++             ;; For our temporary entry to be found, we have to modify the
++             ;; file-name the same way.
++             (list (cons (concat "\\`"
++                                 (regexp-quote
++                                  (or (file-remote-p buffer-file-name 'localname)
++                                      buffer-file-name))
++                                 "\\'")
++                         git-commit-major-mode)))
++            ;; The major-mode hook might want to consult these minor
++            ;; modes, while the minor-mode hooks might want to consider
++            ;; the major mode.
++            (git-commit-mode t)
++            (with-editor-mode t))
++        (normal-mode t)))
++    ;; Below we instead explicitly show a message.
++    (setq with-editor-show-usage nil)
++    (unless with-editor-mode
++      ;; Maybe already enabled when using `shell-command' or an Emacs shell.
++      (with-editor-mode 1))
++    (add-hook 'with-editor-finish-query-functions
++              #'git-commit-finish-query-functions nil t)
++    (add-hook 'with-editor-pre-finish-hook #'git-commit-save-message nil t)
++    (add-hook 'with-editor-pre-cancel-hook #'git-commit-save-message nil t)
++    (when (fboundp 'magit-commit--reset-command)
++      (add-hook 'with-editor-post-finish-hook #'magit-commit--reset-command)
++      (add-hook 'with-editor-post-cancel-hook #'magit-commit--reset-command))
++    (git-commit-add-post-finish-hook)
++    (setq with-editor-cancel-message
++          #'git-commit-cancel-message)
++    (git-commit-setup-font-lock)
++    (git-commit-prepare-message-ring)
++    (when (boundp 'save-place)
++      (setq save-place nil))
++    (let ((git-commit-mode-hook nil))
++      (git-commit-mode 1))
++    (with-demoted-errors "Error running git-commit-setup-hook: %S"
++      (run-hooks 'git-commit-setup-hook))
++    (set-buffer-modified-p nil)
++    (when$ git-commit-header-line-format
++      (setq header-line-format
++            (if (stringp $) (substitute-command-keys $) $)))
++    (when git-commit-usage-message
++      (setq with-editor-usage-message git-commit-usage-message))
++    (with-editor-usage-message)))
+ 
+ (define-minor-mode git-commit-mode
+   "Auxiliary minor mode used when editing Git commit messages.

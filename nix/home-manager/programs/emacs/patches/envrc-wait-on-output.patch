@@ -1,0 +1,30 @@
+envrc: stop waiting for direnv as soon as it finishes
+
+`envrc--maybe-wait' polls in 0.2 s sleeps, and `sleep-for' doesn't return when direnv
+exits. A cached nix env exports in ~20 ms, so opening the first file of a project
+blocked for ~0.2 s instead. Measured in toy-lib: the wait drops from 0.21 s to 0.13 s.
+
+Upstream candidate: https://github.com/purcell/envrc
+
+--- a/envrc.el
++++ b/envrc.el
+@@ -551,13 +551,13 @@
+ (defun envrc--maybe-wait ()
+   "If direnv is currently running, block if `envrc-async' says to."
+   (when (and envrc--running (not (eq t envrc-async)))
+-    (let ((waited 0)
+-          (step 0.2))
++    (let ((start (float-time)))
+       (ignore-error quit                ; Stop waiting upon C-g
+-        (while (and envrc--running (or (null envrc-async) (< waited envrc-async)))
+-          (sleep-for step)
+-          (setq waited (+ waited step))))
+-      (envrc--debug "waited for %s" waited)
++        ;; Unlike `sleep-for', this returns once direnv's output arrives
++        (while (and envrc--running
++                    (or (null envrc-async) (< (- (float-time) start) envrc-async)))
++          (accept-process-output nil 0.01)))
++      (envrc--debug "waited for %s" (- (float-time) start))
+       (when envrc--running
+         (message "direnv continuing async in %s"
+                  (envrc--direnv-buffer-name envrc--env-dir))))))

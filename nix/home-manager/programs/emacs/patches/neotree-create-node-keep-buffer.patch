@@ -1,0 +1,40 @@
+neotree: keep `neotree-create-node' working with other read-file-name functions
+
+A `read-file-name-function' such as consult's may visit the chosen file and switch
+the current buffer, so the refresh afterwards ran outside the neotree buffer. Read
+the path to create with `read-file-name-default', and refresh in the neotree buffer.
+
+--- a/neotree.el
++++ b/neotree.el
+@@ -1991,6 +1991,8 @@
+   (interactive
+    (let* ((current-dir (neo-buffer--get-filename-current-line neo-buffer--start-node))
+           (current-dir (neo-path--match-path-directory current-dir))
++          ;; Some `read-file-name-function's (consult's) visit the file and switch buffers
++          (read-file-name-function #'read-file-name-default)
+           (filename (read-file-name "Filename: " current-dir)))
+      (if (file-directory-p filename)
+          (setq filename (concat filename "/")))
+@@ -2010,16 +2012,18 @@
+         (mkdir (substring filename 0 (+ 1 (cl-position ?/ filename :from-end t))) t)
+         ;; NOTE: create a empty file
+         (write-region "" nil filename)
+-        (neo-buffer--save-cursor-pos filename)
+-        (neo-buffer--refresh nil)
++        (with-current-buffer (neo-global--get-buffer)
++          (neo-buffer--save-cursor-pos filename)
++          (neo-buffer--refresh nil))
+         (if neo-create-file-auto-open
+             (find-file-other-window filename)))
+       (when (and (not is-file)
+                  (funcall neo-confirm-create-directory (format "Do you want to create directory %S?"
+                                                                filename)))
+         (mkdir filename t)
+-        (neo-buffer--save-cursor-pos filename)
+-        (neo-buffer--refresh nil)))))
++        (with-current-buffer (neo-global--get-buffer)
++          (neo-buffer--save-cursor-pos filename)
++          (neo-buffer--refresh nil))))))
+ 
+ (defun neotree-delete-node ()
+   "Delete current node."

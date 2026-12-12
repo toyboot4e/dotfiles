@@ -1,0 +1,65 @@
+centaur-tabs: show icons whose face sets no foreground
+
+The tab line's foreground is its background color, so icons without a color face
+(dired's, for one) were invisible. Their face now inherits `default'.
+
+--- a/centaur-tabs-elements.el
++++ b/centaur-tabs-elements.el
+@@ -250,29 +250,39 @@
+     ('all-the-icons (apply #'all-the-icons-icon-for-mode mode args))
+     ('nerd-icons (apply #'nerd-icons-icon-for-mode mode args))))
+ 
++(defun centaur-tabs--icon-inherit-default (icon)
++  "Make the face of ICON inherit `default' unless it inherits a face already.
++The tab line's foreground is its background color, so an icon whose face
++sets no foreground (dired's, for one) would be invisible."
++  (let ((face (and (stringp icon) (get-text-property 0 'face icon))))
++    (if (and (consp face) (not (plist-get face :inherit)))
++        (propertize icon 'face (append face '(:inherit default)))
++      icon)))
++
+ (defun centaur-tabs--icon-for-buffer (&rest args)
+   "Get the formatted icon for buffer.
+ 
+ ARGS should be a plist containining `:height', `:v-adjust' or `:face' properties
+ like in the normal icon inserting functions."
+-  (pcase centaur-tabs-icon-type
+-    ('all-the-icons
+-     (or (ignore-errors
+-           (apply #' centaur-tabs--icon-for-file
+-                     (file-name-nondirectory (buffer-file-name))
+-                     args))
+-         (ignore-errors
+-           (apply #'centaur-tabs--icon-for-mode major-mode args))))
+-    ('nerd-icons
+-     (let* ((icon-f (ignore-errors
+-                      (apply #'centaur-tabs--icon-for-file
+-                             (file-name-nondirectory (buffer-file-name)) args)))
+-            (icon-m (ignore-errors
+-                      (apply #'centaur-tabs--icon-for-mode major-mode args)))
+-            (default-f (equal icon-f (nerd-icons-faicon "nf-fa-file_o"))))
+-       (if default-f
+-           (or icon-m icon-f)
+-         (or icon-f icon-m))))))
++  (centaur-tabs--icon-inherit-default
++    (pcase centaur-tabs-icon-type
++      ('all-the-icons
++       (or (ignore-errors
++             (apply #' centaur-tabs--icon-for-file
++                       (file-name-nondirectory (buffer-file-name))
++                       args))
++           (ignore-errors
++             (apply #'centaur-tabs--icon-for-mode major-mode args))))
++      ('nerd-icons
++       (let* ((icon-f (ignore-errors
++                        (apply #'centaur-tabs--icon-for-file
++                               (file-name-nondirectory (buffer-file-name)) args)))
++              (icon-m (ignore-errors
++                        (apply #'centaur-tabs--icon-for-mode major-mode args)))
++              (default-f (equal icon-f (nerd-icons-faicon "nf-fa-file_o"))))
++         (if default-f
++             (or icon-m icon-f)
++           (or icon-f icon-m)))))))
+ 
+ (defun centaur-tabs-icon (tab face selected)
+   "Generate icon for TAB using FACE's background.

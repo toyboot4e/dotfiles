@@ -1418,15 +1418,6 @@ Easy motion style jump.
   ;; :custom (centaur-tabs-buffer-groups-function function centaur-tabs-projectile-buffer-groups)
 
   :config
-  ;; The tab line's foreground is its background color, so icons without a color face
-  ;; (dired's, for one) are invisible
-  (defun toy/centaur-tabs-icon-default-color (icon)
-    (let ((face (and (stringp icon) (get-text-property 0 'face icon))))
-      (if (and (consp face) (not (plist-get face :inherit)))
-          (propertize icon 'face (append face '(:inherit default)))
-        icon)))
-  (advice-add 'centaur-tabs--icon-for-buffer :filter-return #'toy/centaur-tabs-icon-default-color)
-
   (setq centaur-tabs-hide-tab-function #'toy/centaur-tabs-hide-tab)
 
   (defun toy/centaur-tabs-group ()
@@ -1663,55 +1654,10 @@ Easy motion style jump.
     'neotree-stretch-toggle)
 
   :defer-config
-  (defun neo-path--shorten (path _length)
-    "Override `neotree' header string"
-    (file-name-nondirectory
-     (directory-file-name path)))
-
   ;; Update cursor position after up-node
   (advice-add 'neotree-select-up-node :after
               (lambda (&rest _)
-                (evil-first-non-blank)))
-
-  ;; Fix: `read-file-name-function' implementations (e.g. consult) may visit
-  ;; the selected file and switch the current buffer. Use `read-file-name-default'
-  ;; since we are specifying a path to create, not opening an existing file.
-  ;; Also ensure buffer operations run in the neotree buffer.
-  (defun neotree-create-node (filename)
-    "Create a file or directory use specified FILENAME in current node."
-    (interactive
-     (let* ((current-dir (neo-buffer--get-filename-current-line neo-buffer--start-node))
-            (current-dir (neo-path--match-path-directory current-dir))
-            (read-file-name-function #'read-file-name-default)
-            (filename (read-file-name "Filename:" current-dir)))
-       (if (file-directory-p filename)
-           (setq filename (concat filename "/")))
-       (list filename)))
-    (catch 'rlt
-      (let ((is-file nil))
-        (when (= (length filename) 0)
-          (throw 'rlt nil))
-        (setq is-file (not (equal (substring filename -1) "/")))
-        (when (file-exists-p filename)
-          (message "File %S already exists." filename)
-          (throw 'rlt nil))
-        (when (and is-file
-                   (funcall neo-confirm-create-file
-                            (format "Do you want to create file %S ?" filename)))
-          (mkdir (substring filename 0 (+ 1 (cl-position ?/ filename :from-end t))) t)
-          (write-region "" nil filename)
-          (with-current-buffer (neo-global--get-buffer)
-            (neo-buffer--save-cursor-pos filename)
-            (neo-buffer--refresh nil))
-          (if neo-create-file-auto-open
-              (find-file-other-window filename)))
-        (when (and (not is-file)
-                   (funcall neo-confirm-create-directory
-                            (format "Do you want to create directory %S?" filename)))
-          (mkdir filename t)
-          (with-current-buffer (neo-global--get-buffer)
-            (neo-buffer--save-cursor-pos filename)
-            (neo-buffer--refresh nil)))))))
+                (evil-first-non-blank))))
 #+END_SRC
 
 ** nerd-icons
@@ -1907,26 +1853,6 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
               (setq magit-previous-window-configuration (current-window-configuration))))
           (display-buffer buffer '(magit--display-buffer-fullframe)))
       (magit-display-buffer-traditional buffer)))
-
-  ;; perf: cache git queries while opening a commit; outside `magit-refresh' each
-  ;; `magit-toplevel' call spawns three git processes (~50 per commit)
-  (defun toy/magit-with-refresh-cache (fn &rest args)
-    (defvar magit--refresh-cache)
-    (if magit--refresh-cache
-        (apply fn args)
-      (let ((magit--refresh-cache (list (cons 0 0))))
-        (apply fn args))))
-  (dolist (f '(magit-run-git-with-editor magit-commit-diff git-commit-setup))
-    (advice-add f :around #'toy/magit-with-refresh-cache))
-
-  (defun magit-rev-format (format &optional rev args)
-    "lighter magit revision format"
-    (let ((str (magit-git-string "log" "-1" "--no-patch"
-                                 (concat "--format=" format)
-                                 args
-                                 (if rev (concat rev "^{commit}") "HEAD")
-                                 "--")))
-      (unless (string-equal str "") str)))
 
   (evil-define-key 'normal 'magit-mode-map
     "zz" #'recenter-top-bottom
@@ -3204,44 +3130,6 @@ Toolings (TODO: move):
     (interactive)
     (message "%s" embark--command))
   ;; (keymap-set minibuffer-mode-map "C-c e" #'prt)
-
-  (progn ;; `find-file' via `embark-become' with CWD text
-    (defun my-embark-become-prepend-default-dir (orig-fun command input)
-      "Prepend default-directory to INPUT when COMMAND is file-related."
-      (if (and (memq command '(find-file find-file-other-window
-                                         find-file-other-frame find-file-literally))
-               (file-name-as-directory default-directory)
-               (not (string-prefix-p (expand-file-name default-directory)
-                                     (expand-file-name input))))
-          (funcall orig-fun command (expand-file-name input default-directory))
-        (funcall orig-fun command input)))
-
-    ;; (defun my-embark-become-prepend-default-dir (orig-fun command input)
-    ;;   "Prepend default-directory to INPUT when COMMAND is file-related."
-    ;;   (if (and (memq command '(find-file find-file-other-window
-    ;;                                      find-file-other-frame find-file-literally))
-    ;;            default-directory
-    ;;            (not (string-prefix-p (expand-file-name default-directory)
-    ;;                                  (expand-file-name input))))
-    ;;       (let ((dir (file-name-as-directory default-directory)))
-    ;;         (funcall orig-fun command (expand-file-name input dir)))
-    ;;     (funcall orig-fun command input)))
-
-    (progn ;; Show full path in `find-file' after `embark-become'
-      (defun my-embark-become-prepend-default-dir (orig-fun command input)
-        "Prepend default-directory to INPUT when COMMAND is file-related."
-        (if (and (memq command '(find-file find-file-other-window
-                                           find-file-other-frame find-file-literally))
-                 (not (string-prefix-p (expand-file-name default-directory)
-                                       (expand-file-name input))))
-            (let ((dir-with-slash (file-name-as-directory default-directory)))
-              (if (equal input "")
-                  (funcall orig-fun command dir-with-slash)
-                (funcall orig-fun command (expand-file-name input dir-with-slash))))
-          (funcall orig-fun command input)))
-
-      (advice-add 'embark--become-command :around
-                  #'my-embark-become-prepend-default-dir)))
 
   ;; Project root
   (setq consult-project-function
