@@ -51,18 +51,22 @@
 
 (defun toy/test-show (rev strict)
   "Open REV and check the queries; with STRICT, every query but the diff is prefetched."
-  (dolist (entry (magit--revision-prefetch rev))
-    (let ((real (let ((magit--git-prefetch nil))
-                  (with-temp-buffer (magit-process-git t (car entry)) (buffer-string)))))
-      (unless (equal real (cdr entry))
-        (toy/test-fail "%s: %S\n  git:      %S\n  prefetch: %S" rev (car entry) real (cdr entry)))))
+  (maphash (pcase-lambda (`(,dir . ,args) `(,_ ,out ,_))
+             (let ((real (let ((magit--git-prefetch nil)
+                               (default-directory dir))
+                           (with-temp-buffer (magit-process-git t args) (buffer-string)))))
+               (unless (equal real out)
+                 (toy/test-fail "%s: %S\n  git:      %S\n  prefetch: %S" rev args real out))))
+           (magit--revision-prefetch rev))
   (let (asked misses prefetched)
     (cl-letf* ((process-git (symbol-function 'magit-process-git))
                ((symbol-function 'magit-process-git)
                 (lambda (destination &rest args)
                   (let ((args (flatten-tree args)))
                     (setq prefetched magit--git-prefetch)
-                    (cond ((assoc args magit--git-prefetch) (push args asked))
+                    (cond ((and magit--git-prefetch
+                                (gethash (cons default-directory args) magit--git-prefetch))
+                           (push args asked))
                           ((not (or (equal (car args) "show")
                                     (equal (take 2 args) '("log" "--no-walk=unsorted"))
                                     (member args '(("rev-parse" "--show-toplevel")
@@ -72,9 +76,12 @@
       (magit-show-commit rev))
     (unless prefetched
       (toy/test-fail "%s: nothing prefetched" rev))
-    (dolist (entry prefetched)
-      (unless (member (car entry) asked)
-        (toy/test-fail "%s: prefetched, but no query asks: git %s" rev (string-join (car entry) " "))))
+    (when prefetched
+      (maphash (pcase-lambda (`(,_ . ,args) _)
+                 (unless (member args asked)
+                   (toy/test-fail "%s: prefetched, but no query asks: git %s"
+                                  rev (string-join args " "))))
+               prefetched))
     (when strict
       (dolist (args (nreverse misses))
         (toy/test-fail "%s: not prefetched: git %s" rev (string-join args " "))))

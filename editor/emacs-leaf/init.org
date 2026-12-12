@@ -4720,29 +4720,12 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 ;; perf: run all the git queries of a status, log or diff buffer at once, as it asked them last
 ;; time in that directory, instead of Magit's one at a time (~40 for a status buffer: 0.14 s →
 ;; 0.04 s; 0.25 s → 0.08 s in nixpkgs). Revision buffers keep the patch's single `git log'.
-(defvar toy/magit-replay nil
-  "Table of (DIRECTORY . ARGS) to the (EXIT STDOUT STDERR) of git, answering those queries.")
-(defvar toy/magit-recorded nil
-  "The git queries asked so far, as (DIRECTORY . ARGS), when non-nil, last first.")
-
-(with-eval-after-load 'magit-process
-  (define-advice magit-process-git (:around (fn destination &rest args) toy/replay)
-    (let ((key (cons default-directory (flatten-tree args))))
-      (when toy/magit-recorded
-        (push key (cdr toy/magit-recorded)))
-      (if-let* ((hit (and toy/magit-replay (gethash key toy/magit-replay)))
-                ;; Where stderr goes nowhere, or there was none
-                (_(or (null destination)
-                      (equal destination '(t nil))
-                      (and (or (eq destination t) (eq (car-safe destination) t))
-                           (equal (nth 2 hit) "")))))
-          (progn (when destination
-                   (insert (nth 1 hit)))
-                 (car hit))
-        (apply fn destination args)))))
+;; Declared so that `let' binds them dynamically even when compiled without the patched Magit
+(defvar magit--git-prefetch)
+(defvar magit--git-asked)
 
 (defun toy/magit-prefetch (keys)
-  "Run the git queries KEYS at once and return a table for `toy/magit-replay'.
+  "Run the git queries KEYS at once and return a table for `magit--git-prefetch'.
 A query still running after a second is left out."
   (let ((table (make-hash-table :test 'equal))
         (process-environment (magit-process-environment))
@@ -4792,10 +4775,10 @@ A query still running after a second is left out."
                      (ignore-errors (read (current-buffer))))))
          (id (cons kind default-directory))
          (keys (alist-get id all nil nil #'equal))
-         (toy/magit-replay (and keys (toy/magit-prefetch keys)))
-         (toy/magit-recorded (list nil)))
+         (magit--git-prefetch (and keys (toy/magit-prefetch keys)))
+         (magit--git-asked (list nil)))
     (prog1 (funcall fn)
-      (let ((asked (delete-dups (reverse (cdr toy/magit-recorded)))))
+      (let ((asked (delete-dups (reverse (cdr magit--git-asked)))))
         (unless (equal asked keys)
           (make-directory (file-name-directory file) t)
           (with-temp-file file
@@ -4805,7 +4788,7 @@ A query still running after a second is left out."
 
 (defun toy/magit-replaying (kind fn &rest args)
   "Apply FN to ARGS replaying KIND, unless a replay already covers it."
-  (if toy/magit-recorded
+  (if magit--git-asked
       (apply fn args)
     (toy/magit-call-replaying kind (lambda () (apply fn args)))))
 
