@@ -32,8 +32,8 @@ The first buffer of a mode pays for loading it and compiling its tree-sitter que
                 ((symbol-function 'envrc-mode) #'ignore))
         (with-demoted-errors "ep: warming %S" (set-auto-mode))))))
 
-;; What opening a first file, dired or magit would load
-(toy/defer-require 'nerd-icons 'nerd-icons-dired 'org 'magit 'vc-git)
+;; What opening a first file, dired or magit would load, and what the first terminal frame does
+(toy/defer-require 'nerd-icons 'nerd-icons-dired 'org 'magit 'vc-git 'term/xterm 'term/tmux)
 (dolist (name ep-warm-files)
   (toy/deferred-add (lambda () (ep--warm name)) 'queue))
 (toy/lsp-load t #'ep--join-pool)
