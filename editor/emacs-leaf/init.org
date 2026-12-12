@@ -1949,33 +1949,72 @@ FIXME: Not working under Evil
 
 Hooks call =toy/lsp-deferred= instead of =lsp-deferred=. It is defined outside the leaf, whose =:after evil= would define it only after the first frame. Advice can't do this: advice on an autoload waits for the real definition.
 
-The first call loads lsp-mode, its ~150 client libraries and lsp-ui a body per library: in one go, as =lsp= does, they freeze input for ~1.5s.
+The first call loads lsp-mode and the buffer's client libraries a body per library, starts the server, and loads lsp-ui and flycheck while the server initializes: in one go, as =lsp= does, they freeze input for ~1.5s. =lsp= would load all ~150 client libraries (~0.7s), so each mode names its own in =toy/lsp-mode-clients=; a mode without an entry loads them all.
 
 #+BEGIN_SRC elisp
 (defvar toy/lsp-loaded nil)
 
-(defun toy/lsp-load (&optional then)
-  "Load lsp-mode and what it needs a library at a time, then call THEN."
+(defvar toy/lsp-mode-clients
+  '((c-ts-base-mode lsp-clangd lsp-semgrep)
+    (haskell-mode lsp-haskell)
+    (haskell-literate-mode lsp-haskell)
+    (rust-mode lsp-rust lsp-semgrep)
+    (nix-ts-mode lsp-nix)
+    (python-base-mode lsp-pyls lsp-pylsp lsp-python-ty lsp-ruff lsp-semgrep)
+    (typescript-ts-base-mode lsp-emmet lsp-eslint lsp-graphql lsp-javascript lsp-semgrep)
+    (js-base-mode lsp-eslint lsp-graphql lsp-javascript lsp-semgrep)
+    (vue-mode lsp-eslint lsp-graphql lsp-javascript lsp-semgrep lsp-vetur lsp-volar)
+    (dhall-mode lsp-dhall)
+    (typst-ts-mode lsp-typst)
+    (idris-mode lsp-idris)
+    ;; Registered in this file
+    (koka-mode) (quint-mode) (pkl-mode))
+  "Each mode and the lsp-mode client libraries whose clients can serve it.")
+
+(defun toy/lsp-clients ()
+  "The client libraries of the current buffer's mode, or t for all of them."
+  (if-let* ((entry (seq-find (lambda (entry) (derived-mode-p (car entry))) toy/lsp-mode-clients)))
+      (cdr entry)
+    t))
+
+(defun toy/lsp-require-clients (clients)
+  "Queue CLIENTS, or all of `lsp-client-packages' for t, a body each."
+  (toy/deferred-add (lambda ()
+                      (apply #'toy/defer-require (if (eq clients t) lsp-client-packages clients))
+                      ;; Not to load them all in `lsp'
+                      (setq lsp--client-packages-required t))
+                    'queue))
+
+(defun toy/lsp-load (clients &optional then)
+  "Load lsp-mode and CLIENTS (see `toy/lsp-require-clients') a library at a time, call THEN,
+then load the rest of what lsp-mode uses."
   (toy/defer-require 'epg 'ht 'markdown-mode 'network-stream 'spinner 'xref
                      'lsp-protocol 'lsp-mode)
-  (toy/deferred-add (lambda () (apply #'toy/defer-require lsp-client-packages)) 'queue)
+  (toy/lsp-require-clients clients)
+  (when then (toy/deferred-add then 'queue))
+  ;; The server's reply to `initialize' waits for the queue: Emacs reads process output only
+  ;; once it is idle
   (toy/defer-require 'flycheck 'lsp-ui-sideline 'lsp-ui-peek 'lsp-ui-doc 'lsp-ui
                      'lsp-lens 'lsp-modeline 'lsp-diagnostics)
-  (toy/deferred-add (lambda ()
-                      (setq toy/lsp-loaded t)
-                      ;; `lsp' would look for the clients that aren't installed again (~5ms each)
-                      (setq lsp-client-packages (seq-filter #'featurep lsp-client-packages))
-                      (when then (funcall then)))
-                    'queue))
+  (toy/deferred-add (lambda () (setq toy/lsp-loaded t)) 'queue))
+
+(defun toy/lsp--start (buf)
+  (when (buffer-live-p buf)
+    (with-current-buffer buf
+      ;; `lsp-deferred' would wait for idle time, after the rest of the queue
+      (if (get-buffer-window buf t) (lsp) (lsp-deferred)))))
 
 (defun toy/lsp-deferred ()
   "Like `lsp-deferred', but load what it needs a library at a time the first time."
-  (if toy/lsp-loaded
-      (lsp-deferred)
-    (let ((buf (current-buffer)))
-      (toy/lsp-load (lambda ()
-                      (when (buffer-live-p buf)
-                        (with-current-buffer buf (lsp-deferred))))))))
+  (let ((buf (current-buffer))
+        (clients (toy/lsp-clients)))
+    (cond
+     ((not toy/lsp-loaded)
+      (toy/lsp-load clients (lambda () (toy/lsp--start buf))))
+     ((or (eq clients t) (seq-remove #'featurep clients))
+      (toy/lsp-require-clients clients)
+      (toy/deferred-add (lambda () (toy/lsp--start buf)) 'queue))
+     (t (lsp-deferred)))))
 #+END_SRC
 
 #+BEGIN_SRC elisp

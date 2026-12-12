@@ -33,7 +33,7 @@ The first buffer of a mode pays for loading it and compiling its tree-sitter que
 (toy/defer-require 'nerd-icons 'nerd-icons-dired 'org 'magit 'vc-git)
 (dolist (name ep-warm-files)
   (toy/deferred-add (lambda () (ep--warm name)) 'queue))
-(toy/lsp-load #'ep--join-pool)
+(toy/lsp-load t #'ep--join-pool)
 
 (defun ep-quit ()
   "Quit without running `kill-emacs-hook': an idle daemon has no state worth saving, and its
