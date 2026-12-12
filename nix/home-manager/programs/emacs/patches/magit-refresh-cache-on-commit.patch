@@ -7,9 +7,42 @@ about 20 before opening a commit sets up its buffer, and as many before a status
 buffer that `magit-status-setup-buffer' sets up directly. Binding the cache in those
 entry points, as `magit-refresh' and `magit-status' do, reuses the answers.
 
+A revision buffer still asks git for its oid, parents, refs, headers, message and
+the summaries of its parents one process at a time: `magit-show-commit' asks one
+`git log' for all of them, and `magit-process-git' answers those queries from it.
+
 --- a/lisp/magit-process.el
 +++ b/lisp/magit-process.el
-@@ -659,18 +659,19 @@
+@@ -519,16 +519,24 @@
+        (apply #'magit-process-file program nil process-buf nil args))
+      process-buf (current-buffer) default-directory section)))
+ 
++(defvar magit--git-prefetch nil
++  "Alist of git arguments and the output that answers them without running git.")
++
+ (defun magit-process-git (destination &rest args)
+   "Call Git synchronously in a separate process, returning its exit code.
+ DESTINATION specifies how to handle the output, like for
+ `call-process', except that file handlers are supported.
+ Enable Cygwin's \"noglob\" option during the call and
+ ensure unix eol conversion."
+-  (apply #'magit-process-file
+-         (magit-git-executable)
+-         nil destination nil
+-         (magit-process-git-arguments args)))
++  (if-let ((hit (and magit--git-prefetch
++                     (assoc (flatten-tree args) magit--git-prefetch))))
++      (progn (when (or (eq destination t) (eq (car-safe destination) t))
++               (insert (cdr hit)))
++             0)
++    (apply #'magit-process-file
++           (magit-git-executable)
++           nil destination nil
++           (magit-process-git-arguments args))))
+ 
+ (defun magit-process-file (process &optional infile buffer display &rest args)
+   "Process files synchronously in a separate process.
+@@ -659,18 +667,19 @@
  and still alive), as well as the respective Magit status buffer.
  
  See `magit-start-process' and `with-editor' for more information."
@@ -259,7 +292,22 @@ entry points, as `magit-refresh' and `magit-status' do, reuses the answers.
    "Auxiliary minor mode used when editing Git commit messages.
 --- a/lisp/magit-diff.el
 +++ b/lisp/magit-diff.el
-@@ -1594,34 +1594,36 @@
+@@ -1577,6 +1577,14 @@
+                         magit-buffer-log-files)
+                  diff-files))))
+ 
++(defun magit--show-commit-cache ()
++  "Return a new `magit--refresh-cache' that knows a Magit buffer's toplevel."
++  (cons (cons 0 0)
++        ;; A Magit buffer is set up in its toplevel
++        (and magit--default-directory
++             (equal default-directory magit--default-directory)
++             (list (cons (cons default-directory 'magit-toplevel) default-directory)))))
++
+ ;;;###autoload
+ (defun magit-show-commit (rev &optional args files module)
+   "Visit the revision at point in another buffer.
+@@ -1594,34 +1602,38 @@
  after readings its docstring, to make sure you are can live with
  the trade-offs."
    (interactive
@@ -274,19 +322,7 @@ entry points, as `magit-refresh' and `magit-status' do, reuses the answers.
 -            files
 -            (and mcommit
 -                 (magit-section-parent-value (magit-current-section))))))
--  (require 'magit)
--  (let* ((file (magit-file-relative-name))
--         (line (and file (line-number-at-pos))))
--    (magit-with-toplevel
--      (when module
--        (setq default-directory
--              (expand-file-name (file-name-as-directory module))))
--      (unless (magit-commit-oid rev t)
--        (user-error "%s cannot be dereferenced as a commit" rev))
--      (when file
--        (save-buffer))
--      (let ((buf (magit-revision-setup-buffer rev args files)))
-+    (let ((magit--refresh-cache (list (cons 0 0))))
++    (let ((magit--refresh-cache (magit--show-commit-cache)))
 +      (pcase-let* ((mcommit (magit-section-value-if 'module-commit))
 +                   (atpoint (or mcommit
 +                                (magit-thing-at-point 'git-revision t)
@@ -298,14 +334,27 @@ entry points, as `magit-refresh' and `magit-status' do, reuses the answers.
 +              files
 +              (and mcommit
 +                   (magit-section-parent-value (magit-current-section)))))))
-+  (require 'magit)
-+  (let ((magit--refresh-cache (or magit--refresh-cache (list (cons 0 0)))))
+   (require 'magit)
+-  (let* ((file (magit-file-relative-name))
+-         (line (and file (line-number-at-pos))))
+-    (magit-with-toplevel
+-      (when module
+-        (setq default-directory
+-              (expand-file-name (file-name-as-directory module))))
+-      (unless (magit-commit-oid rev t)
+-        (user-error "%s cannot be dereferenced as a commit" rev))
+-      (when file
+-        (save-buffer))
+-      (let ((buf (magit-revision-setup-buffer rev args files)))
++  (let ((magit--refresh-cache (or magit--refresh-cache (magit--show-commit-cache)))
++        (magit--git-prefetch nil))
 +    (let* ((file (magit-file-relative-name))
 +           (line (and file (line-number-at-pos))))
 +      (magit-with-toplevel
 +        (when module
 +          (setq default-directory
 +                (expand-file-name (file-name-as-directory module))))
++        (setq magit--git-prefetch (magit--revision-prefetch rev))
 +        (unless (magit-commit-oid rev t)
 +          (user-error "%s cannot be dereferenced as a commit" rev))
          (when file
@@ -323,6 +372,53 @@ entry points, as `magit-refresh' and `magit-status' do, reuses the answers.
  
  ;;;###autoload
  (defun magit-show-commit-removing-file (file &optional args)
+@@ -3053,6 +3065,46 @@
+ (put 'magit-revision-mode 'magit-diff-default-arguments
+      '("--stat" "--no-ext-diff"))
+ 
++;; One git process instead of one per query: the oid, parents, refs, headers, message and
++;; the summaries of the parents
++(defun magit--revision-prefetch (rev)
++  "Return what `magit--git-prefetch' needs to answer a revision buffer for REV."
++  (and-let* ((_(not (string-prefix-p ":/" rev)))
++             (commit (concat rev "^{commit}"))
++             (out (magit--with-temp-process-buffer
++                    (and (zerop (magit-process-git
++                                 t "log" "--no-walk=unsorted" "-z" "--decorate=full"
++                                 (concat "--format="
++                                         (string-join (list "%H" "%P" "%D" "%h %s"
++                                                            magit-revision-headers-format
++                                                            "%B")
++                                                      "%x1f"))
++                                 commit (concat commit "^@") "--"))
++                         (buffer-string))))
++             (entries (mapcar (##split-string % "\x1f")
++                              (split-string out "\0" t)))
++             (self (car entries))
++             (_(length= self 6)))
++    (pcase-let ((`(,oid ,parents ,refs ,_ ,headers ,message) self))
++      (append
++       `((("rev-parse" "--verify" ,commit) . ,(concat oid "\n"))
++         (("rev-parse" ,commit) . ,(concat oid "\n"))
++         (("rev-list" "-1" "--parents" ,rev)
++          . ,(concat (string-trim-right (concat oid " " parents)) "\n"))
++         (("log" "--no-walk" "--format=%D" "--decorate=full" ,commit "--")
++          . ,(concat refs "\n"))
++         (("log" "--no-walk" ,(concat "--format=" magit-revision-headers-format) ,commit "--")
++          . ,(concat headers "\n"))
++         (("log" "--no-walk" "--format=%B" ,commit "--") . ,(concat message "\n")))
++       ;; A tag names an object of its own; an abbreviated oid names this commit
++       (and (string-prefix-p rev oid)
++            `((("cat-file" "-t" ,rev) . "commit\n")))
++       (mapcan (pcase-lambda (`(,parent ,_ ,_ ,summary . ,rest))
++                 (and (length= rest 2)
++                      `((("log" "--no-walk" "--format=%h %s" ,(concat parent "^{commit}") "--")
++                         . ,(concat summary "\n")))))
++               (cdr entries))))))
++
+ (defun magit-revision-setup-buffer (rev args files)
+   (magit-setup-buffer #'magit-revision-mode
+       magit-revision-use-dedicated-buffers
 --- a/lisp/magit-status.el
 +++ b/lisp/magit-status.el
 @@ -479,7 +479,8 @@

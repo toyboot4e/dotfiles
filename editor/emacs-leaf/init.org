@@ -1858,7 +1858,25 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
 
   ;; `git describe --long --tags' walks the whole history: 3.5 s in nixpkgs
   (remove-hook 'magit-status-headers-hook #'magit-insert-tags-header)
-  (setopt magit-revision-insert-related-refs-display-alist '((follows . nil) (precedes . nil)))
+  ;; Follows and Precedes run it too; Merged, Contained and notes spawn git while opening a commit
+  (setopt magit-revision-insert-related-refs-display-alist
+          '((follows . nil) (precedes . nil) (merged . nil) (contained . nil)))
+  (remove-hook 'magit-revision-sections-hook #'magit-insert-revision-notes)
+
+  ;; perf: `bug-reference-mode' asks git for the remote URLs of every revision buffer; a
+  ;; remote changing its URL lasts until restart
+  (defvar toy/magit-repository-urls (make-hash-table :test 'equal))
+  (define-advice vc-git-repository-url (:around (fn file-or-dir &rest rest) toy/magit-memo)
+    (if (derived-mode-p 'magit-mode)
+        (let ((key (cons (expand-file-name default-directory) rest)))
+          ;; A missing remote signals an error, which is kept too
+          (pcase (gethash key toy/magit-repository-urls 'none)
+            ('none (puthash key (condition-case err (apply fn file-or-dir rest) (error err))
+                            toy/magit-repository-urls)
+                   (vc-git-repository-url file-or-dir (car rest)))
+            ((and (pred consp) err) (signal (car err) (cdr err)))
+            (url url)))
+      (apply fn file-or-dir rest)))
 
   (evil-define-key 'normal 'magit-mode-map
     "zz" #'recenter-top-bottom
