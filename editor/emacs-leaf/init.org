@@ -4717,8 +4717,9 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 *** Magit bindings
 
 #+BEGIN_SRC elisp
-;; perf: Magit asks git one query at a time, ~40 for a status buffer (0.14 s; 0.25 s in nixpkgs).
-;; Remember which a buffer asked in a directory, and next time run them all at once first.
+;; perf: run all the git queries of a status, log or diff buffer at once, as it asked them last
+;; time in that directory, instead of Magit's one at a time (~40 for a status buffer: 0.14 s →
+;; 0.04 s; 0.25 s → 0.08 s in nixpkgs). Revision buffers keep the patch's single `git log'.
 (defvar toy/magit-replay nil
   "Table of (DIRECTORY . ARGS) to the (EXIT STDOUT STDERR) of git, answering those queries.")
 (defvar toy/magit-recorded nil
@@ -4802,12 +4803,42 @@ A query still running after a second is left out."
               (prin1 (seq-take (cons (cons id asked) (assoc-delete-all id all)) 64)
                      (current-buffer)))))))))
 
+(defun toy/magit-replaying (kind fn &rest args)
+  "Apply FN to ARGS replaying KIND, unless a replay already covers it."
+  (if toy/magit-recorded
+      (apply fn args)
+    (toy/magit-call-replaying kind (lambda () (apply fn args)))))
+
+(with-eval-after-load 'magit-status
+  (define-advice magit-status-setup-buffer (:around (fn &rest args) toy/replay)
+    (apply #'toy/magit-replaying '(magit-status-mode) fn args)))
+
+(with-eval-after-load 'magit-log
+  (define-advice magit-log-setup-buffer (:around (fn revs args files &rest rest) toy/replay)
+    (apply #'toy/magit-replaying (list 'magit-log-mode revs args files) fn revs args files rest)))
+
+(with-eval-after-load 'magit-diff
+  (define-advice magit-diff-setup-buffer (:around (fn range typearg args files &rest rest) toy/replay)
+    (apply #'toy/magit-replaying (list 'magit-diff-mode range typearg args files)
+           fn range typearg args files rest)))
+
+;; `gr' and the refreshes after staging, committing and the like
+(with-eval-after-load 'magit-mode
+  (define-advice magit-refresh-buffer (:around (fn &rest args) toy/replay)
+    (if (and (derived-mode-p 'magit-status-mode 'magit-log-mode 'magit-diff-mode)
+             (not (derived-mode-p 'magit-revision-mode)))
+        (apply #'toy/magit-replaying
+               (list major-mode (magit-buffer-value) (bound-and-true-p magit-buffer-log-args)
+                     (bound-and-true-p magit-buffer-diff-args) 'refresh)
+               fn args)
+      (apply fn args))))
+
 ;; open magit in the full frame
 (defun toy/magit-frame ()
   (interactive)
   (require 'magit)
   (dlet ((magit-display-buffer-function #'magit-display-buffer-fullframe-status-v1))
-    (toy/magit-call-replaying 'status #'magit-status-setup-buffer)))
+    (magit-status-setup-buffer)))
 
 (defvar-local toy/magit-status-timer nil)
 
@@ -4819,8 +4850,7 @@ A query still running after a second is left out."
   (let ((magit--refresh-cache (list (cons 0 0))))
     (dlet ((magit-display-buffer-function
             (lambda (buffer) (display-buffer buffer '(magit--display-buffer-fullframe)))))
-      (toy/magit-call-replaying
-       'log (lambda () (apply #'magit-log-current (magit-log-arguments))))))
+      (apply #'magit-log-current (magit-log-arguments))))
   ;; perf: the status buffer takes longer than the log (0.15–0.6 s): set it up once the log is
   ;; drawn
   (let ((log (window-buffer)))
