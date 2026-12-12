@@ -866,7 +866,7 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
       "za" #'magit-section-toggle
       "zm" #'magit-section-show-level-2
       "C-c C-u" #'magit-section-up
-      (kbd "Tab") #'magit-section-toggle
+      (kbd "TAB") #'magit-section-toggle
       (kbd "z RET") #'evil-scroll-line-to-top
       (kbd "SPC RET") #'magit-diff-visit-worktree-file-other-window)
     (evil-define-key 'normal git-rebase-mode-map
