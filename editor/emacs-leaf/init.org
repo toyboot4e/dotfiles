@@ -2231,7 +2231,26 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
   ;; perf: what the setter of `treesit-enabled-modes' does: customizing it loads treesit (~20ms)
   (dolist (remap treesit-major-mode-remap-alist)
     (when (memq (cdr remap) treesit-enabled-modes)
-      (add-to-list 'major-mode-remap-alist remap))))
+      (add-to-list 'major-mode-remap-alist remap)))
+  ;; perf: every grammar load (each parser, each check below) tries the paths in order, and
+  ;; dlopen of a missing file is slow on macOS. no-littering puts its empty grammar folder
+  ;; first; after the Nix one it's still where `treesit-install-language-grammar' writes.
+  (with-eval-after-load 'treesit
+    (let ((dir (no-littering-expand-var-file-name "treesit/")))
+      (when (member dir treesit-extra-load-path)
+        (setq treesit-extra-load-path
+              (append (delete dir treesit-extra-load-path) (list dir))))))
+  ;; perf: each -ts-mode buffer asks this twice, and each answer loads the grammar again, so
+  ;; opening many files at once froze for ~50ms a file. Only found grammars are cached, so a
+  ;; grammar installed later is still seen.
+  (defvar toy/treesit-available nil)
+  (define-advice treesit-language-available-p (:around (fn lang &optional detail) toy/cache)
+    (if (memq lang toy/treesit-available)
+        (if detail '(t) t)
+      (let ((found (funcall fn lang detail)))
+        ;; With DETAIL, found is (t) or (nil . REASON)
+        (when (if detail (car found) found) (push lang toy/treesit-available))
+        found))))
 #+END_SRC
 
 ** Vue
