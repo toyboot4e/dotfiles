@@ -1511,6 +1511,11 @@ Easy motion style jump.
   (diff-hl-flydiff-mode)
   ;; perf: run the diff in an asynchronous process rather than blocking (Emacs 31 and later)
   (setopt diff-hl-update-async t)
+  ;; Start diff-hl's processes on pipes: an async diff runs through `shell-file-name', fish,
+  ;; whose `diff' adds --color=auto, and on a pty its colored hunks parse as no changes
+  (define-advice diff-hl-changes (:around (fn &rest args) toy/pipe)
+    (let ((process-connection-type nil))
+      (apply fn args)))
   (defvar toy/diff-hl-refresh-interval 3
     "Minimum seconds between two `vc-refresh-state' calls per buffer.")
   (defun toy/diff-hl-stamp ()
