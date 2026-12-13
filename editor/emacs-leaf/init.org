@@ -8,10 +8,17 @@
 
 This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
 
+You can run my Emacs with Nix Flake:
+
+#+BEGIN_SRC sh
+nix run github:toyboot4e/dotfiles#emacs -- -nw
+#+END_SRC
+
 ** Other files
 
-- [[./early-init.el]]
-- [[./tempel-snippets.el]]
+- [[../../nix/home-manager/programs/emacs][home-manager/programs/emacs]]: Nix setting and patches for the Emacs packages
+- [[./early-init.el]]: early initialization file
+- [[./tempel-snippets.el]]: snippets for [[https://github.com/minad/tempel][minad/tempel]]
 
 * Basics
 

@@ -1,0 +1,10 @@
+* Emacs
+
+This directory contains a home-manager modules for Emacs with patches for Emacs packages.
+
+You can run my Emacs with Nix Flake:
+
+#+BEGIN_SRC sh
+nix run github:toyboot4e/dotfiles#emacs -- -nw
+#+END_SRC
+
