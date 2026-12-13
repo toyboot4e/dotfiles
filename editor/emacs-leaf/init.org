@@ -5176,13 +5176,23 @@ wait $sleep
              (save-match-data
                (and (string-match with-editor-sleeping-editor-regexp string)
                     (string-match-p git-commit-filename-regexp (match-string 2 string)))))
-        (progn
+        (let (usage)
           ;; Answered before git staged with `--all' or a hook changed the index, the queries
           ;; would see the index as it was
           (unless (equal (toy/magit-index-identity) toy/magit-ahead-index)
             (toy/magit-ahead-drop))
-          (prog1 (toy/magit-replaying (list 'git-commit toy/magit-commit-command) fn process string)
-            (toy/magit-ahead-drop)))
+          ;; Show the usage at once, after the diff, rather than by with-editor's 50 ms timer,
+          ;; which waits out a message of emacsclient's; hide the messages before it, each a
+          ;; redisplay
+          (prog1 (cl-letf (((symbol-function 'with-editor-usage-message)
+                            (lambda () (setq usage (current-buffer)))))
+                   (let ((inhibit-message t))
+                     (toy/magit-replaying (list 'git-commit toy/magit-commit-command)
+                                          fn process string)))
+            (toy/magit-ahead-drop)
+            (when (buffer-live-p usage)
+              (with-current-buffer usage
+                (message "%s" (substitute-command-keys with-editor-usage-message))))))
       (funcall fn process string))))
 
 ;; open magit in the full frame
