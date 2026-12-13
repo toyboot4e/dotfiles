@@ -1892,10 +1892,10 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
   (remove-hook 'magit-revision-sections-hook #'magit-insert-revision-notes)
 
   ;; perf: remember the remote URLs of each repository, which `bug-reference-mode' asks git
-  ;; for in every revision buffer
+  ;; for in every revision and commit message buffer
   (defvar toy/magit-repository-urls (make-hash-table :test 'equal))
   (define-advice vc-git-repository-url (:around (fn file-or-dir &rest rest) toy/magit-memo)
-    (if (derived-mode-p 'magit-mode)
+    (if (or (derived-mode-p 'magit-mode) (bound-and-true-p git-commit-mode))
         (let ((key (cons (expand-file-name default-directory) rest)))
           ;; Keep the error of a missing remote too
           (pcase (gethash key toy/magit-repository-urls 'none)
@@ -4837,6 +4837,30 @@ A query still running after a second is left out."
                      (bound-and-true-p magit-buffer-diff-args) 'refresh)
                fn args)
       (apply fn args))))
+
+;; perf: a commit asks git ~20 queries one at a time, in two halves: the command before it starts
+;; `git commit', and the emacsclient request that visits the message and shows the diff. Replay
+;; each half at once (0.125 s → 0.058 s to show the message and its diff)
+(defvar toy/magit-commit-command nil
+  "The Magit command that started the last commit, which the message buffer's queries depend on.")
+
+(with-eval-after-load 'magit-commit
+  (dolist (command '(magit-commit-create magit-commit-amend magit-commit-extend
+                     magit-commit-reword))
+    (advice-add command :around
+                (lambda (fn &rest args)
+                  (setq toy/magit-commit-command command)
+                  (apply #'toy/magit-replaying (list 'commit command) fn args))
+                '((name . toy/replay)))))
+
+(with-eval-after-load 'server
+  (define-advice server-execute (:around (fn proc files &rest rest) toy/replay)
+    (if (and (featurep 'git-commit)
+             (seq-some (pcase-lambda (`(,file . ,_)) (string-match-p git-commit-filename-regexp file))
+                       files))
+        (apply #'toy/magit-replaying (list 'git-commit toy/magit-commit-command)
+               fn proc files rest)
+      (apply fn proc files rest))))
 
 ;; open magit in the full frame
 (defun toy/magit-frame ()
