@@ -2,9 +2,10 @@
 
 ;; Evaluates the forms `moments.ts' asks for at moments of startup, and writes their printed
 ;; values. Spec: $TOY_EMACS_PROBE_SPEC, a JSON object
-;;   {"evals": [{"id": ID, "at": MOMENT, "form": FORM}], "instrument": [NAME]}
+;;   {"evals": [{"id": ID, "at": MOMENT, "form": FORM}], "instrument": [NAME], "keep": BOOL}
 ;; Output: $TOY_EMACS_PROBE_OUT, a JSON object mapping each ID to {"value": PRINTED}
-;; or {"error": MESSAGE}. An ID whose moment never comes is left out.
+;; or {"error": MESSAGE}. An ID whose moment never comes is left out. Emacs exits once it
+;; writes them, unless keep is true.
 ;;
 ;; Moments: init (end of `after-init-hook'), setup (end of `window-setup-hook'),
 ;; first-file-draw (the first redisplay of a window showing a file) and settled (3s after
@@ -107,7 +108,7 @@
 (defconst toy-moments--spec
   (with-temp-buffer
     (insert-file-contents (getenv "TOY_EMACS_PROBE_SPEC"))
-    (json-parse-buffer :object-type 'alist :array-type 'list)))
+    (json-parse-buffer :object-type 'alist :array-type 'list :false-object nil)))
 
 (defconst toy-moments--evals (alist-get 'evals toy-moments--spec))
 (defvar toy-moments--pending (delete-dups (mapcar (lambda (e) (alist-get 'at e)) toy-moments--evals)))
@@ -116,7 +117,8 @@
 (defun toy-moments--finish ()
   (let ((coding-system-for-write 'utf-8))
     (write-region (json-serialize toy-moments--results) nil (getenv "TOY_EMACS_PROBE_OUT") nil 'silent))
-  (kill-emacs))
+  (unless (alist-get 'keep toy-moments--spec)
+    (kill-emacs)))
 
 (defun toy-moments--reach (moment)
   (when (member moment toy-moments--pending)

@@ -65,6 +65,10 @@ bench:
 emacs-bench:
     bun editor/emacs-leaf/test/bench-init.ts
 
+# benchmarks how soon Emacs draws its first frame in a terminal
+emacs-bench-draw:
+    bun editor/emacs-leaf/test/bench-draw.ts
+
 # benchmarks how soon LSP is ready for Haskell, Nix and Rust files
 emacs-bench-lsp:
     bun editor/emacs-leaf/test/bench-lsp.ts

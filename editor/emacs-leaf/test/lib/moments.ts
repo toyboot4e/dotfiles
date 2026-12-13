@@ -19,9 +19,10 @@ export type Check<In extends string = string> = Probe & { in: In };
 const spec = join(tmp, "moments-spec.json");
 const out = join(tmp, "moments-out.json");
 
-// The env that makes Emacs load `moments.el` for `evals`
-export function momentsEnv(evals: Eval[], opts: { instrument?: "processes"[] } = {}): Record<string, string> {
-  writeFileSync(spec, JSON.stringify({ evals, instrument: opts.instrument ?? [] }));
+// The env that makes Emacs load `moments.el` for `evals`. With `keep`, Emacs keeps running
+// after it writes the results.
+export function momentsEnv(evals: Eval[], opts: { instrument?: "processes"[]; keep?: boolean } = {}): Record<string, string> {
+  writeFileSync(spec, JSON.stringify({ evals, instrument: opts.instrument ?? [], keep: opts.keep ?? false }));
   rmSync(out, { force: true });
   return { TOY_EMACS_PROBE: join(import.meta.dir, "moments.el"), TOY_EMACS_PROBE_SPEC: spec, TOY_EMACS_PROBE_OUT: out };
 }
