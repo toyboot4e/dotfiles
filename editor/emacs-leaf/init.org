@@ -5167,8 +5167,71 @@ wait $sleep
               (with-editor-sleeping-editor (or (and (not (file-remote-p default-directory))
                                                     (toy/sleeping-editor))
                                                with-editor-sleeping-editor)))
-          (apply fn args))
+          (let ((process (apply fn args)))
+            (when (processp process)
+              (toy/magit-hook-watch process))
+            process))
       (apply fn args))))
+
+;; Show what a commit's hooks print, such as hk's progress, in a child frame at the bottom while
+;; they run, as a terminal would. It closes as the message buffer opens, and stays up until the
+;; next key if the commit fails
+(declare-function posframe-show "posframe")
+(declare-function posframe-hide "posframe")
+(declare-function posframe-workable-p "posframe")
+
+(defconst toy/magit-hook-buffer " *magit-hooks*")
+(defconst toy/magit-hook-lines 10)
+
+(defun toy/magit-hook-watch (process)
+  (process-put process 'toy/hook-watch t)
+  (with-current-buffer (get-buffer-create toy/magit-hook-buffer)
+    (erase-buffer))
+  (add-function :before (process-filter process) #'toy/magit-hook-output)
+  (add-function :after (process-sentinel process) #'toy/magit-hook-exit))
+
+(defun toy/magit-hook-output (process string)
+  (when (process-get process 'toy/hook-watch)
+    (if (string-match-p "^WITH-EDITOR: " string)
+        (progn (process-put process 'toy/hook-watch nil)
+               (toy/magit-hook-hide))
+      (let ((lines (seq-remove (lambda (line) (or (string-blank-p line)
+                                                  (string-prefix-p "hint: " line)))
+                               (split-string (ansi-color-apply string) "[\r\n]+"))))
+        (when lines
+          (with-current-buffer (get-buffer-create toy/magit-hook-buffer)
+            (goto-char (point-max))
+            (dolist (line lines)
+              (insert (if (bobp) "" "\n") line))
+            (goto-char (point-max))
+            (forward-line (- 1 toy/magit-hook-lines))
+            (delete-region (point-min) (line-beginning-position)))
+          (when (and (require 'posframe nil t) (posframe-workable-p))
+            (posframe-show toy/magit-hook-buffer
+                           :poshandler #'toy/magit-hook-poshandler
+                           :width (1- (frame-width)) :min-width (1- (frame-width))
+                           :max-height toy/magit-hook-lines
+                           :border-width 1 :lines-truncate t)))))))
+
+(defun toy/magit-hook-poshandler (info)
+  ;; Above the bottom window's mode line. posframe's bottom handlers give a negative y, which
+  ;; counts from the bottom on a GUI but puts the frame above a tty's screen
+  (cons 0 (- (plist-get info :parent-frame-height) (plist-get info :posframe-height)
+             (plist-get info :mode-line-height) (plist-get info :minibuffer-height)
+             1)))                               ; the bottom border
+
+(defun toy/magit-hook-exit (process _event)
+  (when (and (memq (process-status process) '(exit signal))
+             (process-get process 'toy/hook-watch))
+    (process-put process 'toy/hook-watch nil)
+    (if (zerop (process-exit-status process))
+        (toy/magit-hook-hide)
+      (add-hook 'pre-command-hook #'toy/magit-hook-hide))))
+
+(defun toy/magit-hook-hide ()
+  (remove-hook 'pre-command-hook #'toy/magit-hook-hide)
+  (when (and (featurep 'posframe) (get-buffer toy/magit-hook-buffer))
+    (posframe-hide toy/magit-hook-buffer)))
 
 (with-eval-after-load 'with-editor
   (define-advice with-editor-sleeping-editor-filter (:around (fn process string) toy/replay)
