@@ -1955,9 +1955,9 @@ Draw the log graph with box-drawing glyphs like lazygit: =◯= commits, =⏣= me
 #+BEGIN_SRC elisp
 (with-eval-after-load 'magit-log
   (defvar toy/magit-log-graph-chars
-    '((?* . ?◯) (?| . ?│) (?/ . ?╱) (?\\ . ?╲) (?_ . ?─) (?- . ?─) (?. . ?╮) (?o . ?○))
+    '((?* . "◯") (?| . "│") (?/ . "╱") (?\\ . "╲") (?_ . "─") (?- . "─") (?. . "╮") (?o . "○"))
     "ASCII glyphs of `git log --graph' and what log buffers show in their place.")
-  (defvar toy/magit-log-graph-merge-char ?⏣)
+  (defvar toy/magit-log-graph-merge-char "⏣")
 
   (defvar toy/magit-log--graph-pending nil)
 
@@ -1999,7 +1999,7 @@ Draw the log graph with box-drawing glyphs like lazygit: =◯= commits, =⏣= me
                         (alist-get c toy/magit-log-graph-chars))))
             (when new
               (goto-char (1+ pos))
-              (insert (apply #'propertize (string new) (text-properties-at pos)))
+              (insert (apply #'propertize new (text-properties-at pos)))
               (delete-region pos (1+ pos))))
           (setq pos (1+ pos)))))))
 #+END_SRC
@@ -4877,14 +4877,32 @@ A query still running after a second is left out."
 
 (defvar toy/magit-ahead nil
   "The jobs of git queries started ahead of the replays that ask them.")
+(defvar toy/magit-ahead-table nil
+  "The answers of `toy/magit-ahead' collected so far.")
+(defvar toy/magit-ahead-commands nil
+  "The commands that may use the answers of `toy/magit-ahead'; any other drops them.")
 
 (defun toy/magit-ahead-drop ()
   (toy/magit-prefetch-kill toy/magit-ahead)
-  (setq toy/magit-ahead nil))
+  (setq toy/magit-ahead nil toy/magit-ahead-table nil)
+  (remove-hook 'pre-command-hook #'toy/magit-ahead-check))
 
-(defun toy/magit-replay-ahead (ids)
+(defun toy/magit-ahead-check ()
+  ;; Another command, such as staging after quitting a menu, may change what git would answer
+  (unless (memq this-command toy/magit-ahead-commands)
+    (toy/magit-ahead-drop)))
+
+(defun toy/magit-ahead-answers ()
+  "Return the answers of `toy/magit-ahead', waiting for those still running."
+  (when toy/magit-ahead
+    (setq toy/magit-ahead-table (toy/magit-prefetch-collect toy/magit-ahead toy/magit-ahead-table)
+          toy/magit-ahead nil))
+  toy/magit-ahead-table)
+
+(defun toy/magit-replay-ahead (ids &optional commands)
   "Start the git queries that each of IDS, a (KIND . DIRECTORY), last asked, for replays to come.
-They take no optional lock, such as the index lock that a starting `git commit' wants."
+Their answers serve until a command other than COMMANDS runs, or for 5 seconds. They take no
+optional lock, such as the index lock that a starting `git commit' wants."
   (toy/magit-ahead-drop)
   (let* ((all (toy/magit-replay-read))
          (keys (seq-remove (lambda (key) (member "update-index" (cdr key)))
@@ -4894,7 +4912,8 @@ They take no optional lock, such as the index lock that a starting `git commit' 
     (when keys
       (let ((process-environment (cons "GIT_OPTIONAL_LOCKS=0" process-environment)))
         (setq toy/magit-ahead (toy/magit-prefetch-start keys)))
-      ;; The replays may never come, as when the command is never run
+      (setq toy/magit-ahead-commands commands)
+      (add-hook 'pre-command-hook #'toy/magit-ahead-check)
       (let ((ahead toy/magit-ahead))
         (run-with-timer 5 nil (lambda () (when (eq toy/magit-ahead ahead) (toy/magit-ahead-drop))))))))
 
@@ -4904,14 +4923,13 @@ They take no optional lock, such as the index lock that a starting `git commit' 
          (all (toy/magit-replay-read))
          (id (cons kind default-directory))
          (keys (alist-get id all nil nil #'equal))
-         (ahead toy/magit-ahead)
+         (ahead (toy/magit-ahead-answers))
          (magit--git-prefetch
           (and keys
-               (let ((table (and ahead (prog1 (toy/magit-prefetch-collect ahead)
-                                         (setq toy/magit-ahead nil)))))
-                 (toy/magit-prefetch-collect
-                  (toy/magit-prefetch-start (seq-remove (lambda (key) (and table (gethash key table))) keys))
-                  table))))
+               (toy/magit-prefetch-collect
+                (toy/magit-prefetch-start (seq-remove (lambda (key) (and ahead (gethash key ahead)))
+                                                      keys))
+                (and ahead (copy-hash-table ahead)))))
          (magit--git-asked (list nil)))
     (prog1 (funcall fn)
       (let ((asked (delete-dups (reverse (cdr magit--git-asked)))))
@@ -4954,9 +4972,8 @@ They take no optional lock, such as the index lock that a starting `git commit' 
 
 ;; perf: a commit asks git ~20 queries one at a time, in two halves: the command before it starts
 ;; `git commit', and the emacsclient request that visits the message and shows the diff. Replay
-;; each half at once (0.125 s → 0.058 s to show the message and its diff), and start the second
-;; half's queries as soon as `git commit' starts, to run while git calls the editor, and the first
-;; half's as soon as the commit menu opens
+;; each half at once (0.125 s → 0.058 s to show the message and its diff), starting both as the
+;; commit menu opens
 (defvar toy/magit-commit-command nil
   "The Magit command that started the last commit, which the message buffer's queries depend on.")
 
@@ -4968,9 +4985,11 @@ They take no optional lock, such as the index lock that a starting `git commit' 
                                         (expand-file-name "hooks" (magit-gitdir)))))
       (magit-git-string "config" "--get-regexp" "^hook\\..*\\.event$" "^pre-commit$")))
 
+(defconst toy/magit-commit-commands
+  '(magit-commit-create magit-commit-amend magit-commit-extend magit-commit-reword))
+
 (with-eval-after-load 'magit-commit
-  (dolist (command '(magit-commit-create magit-commit-amend magit-commit-extend
-                     magit-commit-reword))
+  (dolist (command toy/magit-commit-commands)
     (advice-add command :around
                 (lambda (fn &rest args)
                   (setq toy/magit-commit-command command)
@@ -4979,18 +4998,25 @@ They take no optional lock, such as the index lock that a starting `git commit' 
                            (prog1 (apply fn args)
                              ;; Answered before git stages with `--all' or runs a hook, the
                              ;; queries would see the index as it was
-                             (unless (or (eq command 'magit-commit-extend) ; no editor
-                                         (seq-intersection '("--all" "--include") (car args))
-                                         (toy/magit-pre-commit-hook-p))
-                               (toy/magit-replay-ahead (list (cons (list 'git-commit command) (magit-toplevel)))))))
+                             (cond ((or (eq command 'magit-commit-extend) ; no editor
+                                        (seq-intersection '("--all" "--include") (car args))
+                                        (toy/magit-pre-commit-hook-p))
+                                    (toy/magit-ahead-drop))
+                                   ;; Started without the menu, which runs them ahead
+                                   ((not toy/magit-ahead-table)
+                                    (toy/magit-replay-ahead
+                                     (list (cons (list 'git-commit command) (magit-toplevel))))))))
                          args))
                 '((name . toy/replay))))
+  ;; Both halves' queries, as the menu opens: they are done by the time a command is chosen
   (define-advice magit-commit (:after (&rest _) toy/replay-ahead)
     (when transient--prefix
       (toy/magit-replay-ahead
-       (mapcar (lambda (command) (cons (list 'commit command) default-directory))
-               '(magit-commit-create magit-commit-amend magit-commit-extend
-                 magit-commit-reword))))))
+       (mapcan (lambda (command)
+                 (list (cons (list 'commit command) default-directory)
+                       (cons (list 'git-commit command) default-directory)))
+               toy/magit-commit-commands)
+       toy/magit-commit-commands))))
 
 ;; perf: start `git commit' on a pipe: a pty makes Emacs fork itself (~11 ms) where a pipe spawns
 ;; (~1 ms). A pty only serves passphrase prompts, and commits sign with a key from the SSH agent
@@ -5005,8 +5031,9 @@ They take no optional lock, such as the index lock that a starting `git commit' 
     (if (and (featurep 'git-commit)
              (seq-some (pcase-lambda (`(,file . ,_)) (string-match-p git-commit-filename-regexp file))
                        files))
-        (apply #'toy/magit-replaying (list 'git-commit toy/magit-commit-command)
-               fn proc files rest)
+        (prog1 (apply #'toy/magit-replaying (list 'git-commit toy/magit-commit-command)
+                      fn proc files rest)
+          (toy/magit-ahead-drop))
       (apply fn proc files rest))))
 
 ;; open magit in the full frame
