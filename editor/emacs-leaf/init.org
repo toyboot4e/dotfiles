@@ -2422,12 +2422,13 @@ The visit replays the second half, and shows the usage at once instead of after 
 
 **** Hook output
 
-Show what a commit's hooks print, such as hk's progress, in a child frame at the bottom while they run, as a terminal would. It closes as the message buffer opens, and stays up until the next key if the commit fails.
+Show what a commit's hooks print, such as hk's progress, in a child frame at the center while they run, as a terminal would. It closes as the message buffer opens, and stays up until the next key if the commit fails.
 
 #+BEGIN_SRC elisp
 (declare-function posframe-show "posframe")
 (declare-function posframe-hide "posframe")
 (declare-function posframe-workable-p "posframe")
+(declare-function posframe-poshandler-frame-center "posframe")
 
 (defconst toy/magit-hook-buffer " *magit-hooks*")
 (defconst toy/magit-hook-lines 10)
@@ -2457,17 +2458,11 @@ Show what a commit's hooks print, such as hk's progress, in a child frame at the
             (delete-region (point-min) (line-beginning-position)))
           (when (and (require 'posframe nil t) (posframe-workable-p))
             (posframe-show toy/magit-hook-buffer
-                           :poshandler #'toy/magit-hook-poshandler
-                           :width (1- (frame-width)) :min-width (1- (frame-width))
+                           :poshandler #'posframe-poshandler-frame-center
+                           :width (min 100 (- (frame-width) 4))
+                           :min-width (min 100 (- (frame-width) 4))
                            :max-height toy/magit-hook-lines
                            :border-width 1 :lines-truncate t)))))))
-
-(defun toy/magit-hook-poshandler (info)
-  ;; Above the bottom window's mode line. posframe's bottom handlers give a negative y, which
-  ;; counts from the bottom on a GUI but puts the frame above a tty's screen
-  (cons 0 (- (plist-get info :parent-frame-height) (plist-get info :posframe-height)
-             (plist-get info :mode-line-height) (plist-get info :minibuffer-height)
-             1)))                               ; the bottom border
 
 (defun toy/magit-hook-exit (process _event)
   (when (and (memq (process-status process) '(exit signal))
