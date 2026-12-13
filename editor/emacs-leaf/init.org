@@ -4750,11 +4750,9 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 (defvar magit--git-prefetch)
 (defvar magit--git-asked)
 
-(defun toy/magit-prefetch (keys)
-  "Run the git queries KEYS at once and return a table for `magit--git-prefetch'.
-A query still running after a second is left out."
-  (let ((table (make-hash-table :test 'equal))
-        (process-environment (magit-process-environment))
+(defun toy/magit-prefetch-start (keys)
+  "Start the git queries KEYS at once, returning their jobs for `toy/magit-prefetch-collect'."
+  (let ((process-environment (magit-process-environment))
         (coding (magit--process-coding-system))
         (deadline (+ (float-time) 1))
         jobs)
@@ -4773,6 +4771,19 @@ A query still running after a second is left out."
         (when (member "update-index" (cdr key))
           (while (and (process-live-p proc) (< (float-time) deadline))
             (accept-process-output proc 0.01)))))
+    jobs))
+
+(defun toy/magit-prefetch-kill (jobs)
+  (pcase-dolist (`(,_ ,proc ,err) jobs)
+    (dolist (process (list proc err))
+      (delete-process process)
+      (kill-buffer (process-buffer process)))))
+
+(defun toy/magit-prefetch-collect (jobs &optional table)
+  "Wait for JOBS and add their answers to TABLE, or to a new table for `magit--git-prefetch'.
+A query still running after a second is left out."
+  (let ((table (or table (make-hash-table :test 'equal)))
+        (deadline (+ (float-time) 1)))
     (while (and (< (float-time) deadline)
                 (seq-some (pcase-lambda (`(,_ ,proc ,err))
                             (or (process-live-p proc) (process-live-p err)))
@@ -4783,25 +4794,57 @@ A query still running after a second is left out."
         (puthash key (list (process-exit-status proc)
                            (with-current-buffer (process-buffer proc) (buffer-string))
                            (with-current-buffer (process-buffer err) (buffer-string)))
-                 table))
-      (dolist (process (list proc err))
-        (delete-process process)
-        (kill-buffer (process-buffer process))))
+                 table)))
+    (toy/magit-prefetch-kill jobs)
     table))
 
 (defun toy/magit-replay-file ()
   (no-littering-expand-var-file-name "magit-replay.eld"))
 
+(defun toy/magit-replay-read ()
+  (let ((file (toy/magit-replay-file)))
+    (and (file-exists-p file)
+         (with-temp-buffer
+           (insert-file-contents file)
+           (ignore-errors (read (current-buffer)))))))
+
+(defvar toy/magit-ahead nil
+  "The jobs of git queries started ahead of the replays that ask them.")
+
+(defun toy/magit-ahead-drop ()
+  (toy/magit-prefetch-kill toy/magit-ahead)
+  (setq toy/magit-ahead nil))
+
+(defun toy/magit-replay-ahead (ids)
+  "Start the git queries that each of IDS, a (KIND . DIRECTORY), last asked, for replays to come.
+They take no optional lock, such as the index lock that a starting `git commit' wants."
+  (toy/magit-ahead-drop)
+  (let* ((all (toy/magit-replay-read))
+         (keys (seq-remove (lambda (key) (member "update-index" (cdr key)))
+                           (delete-dups (mapcan (lambda (id) (copy-sequence
+                                                              (alist-get id all nil nil #'equal)))
+                                                ids)))))
+    (when keys
+      (let ((process-environment (cons "GIT_OPTIONAL_LOCKS=0" process-environment)))
+        (setq toy/magit-ahead (toy/magit-prefetch-start keys)))
+      ;; The replays may never come, as when the command is never run
+      (let ((ahead toy/magit-ahead))
+        (run-with-timer 5 nil (lambda () (when (eq toy/magit-ahead ahead) (toy/magit-ahead-drop))))))))
+
 (defun toy/magit-call-replaying (kind fn)
   "Call FN with the git queries that KIND last asked in this directory run at once first."
   (let* ((file (toy/magit-replay-file))
-         (all (and (file-exists-p file)
-                   (with-temp-buffer
-                     (insert-file-contents file)
-                     (ignore-errors (read (current-buffer))))))
+         (all (toy/magit-replay-read))
          (id (cons kind default-directory))
          (keys (alist-get id all nil nil #'equal))
-         (magit--git-prefetch (and keys (toy/magit-prefetch keys)))
+         (ahead toy/magit-ahead)
+         (magit--git-prefetch
+          (and keys
+               (let ((table (and ahead (prog1 (toy/magit-prefetch-collect ahead)
+                                         (setq toy/magit-ahead nil)))))
+                 (toy/magit-prefetch-collect
+                  (toy/magit-prefetch-start (seq-remove (lambda (key) (and table (gethash key table))) keys))
+                  table))))
          (magit--git-asked (list nil)))
     (prog1 (funcall fn)
       (let ((asked (delete-dups (reverse (cdr magit--git-asked)))))
@@ -4844,9 +4887,19 @@ A query still running after a second is left out."
 
 ;; perf: a commit asks git ~20 queries one at a time, in two halves: the command before it starts
 ;; `git commit', and the emacsclient request that visits the message and shows the diff. Replay
-;; each half at once (0.125 s → 0.058 s to show the message and its diff)
+;; each half at once (0.125 s → 0.058 s to show the message and its diff), and start the second
+;; half's queries as soon as `git commit' starts, to run while git calls the editor, and the first
+;; half's as soon as the commit menu opens
 (defvar toy/magit-commit-command nil
   "The Magit command that started the last commit, which the message buffer's queries depend on.")
+
+(defun toy/magit-pre-commit-hook-p ()
+  "Return non-nil if commits run a pre-commit hook, which may change the index."
+  (or (file-executable-p
+       (expand-file-name "pre-commit" (if-let* ((dir (magit-get "core.hooksPath")))
+                                          (expand-file-name dir (magit-toplevel))
+                                        (expand-file-name "hooks" (magit-gitdir)))))
+      (magit-git-string "config" "--get-regexp" "^hook\\..*\\.event$" "^pre-commit$")))
 
 (with-eval-after-load 'magit-commit
   (dolist (command '(magit-commit-create magit-commit-amend magit-commit-extend
@@ -4854,8 +4907,23 @@ A query still running after a second is left out."
     (advice-add command :around
                 (lambda (fn &rest args)
                   (setq toy/magit-commit-command command)
-                  (apply #'toy/magit-replaying (list 'commit command) fn args))
-                '((name . toy/replay)))))
+                  (apply #'toy/magit-replaying (list 'commit command)
+                         (lambda (&rest args)
+                           (prog1 (apply fn args)
+                             ;; Answered before git stages with `--all' or runs a hook, the
+                             ;; queries would see the index as it was
+                             (unless (or (eq command 'magit-commit-extend) ; no editor
+                                         (seq-intersection '("--all" "--include") (car args))
+                                         (toy/magit-pre-commit-hook-p))
+                               (toy/magit-replay-ahead (list (cons (list 'git-commit command) (magit-toplevel)))))))
+                         args))
+                '((name . toy/replay))))
+  (define-advice magit-commit (:after (&rest _) toy/replay-ahead)
+    (when transient--prefix
+      (toy/magit-replay-ahead
+       (mapcar (lambda (command) (cons (list 'commit command) default-directory))
+               '(magit-commit-create magit-commit-amend magit-commit-extend
+                 magit-commit-reword))))))
 
 (with-eval-after-load 'server
   (define-advice server-execute (:around (fn proc files &rest rest) toy/replay)
