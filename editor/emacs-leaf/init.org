@@ -761,9 +761,9 @@ text, newlines included, wraps the text of each other line. While typing, the ot
 the edit as overlays; the buffer changes once, on exit.
 
 #+BEGIN_SRC elisp
-(with-eval-after-load 'evil
-  (defvar-local toy/evil-block-template nil)
+(defvar-local toy/evil-block-template nil)
 
+(with-eval-after-load 'evil
   (defface toy/evil-block-ghost '((t :inherit shadow))
     "Face of the edit that the other lines of a block insertion preview."
     :group 'evil)
