@@ -32,6 +32,10 @@
   (push '(menu-bar-lines . 0) default-frame-alist)
   (push '(tool-bar-lines . 0) default-frame-alist)
   (push '(vertical-scroll-bars) default-frame-alist)
+  ;; Hide the initial tty frame's menu bar now: it gets `default-frame-alist' only after
+  ;; command-line options run, so a redisplay from `-f magit' would draw the bar
+  (unless initial-window-system
+    (set-frame-parameter nil 'menu-bar-lines 0))
   (setq menu-bar-mode nil
         tool-bar-mode nil
         scroll-bar-mode nil)
