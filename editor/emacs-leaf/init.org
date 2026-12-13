@@ -1950,6 +1950,14 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
   )
 #+END_SRC
 
+#+BEGIN_SRC elisp
+;; (leaf magit-todos
+;;     :commands (magit-todos-list)
+;;     :after magit)
+#+END_SRC
+
+**** Log graph
+
 Draw the log graph like lazygit: =◯= commits, =⏣= merges, and lanes that bend with =╮ ╯ ├= on the commit rows instead of git's =/ \= rows in between. The graph is laid out again from each commit's parents, which the advice adds to Magit's =git log= format.
 
 #+BEGIN_SRC elisp
@@ -2117,6 +2125,8 @@ the washer's regexps match, with its glyphs in the `toy-graph' property."
             (setq pos (+ pos (length graph)))))))))
 #+END_SRC
 
+**** Loading
+
 Load magit library by library once Emacs has been idle for a second, so the first =magit-status= doesn't spend about 0.4 s loading it. Each library is a deferred body of its own, so typing interrupts the chain between libraries. The slowest libraries take about 80 ms. =bug-reference= (11 ms), =dabbrev=, =files-x= and =vc-git= (10 ms together) are what the first commit message buffer loads.
 
 #+BEGIN_SRC elisp
@@ -2127,10 +2137,404 @@ Load magit library by library once Emacs has been idle for a second, so the firs
                      'magit-status 'magit 'bug-reference 'dabbrev 'files-x 'vc-git)
 #+END_SRC
 
+**** Replaying git queries
+
+Run all the git queries of a status, log or diff buffer at once, as it asked them last time in that directory, instead of Magit's one at a time (~40 for a status buffer: 0.14 s → 0.04 s; 0.25 s → 0.08 s in nixpkgs). Revision buffers keep the patch's single =git log=. The same table serves queries started ahead of a command, such as a commit's from its menu.
+
 #+BEGIN_SRC elisp
-;; (leaf magit-todos
-;;     :commands (magit-todos-list)
-;;     :after magit)
+;; Declared so that `let' binds them dynamically even when compiled without the patched Magit
+(defvar magit--git-prefetch)
+(defvar magit--git-asked)
+
+(defun toy/magit-prefetch-start (keys)
+  "Start the git queries KEYS at once, returning their jobs for `toy/magit-prefetch-collect'."
+  (let ((process-environment (magit-process-environment))
+        (coding (magit--process-coding-system))
+        (deadline (+ (float-time) 1))
+        jobs)
+    (dolist (key keys)
+      (let* ((default-directory (car key))
+             (err (make-pipe-process :name "toy-git-err" :noquery t :sentinel #'ignore
+                                     :buffer (generate-new-buffer " *toy-git*" t) :coding coding))
+             (proc (make-process :name "toy-git" :noquery t :sentinel #'ignore :stderr err
+                                 :buffer (generate-new-buffer " *toy-git*" t) :coding coding
+                                 :connection-type 'pipe
+                                 :command (cons (magit-git-executable)
+                                                (magit-process-git-arguments (cdr key))))))
+        (push (list key proc err) jobs)
+        ;; A quick query may have exited already
+        (ignore-errors (process-send-eof proc))
+        ;; It takes the index lock, and the queries after it want a refreshed index
+        (when (member "update-index" (cdr key))
+          (while (and (process-live-p proc) (< (float-time) deadline))
+            (accept-process-output proc 0.01)))))
+    jobs))
+
+(defun toy/magit-prefetch-kill (jobs)
+  (pcase-dolist (`(,_ ,proc ,err) jobs)
+    (dolist (process (list proc err))
+      (delete-process process)
+      (kill-buffer (process-buffer process)))))
+
+(defun toy/magit-prefetch-collect (jobs &optional table)
+  "Wait for JOBS and add their answers to TABLE, or to a new table for `magit--git-prefetch'.
+A query still running after a second is left out."
+  (let ((table (or table (make-hash-table :test 'equal)))
+        (deadline (+ (float-time) 1)))
+    (while (and (< (float-time) deadline)
+                (seq-some (pcase-lambda (`(,_ ,proc ,err))
+                            (or (process-live-p proc) (process-live-p err)))
+                          jobs))
+      (accept-process-output nil 0.005))
+    (pcase-dolist (`(,key ,proc ,err) jobs)
+      (when (and (eq (process-status proc) 'exit) (not (process-live-p err)))
+        (puthash key (list (process-exit-status proc)
+                           (with-current-buffer (process-buffer proc) (buffer-string))
+                           (with-current-buffer (process-buffer err) (buffer-string)))
+                 table)))
+    (toy/magit-prefetch-kill jobs)
+    table))
+
+(defun toy/magit-replay-file ()
+  (no-littering-expand-var-file-name "magit-replay.eld"))
+
+(defun toy/magit-replay-read ()
+  (let ((file (toy/magit-replay-file)))
+    (and (file-exists-p file)
+         (with-temp-buffer
+           (insert-file-contents file)
+           (ignore-errors (read (current-buffer)))))))
+
+(defvar toy/magit-ahead nil
+  "The jobs of git queries started ahead of the replays that ask them.")
+(defvar toy/magit-ahead-table nil
+  "The answers of `toy/magit-ahead' collected so far.")
+(defvar toy/magit-ahead-index nil
+  "The index file's identity as `toy/magit-ahead' started, which its answers hold for.")
+(defvar toy/magit-ahead-commands nil
+  "The commands that may use the answers of `toy/magit-ahead'; any other drops them.")
+
+(defun toy/magit-ahead-drop ()
+  (toy/magit-prefetch-kill toy/magit-ahead)
+  (setq toy/magit-ahead nil toy/magit-ahead-table nil toy/magit-ahead-index nil)
+  (remove-hook 'pre-command-hook #'toy/magit-ahead-check))
+
+(defun toy/magit-ahead-check ()
+  ;; Another command, such as staging after quitting a menu, may change what git would answer
+  (unless (memq this-command toy/magit-ahead-commands)
+    (toy/magit-ahead-drop)))
+
+(defun toy/magit-ahead-answers ()
+  "Return the answers of `toy/magit-ahead', waiting for those still running."
+  (when toy/magit-ahead
+    (setq toy/magit-ahead-table (toy/magit-prefetch-collect toy/magit-ahead toy/magit-ahead-table)
+          toy/magit-ahead nil))
+  toy/magit-ahead-table)
+
+(defun toy/magit-replay-ahead (ids &optional commands)
+  "Start the git queries that each of IDS, a (KIND . DIRECTORY), last asked, for replays to come.
+Their answers serve until a command other than COMMANDS runs, or for 5 seconds. They take no
+optional lock, such as the index lock that a starting `git commit' wants."
+  (toy/magit-ahead-drop)
+  (let* ((all (toy/magit-replay-read))
+         (keys (seq-remove (lambda (key) (member "update-index" (cdr key)))
+                           (delete-dups (mapcan (lambda (id) (copy-sequence
+                                                              (alist-get id all nil nil #'equal)))
+                                                ids)))))
+    (when keys
+      (setq toy/magit-ahead-index (toy/magit-index-identity))
+      (let ((process-environment (cons "GIT_OPTIONAL_LOCKS=0" process-environment)))
+        (setq toy/magit-ahead (toy/magit-prefetch-start keys)))
+      (setq toy/magit-ahead-commands commands)
+      (add-hook 'pre-command-hook #'toy/magit-ahead-check)
+      (let ((ahead toy/magit-ahead))
+        (run-with-timer 5 nil (lambda () (when (eq toy/magit-ahead ahead) (toy/magit-ahead-drop))))))))
+
+(defun toy/magit-call-replaying (kind fn)
+  "Call FN with the git queries that KIND last asked in this directory run at once first."
+  (let* ((file (toy/magit-replay-file))
+         (all (toy/magit-replay-read))
+         (id (cons kind default-directory))
+         (keys (alist-get id all nil nil #'equal))
+         (ahead (toy/magit-ahead-answers))
+         (magit--git-prefetch
+          (and keys
+               (toy/magit-prefetch-collect
+                (toy/magit-prefetch-start (seq-remove (lambda (key) (and ahead (gethash key ahead)))
+                                                      keys))
+                (and ahead (copy-hash-table ahead)))))
+         (magit--git-asked (list nil)))
+    (prog1 (funcall fn)
+      (let ((asked (delete-dups (reverse (cdr magit--git-asked)))))
+        (unless (equal asked keys)
+          (make-directory (file-name-directory file) t)
+          (with-temp-file file
+            (let ((print-length nil) (print-level nil))
+              (prin1 (seq-take (cons (cons id asked) (assoc-delete-all id all)) 64)
+                     (current-buffer)))))))))
+
+(defun toy/magit-replaying (kind fn &rest args)
+  "Apply FN to ARGS replaying KIND, unless a replay already covers it."
+  (if magit--git-asked
+      (apply fn args)
+    (toy/magit-call-replaying kind (lambda () (apply fn args)))))
+
+(with-eval-after-load 'magit-status
+  (define-advice magit-status-setup-buffer (:around (fn &rest args) toy/replay)
+    (apply #'toy/magit-replaying '(magit-status-mode) fn args)))
+
+(with-eval-after-load 'magit-log
+  (define-advice magit-log-setup-buffer (:around (fn revs args files &rest rest) toy/replay)
+    (apply #'toy/magit-replaying (list 'magit-log-mode revs args files) fn revs args files rest)))
+
+(with-eval-after-load 'magit-diff
+  (define-advice magit-diff-setup-buffer (:around (fn range typearg args files &rest rest) toy/replay)
+    (apply #'toy/magit-replaying (list 'magit-diff-mode range typearg args files)
+           fn range typearg args files rest)))
+
+;; `gr' and the refreshes after staging, committing and the like
+(with-eval-after-load 'magit-mode
+  (define-advice magit-refresh-buffer (:around (fn &rest args) toy/replay)
+    (if (and (derived-mode-p 'magit-status-mode 'magit-log-mode 'magit-diff-mode)
+             (not (derived-mode-p 'magit-revision-mode)))
+        (apply #'toy/magit-replaying
+               (list major-mode (magit-buffer-value) (bound-and-true-p magit-buffer-log-args)
+                     (bound-and-true-p magit-buffer-diff-args) 'refresh)
+               fn args)
+      (apply fn args))))
+#+END_SRC
+
+**** Commit
+
+A commit asks git ~20 queries one at a time, in two halves: the command before it starts =git commit=, and the editor request that visits the message and shows the diff. Replay each half at once (0.125 s → 0.058 s to show the message and its diff), starting both as the commit menu opens. Their answers hold while the index file stays as it was: a hook that rewrites it drops them.
+
+#+BEGIN_SRC elisp
+(defvar toy/magit-commit-command nil
+  "The Magit command that started the last commit, which the message buffer's queries depend on.")
+
+(defun toy/magit-index-identity ()
+  "Return what changes when the index file is written: its inode, modification time and size."
+  (when-let* ((attrs (file-attributes (expand-file-name "index" (magit-gitdir)))))
+    (list (file-attribute-inode-number attrs) (file-attribute-modification-time attrs)
+          (file-attribute-size attrs))))
+
+(defconst toy/magit-commit-commands
+  '(magit-commit-create magit-commit-amend magit-commit-extend magit-commit-reword))
+
+(with-eval-after-load 'magit-commit
+  (dolist (command toy/magit-commit-commands)
+    (advice-add command :around
+                (lambda (fn &rest args)
+                  (setq toy/magit-commit-command command)
+                  (apply #'toy/magit-replaying (list 'commit command)
+                         (lambda (&rest args)
+                           (prog1 (apply fn args)
+                             (cond ((eq command 'magit-commit-extend) ; no editor
+                                    (toy/magit-ahead-drop))
+                                   ;; Started without the menu, which runs them ahead
+                                   ((not toy/magit-ahead-table)
+                                    (toy/magit-replay-ahead
+                                     (list (cons (list 'git-commit command) (magit-toplevel))))))))
+                         args))
+                '((name . toy/replay))))
+  ;; Both halves' queries, as the menu opens: they are done by the time a command is chosen
+  (define-advice magit-commit (:after (&rest _) toy/replay-ahead)
+    (when transient--prefix
+      (toy/magit-replay-ahead
+       (mapcan (lambda (command)
+                 (list (cons (list 'commit command) default-directory)
+                       (cons (list 'git-commit command) default-directory)))
+               toy/magit-commit-commands)
+       toy/magit-commit-commands))))
+#+END_SRC
+
+=git commit= starts on a pipe: a pty makes Emacs fork itself (~11 ms) where a pipe spawns (~1 ms). A pty only serves passphrase prompts, and commits sign with a key from the SSH agent. Its editor is with-editor's sleeping one, which asks Magit to visit the message on git's output, skipping emacsclient's connection to the server (~5 ms), and here a dash script, which git runs without its own shell (15 ms → 9 ms from git's start to the request).
+
+#+BEGIN_SRC elisp
+(defvar toy/sleeping-editor 'unset)
+
+(defun toy/sleeping-editor ()
+  "Return the path of a dash script that does what `with-editor-sleeping-editor' does, or nil."
+  (when (eq toy/sleeping-editor 'unset)
+    (setq toy/sleeping-editor (toy/sleeping-editor-write)))
+  toy/sleeping-editor)
+
+(defun toy/sleeping-editor-write ()
+  (when-let* ((dash (executable-find "dash")))
+    (let ((file (no-littering-expand-var-file-name "with-editor/sleeping-editor"))
+          (script (concat "#!" dash "\n" "\
+printf '\\nWITH-EDITOR: %s OPEN %s\\037%s\\037 IN %s\\n' \"$$\" \"$1\" \"$2\" \"$PWD\"
+sleep 604800 & sleep=$!
+trap \"kill $sleep; exit 0\" USR1
+trap \"kill $sleep; exit 1\" USR2
+wait $sleep
+")))
+      (unless (and (file-executable-p file)
+                   (equal script (with-temp-buffer (insert-file-contents file) (buffer-string))))
+        (make-directory (file-name-directory file) t)
+        (with-temp-file file (insert script))
+        (set-file-modes file #o755))
+      file)))
+
+(with-eval-after-load 'magit-process
+  (define-advice magit-run-git-with-editor (:around (fn &rest args) toy/pipe)
+    (if (member "commit" (flatten-tree args))
+        (let ((magit-process-connection-type nil)
+              (with-editor-emacsclient-executable nil)
+              (with-editor-sleeping-editor (or (and (not (file-remote-p default-directory))
+                                                    (toy/sleeping-editor))
+                                               with-editor-sleeping-editor)))
+          (let ((process (apply fn args)))
+            (when (processp process)
+              (toy/magit-hook-watch process))
+            process))
+      (apply fn args))))
+#+END_SRC
+
+The visit replays the second half, and shows the usage at once instead of after with-editor's 50 ms timer.
+
+#+BEGIN_SRC elisp
+(with-eval-after-load 'with-editor
+  (define-advice with-editor-sleeping-editor-filter (:around (fn process string) toy/replay)
+    (if (and (featurep 'git-commit)
+             (save-match-data
+               (and (string-match with-editor-sleeping-editor-regexp string)
+                    (string-match-p git-commit-filename-regexp (match-string 2 string)))))
+        (let (usage)
+          ;; Answered before git staged with `--all' or a hook changed the index, the queries
+          ;; would see the index as it was
+          (unless (equal (toy/magit-index-identity) toy/magit-ahead-index)
+            (toy/magit-ahead-drop))
+          ;; Show the usage at once, after the diff, rather than by with-editor's 50 ms timer,
+          ;; which waits out a message of emacsclient's; hide the messages before it, each a
+          ;; redisplay
+          (prog1 (cl-letf (((symbol-function 'with-editor-usage-message)
+                            (lambda () (setq usage (current-buffer)))))
+                   (let ((inhibit-message t))
+                     (toy/magit-replaying (list 'git-commit toy/magit-commit-command)
+                                          fn process string)))
+            (toy/magit-ahead-drop)
+            (when (buffer-live-p usage)
+              (with-current-buffer usage
+                (message "%s" (substitute-command-keys with-editor-usage-message))))))
+      (funcall fn process string))))
+#+END_SRC
+
+**** Hook output
+
+Show what a commit's hooks print, such as hk's progress, in a child frame at the bottom while they run, as a terminal would. It closes as the message buffer opens, and stays up until the next key if the commit fails.
+
+#+BEGIN_SRC elisp
+(declare-function posframe-show "posframe")
+(declare-function posframe-hide "posframe")
+(declare-function posframe-workable-p "posframe")
+
+(defconst toy/magit-hook-buffer " *magit-hooks*")
+(defconst toy/magit-hook-lines 10)
+
+(defun toy/magit-hook-watch (process)
+  (process-put process 'toy/hook-watch t)
+  (with-current-buffer (get-buffer-create toy/magit-hook-buffer)
+    (erase-buffer))
+  (add-function :before (process-filter process) #'toy/magit-hook-output)
+  (add-function :after (process-sentinel process) #'toy/magit-hook-exit))
+
+(defun toy/magit-hook-output (process string)
+  (when (process-get process 'toy/hook-watch)
+    (if (string-match-p "^WITH-EDITOR: " string)
+        (progn (process-put process 'toy/hook-watch nil)
+               (toy/magit-hook-hide))
+      (let ((lines (seq-remove (lambda (line) (or (string-blank-p line)
+                                                  (string-prefix-p "hint: " line)))
+                               (split-string (ansi-color-apply string) "[\r\n]+"))))
+        (when lines
+          (with-current-buffer (get-buffer-create toy/magit-hook-buffer)
+            (goto-char (point-max))
+            (dolist (line lines)
+              (insert (if (bobp) "" "\n") line))
+            (goto-char (point-max))
+            (forward-line (- 1 toy/magit-hook-lines))
+            (delete-region (point-min) (line-beginning-position)))
+          (when (and (require 'posframe nil t) (posframe-workable-p))
+            (posframe-show toy/magit-hook-buffer
+                           :poshandler #'toy/magit-hook-poshandler
+                           :width (1- (frame-width)) :min-width (1- (frame-width))
+                           :max-height toy/magit-hook-lines
+                           :border-width 1 :lines-truncate t)))))))
+
+(defun toy/magit-hook-poshandler (info)
+  ;; Above the bottom window's mode line. posframe's bottom handlers give a negative y, which
+  ;; counts from the bottom on a GUI but puts the frame above a tty's screen
+  (cons 0 (- (plist-get info :parent-frame-height) (plist-get info :posframe-height)
+             (plist-get info :mode-line-height) (plist-get info :minibuffer-height)
+             1)))                               ; the bottom border
+
+(defun toy/magit-hook-exit (process _event)
+  (when (and (memq (process-status process) '(exit signal))
+             (process-get process 'toy/hook-watch))
+    (process-put process 'toy/hook-watch nil)
+    (if (zerop (process-exit-status process))
+        (toy/magit-hook-hide)
+      (add-hook 'pre-command-hook #'toy/magit-hook-hide))))
+
+(defun toy/magit-hook-hide ()
+  (remove-hook 'pre-command-hook #'toy/magit-hook-hide)
+  (when (and (featurep 'posframe) (get-buffer toy/magit-hook-buffer))
+    (posframe-hide toy/magit-hook-buffer)))
+#+END_SRC
+
+**** Frames
+
+#+BEGIN_SRC elisp
+;; open magit in the full frame
+(defun toy/magit-frame ()
+  (interactive)
+  (require 'magit)
+  (dlet ((magit-display-buffer-function #'magit-display-buffer-fullframe-status-v1))
+    (magit-status-setup-buffer)))
+
+(defvar-local toy/magit-status-timer nil)
+
+(defun toy/magit-log-frame ()
+  "Show the current branch's log in the full frame, over `toy/magit-frame'."
+  (interactive)
+  (require 'magit)
+  ;; perf: share git's answers within the setup (25 → 12 processes), as `magit-refresh' does
+  (let ((magit--refresh-cache (list (cons 0 0))))
+    (dlet ((magit-display-buffer-function
+            (lambda (buffer) (display-buffer buffer '(magit--display-buffer-fullframe)))))
+      (apply #'magit-log-current (magit-log-arguments))))
+  ;; perf: the status buffer takes longer than the log (0.15–0.6 s): set it up once the log is
+  ;; drawn
+  (let ((log (window-buffer)))
+    (with-current-buffer log
+      (setq toy/magit-status-timer
+            (run-with-idle-timer 0 nil #'toy/magit-status-under-log log)))))
+
+;; An idle timer doesn't run while input is pending, as a `q' typed before the log was drawn
+(define-advice magit-mode-bury-buffer (:before (&rest _) toy/status-under-log)
+  (when (timerp toy/magit-status-timer)
+    (toy/magit-status-under-log (current-buffer))))
+
+(defun toy/magit-status-under-log (log)
+  "Set up `toy/magit-frame' out of sight, for `q' in LOG to go back to."
+  (when (and (buffer-live-p log) (eq (window-buffer) log))
+    (with-current-buffer log
+      (cancel-timer toy/magit-status-timer)
+      (setq toy/magit-status-timer nil)
+      (let ((before magit-previous-window-configuration) status winconf)
+        (save-window-excursion
+          (toy/magit-frame)
+          (setq status (current-buffer) winconf (current-window-configuration)))
+        ;; Set up while the log was shown, it would return to the log
+        (with-current-buffer status
+          (setq magit-previous-window-configuration before))
+        (setq magit-previous-window-configuration winconf)))))
+
+(defun toy/magit-tab ()
+  (interactive)
+  (tab-new)
+  (toy/magit-frame))
 #+END_SRC
 
 *** Forge
@@ -4923,391 +5327,6 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 *** Magit bindings
 
 #+BEGIN_SRC elisp
-;; perf: run all the git queries of a status, log or diff buffer at once, as it asked them last
-;; time in that directory, instead of Magit's one at a time (~40 for a status buffer: 0.14 s →
-;; 0.04 s; 0.25 s → 0.08 s in nixpkgs). Revision buffers keep the patch's single `git log'.
-;; Declared so that `let' binds them dynamically even when compiled without the patched Magit
-(defvar magit--git-prefetch)
-(defvar magit--git-asked)
-
-(defun toy/magit-prefetch-start (keys)
-  "Start the git queries KEYS at once, returning their jobs for `toy/magit-prefetch-collect'."
-  (let ((process-environment (magit-process-environment))
-        (coding (magit--process-coding-system))
-        (deadline (+ (float-time) 1))
-        jobs)
-    (dolist (key keys)
-      (let* ((default-directory (car key))
-             (err (make-pipe-process :name "toy-git-err" :noquery t :sentinel #'ignore
-                                     :buffer (generate-new-buffer " *toy-git*" t) :coding coding))
-             (proc (make-process :name "toy-git" :noquery t :sentinel #'ignore :stderr err
-                                 :buffer (generate-new-buffer " *toy-git*" t) :coding coding
-                                 :connection-type 'pipe
-                                 :command (cons (magit-git-executable)
-                                                (magit-process-git-arguments (cdr key))))))
-        (push (list key proc err) jobs)
-        ;; A quick query may have exited already
-        (ignore-errors (process-send-eof proc))
-        ;; It takes the index lock, and the queries after it want a refreshed index
-        (when (member "update-index" (cdr key))
-          (while (and (process-live-p proc) (< (float-time) deadline))
-            (accept-process-output proc 0.01)))))
-    jobs))
-
-(defun toy/magit-prefetch-kill (jobs)
-  (pcase-dolist (`(,_ ,proc ,err) jobs)
-    (dolist (process (list proc err))
-      (delete-process process)
-      (kill-buffer (process-buffer process)))))
-
-(defun toy/magit-prefetch-collect (jobs &optional table)
-  "Wait for JOBS and add their answers to TABLE, or to a new table for `magit--git-prefetch'.
-A query still running after a second is left out."
-  (let ((table (or table (make-hash-table :test 'equal)))
-        (deadline (+ (float-time) 1)))
-    (while (and (< (float-time) deadline)
-                (seq-some (pcase-lambda (`(,_ ,proc ,err))
-                            (or (process-live-p proc) (process-live-p err)))
-                          jobs))
-      (accept-process-output nil 0.005))
-    (pcase-dolist (`(,key ,proc ,err) jobs)
-      (when (and (eq (process-status proc) 'exit) (not (process-live-p err)))
-        (puthash key (list (process-exit-status proc)
-                           (with-current-buffer (process-buffer proc) (buffer-string))
-                           (with-current-buffer (process-buffer err) (buffer-string)))
-                 table)))
-    (toy/magit-prefetch-kill jobs)
-    table))
-
-(defun toy/magit-replay-file ()
-  (no-littering-expand-var-file-name "magit-replay.eld"))
-
-(defun toy/magit-replay-read ()
-  (let ((file (toy/magit-replay-file)))
-    (and (file-exists-p file)
-         (with-temp-buffer
-           (insert-file-contents file)
-           (ignore-errors (read (current-buffer)))))))
-
-(defvar toy/magit-ahead nil
-  "The jobs of git queries started ahead of the replays that ask them.")
-(defvar toy/magit-ahead-table nil
-  "The answers of `toy/magit-ahead' collected so far.")
-(defvar toy/magit-ahead-index nil
-  "The index file's identity as `toy/magit-ahead' started, which its answers hold for.")
-(defvar toy/magit-ahead-commands nil
-  "The commands that may use the answers of `toy/magit-ahead'; any other drops them.")
-
-(defun toy/magit-ahead-drop ()
-  (toy/magit-prefetch-kill toy/magit-ahead)
-  (setq toy/magit-ahead nil toy/magit-ahead-table nil toy/magit-ahead-index nil)
-  (remove-hook 'pre-command-hook #'toy/magit-ahead-check))
-
-(defun toy/magit-ahead-check ()
-  ;; Another command, such as staging after quitting a menu, may change what git would answer
-  (unless (memq this-command toy/magit-ahead-commands)
-    (toy/magit-ahead-drop)))
-
-(defun toy/magit-ahead-answers ()
-  "Return the answers of `toy/magit-ahead', waiting for those still running."
-  (when toy/magit-ahead
-    (setq toy/magit-ahead-table (toy/magit-prefetch-collect toy/magit-ahead toy/magit-ahead-table)
-          toy/magit-ahead nil))
-  toy/magit-ahead-table)
-
-(defun toy/magit-replay-ahead (ids &optional commands)
-  "Start the git queries that each of IDS, a (KIND . DIRECTORY), last asked, for replays to come.
-Their answers serve until a command other than COMMANDS runs, or for 5 seconds. They take no
-optional lock, such as the index lock that a starting `git commit' wants."
-  (toy/magit-ahead-drop)
-  (let* ((all (toy/magit-replay-read))
-         (keys (seq-remove (lambda (key) (member "update-index" (cdr key)))
-                           (delete-dups (mapcan (lambda (id) (copy-sequence
-                                                              (alist-get id all nil nil #'equal)))
-                                                ids)))))
-    (when keys
-      (setq toy/magit-ahead-index (toy/magit-index-identity))
-      (let ((process-environment (cons "GIT_OPTIONAL_LOCKS=0" process-environment)))
-        (setq toy/magit-ahead (toy/magit-prefetch-start keys)))
-      (setq toy/magit-ahead-commands commands)
-      (add-hook 'pre-command-hook #'toy/magit-ahead-check)
-      (let ((ahead toy/magit-ahead))
-        (run-with-timer 5 nil (lambda () (when (eq toy/magit-ahead ahead) (toy/magit-ahead-drop))))))))
-
-(defun toy/magit-call-replaying (kind fn)
-  "Call FN with the git queries that KIND last asked in this directory run at once first."
-  (let* ((file (toy/magit-replay-file))
-         (all (toy/magit-replay-read))
-         (id (cons kind default-directory))
-         (keys (alist-get id all nil nil #'equal))
-         (ahead (toy/magit-ahead-answers))
-         (magit--git-prefetch
-          (and keys
-               (toy/magit-prefetch-collect
-                (toy/magit-prefetch-start (seq-remove (lambda (key) (and ahead (gethash key ahead)))
-                                                      keys))
-                (and ahead (copy-hash-table ahead)))))
-         (magit--git-asked (list nil)))
-    (prog1 (funcall fn)
-      (let ((asked (delete-dups (reverse (cdr magit--git-asked)))))
-        (unless (equal asked keys)
-          (make-directory (file-name-directory file) t)
-          (with-temp-file file
-            (let ((print-length nil) (print-level nil))
-              (prin1 (seq-take (cons (cons id asked) (assoc-delete-all id all)) 64)
-                     (current-buffer)))))))))
-
-(defun toy/magit-replaying (kind fn &rest args)
-  "Apply FN to ARGS replaying KIND, unless a replay already covers it."
-  (if magit--git-asked
-      (apply fn args)
-    (toy/magit-call-replaying kind (lambda () (apply fn args)))))
-
-(with-eval-after-load 'magit-status
-  (define-advice magit-status-setup-buffer (:around (fn &rest args) toy/replay)
-    (apply #'toy/magit-replaying '(magit-status-mode) fn args)))
-
-(with-eval-after-load 'magit-log
-  (define-advice magit-log-setup-buffer (:around (fn revs args files &rest rest) toy/replay)
-    (apply #'toy/magit-replaying (list 'magit-log-mode revs args files) fn revs args files rest)))
-
-(with-eval-after-load 'magit-diff
-  (define-advice magit-diff-setup-buffer (:around (fn range typearg args files &rest rest) toy/replay)
-    (apply #'toy/magit-replaying (list 'magit-diff-mode range typearg args files)
-           fn range typearg args files rest)))
-
-;; `gr' and the refreshes after staging, committing and the like
-(with-eval-after-load 'magit-mode
-  (define-advice magit-refresh-buffer (:around (fn &rest args) toy/replay)
-    (if (and (derived-mode-p 'magit-status-mode 'magit-log-mode 'magit-diff-mode)
-             (not (derived-mode-p 'magit-revision-mode)))
-        (apply #'toy/magit-replaying
-               (list major-mode (magit-buffer-value) (bound-and-true-p magit-buffer-log-args)
-                     (bound-and-true-p magit-buffer-diff-args) 'refresh)
-               fn args)
-      (apply fn args))))
-
-;; perf: a commit asks git ~20 queries one at a time, in two halves: the command before it starts
-;; `git commit', and the editor request that visits the message and shows the diff. Replay
-;; each half at once (0.125 s → 0.058 s to show the message and its diff), starting both as the
-;; commit menu opens. Their answers hold while the index file stays as it was
-(defvar toy/magit-commit-command nil
-  "The Magit command that started the last commit, which the message buffer's queries depend on.")
-
-(defun toy/magit-index-identity ()
-  "Return what changes when the index file is written: its inode, modification time and size."
-  (when-let* ((attrs (file-attributes (expand-file-name "index" (magit-gitdir)))))
-    (list (file-attribute-inode-number attrs) (file-attribute-modification-time attrs)
-          (file-attribute-size attrs))))
-
-(defconst toy/magit-commit-commands
-  '(magit-commit-create magit-commit-amend magit-commit-extend magit-commit-reword))
-
-(with-eval-after-load 'magit-commit
-  (dolist (command toy/magit-commit-commands)
-    (advice-add command :around
-                (lambda (fn &rest args)
-                  (setq toy/magit-commit-command command)
-                  (apply #'toy/magit-replaying (list 'commit command)
-                         (lambda (&rest args)
-                           (prog1 (apply fn args)
-                             (cond ((eq command 'magit-commit-extend) ; no editor
-                                    (toy/magit-ahead-drop))
-                                   ;; Started without the menu, which runs them ahead
-                                   ((not toy/magit-ahead-table)
-                                    (toy/magit-replay-ahead
-                                     (list (cons (list 'git-commit command) (magit-toplevel))))))))
-                         args))
-                '((name . toy/replay))))
-  ;; Both halves' queries, as the menu opens: they are done by the time a command is chosen
-  (define-advice magit-commit (:after (&rest _) toy/replay-ahead)
-    (when transient--prefix
-      (toy/magit-replay-ahead
-       (mapcan (lambda (command)
-                 (list (cons (list 'commit command) default-directory)
-                       (cons (list 'git-commit command) default-directory)))
-               toy/magit-commit-commands)
-       toy/magit-commit-commands))))
-
-;; perf: start `git commit' on a pipe: a pty makes Emacs fork itself (~11 ms) where a pipe spawns
-;; (~1 ms). A pty only serves passphrase prompts, and commits sign with a key from the SSH agent.
-;; Its editor is with-editor's sleeping one, which asks Magit to visit the message on git's output,
-;; skipping emacsclient's connection to the server (~5 ms), and here a dash script, which git runs
-;; without its own shell (15 ms → 9 ms from git's start to the request)
-(defvar toy/sleeping-editor 'unset)
-
-(defun toy/sleeping-editor ()
-  "Return the path of a dash script that does what `with-editor-sleeping-editor' does, or nil."
-  (when (eq toy/sleeping-editor 'unset)
-    (setq toy/sleeping-editor (toy/sleeping-editor-write)))
-  toy/sleeping-editor)
-
-(defun toy/sleeping-editor-write ()
-  (when-let* ((dash (executable-find "dash")))
-    (let ((file (no-littering-expand-var-file-name "with-editor/sleeping-editor"))
-          (script (concat "#!" dash "\n" "\
-printf '\\nWITH-EDITOR: %s OPEN %s\\037%s\\037 IN %s\\n' \"$$\" \"$1\" \"$2\" \"$PWD\"
-sleep 604800 & sleep=$!
-trap \"kill $sleep; exit 0\" USR1
-trap \"kill $sleep; exit 1\" USR2
-wait $sleep
-")))
-      (unless (and (file-executable-p file)
-                   (equal script (with-temp-buffer (insert-file-contents file) (buffer-string))))
-        (make-directory (file-name-directory file) t)
-        (with-temp-file file (insert script))
-        (set-file-modes file #o755))
-      file)))
-
-(with-eval-after-load 'magit-process
-  (define-advice magit-run-git-with-editor (:around (fn &rest args) toy/pipe)
-    (if (member "commit" (flatten-tree args))
-        (let ((magit-process-connection-type nil)
-              (with-editor-emacsclient-executable nil)
-              (with-editor-sleeping-editor (or (and (not (file-remote-p default-directory))
-                                                    (toy/sleeping-editor))
-                                               with-editor-sleeping-editor)))
-          (let ((process (apply fn args)))
-            (when (processp process)
-              (toy/magit-hook-watch process))
-            process))
-      (apply fn args))))
-
-;; Show what a commit's hooks print, such as hk's progress, in a child frame at the bottom while
-;; they run, as a terminal would. It closes as the message buffer opens, and stays up until the
-;; next key if the commit fails
-(declare-function posframe-show "posframe")
-(declare-function posframe-hide "posframe")
-(declare-function posframe-workable-p "posframe")
-
-(defconst toy/magit-hook-buffer " *magit-hooks*")
-(defconst toy/magit-hook-lines 10)
-
-(defun toy/magit-hook-watch (process)
-  (process-put process 'toy/hook-watch t)
-  (with-current-buffer (get-buffer-create toy/magit-hook-buffer)
-    (erase-buffer))
-  (add-function :before (process-filter process) #'toy/magit-hook-output)
-  (add-function :after (process-sentinel process) #'toy/magit-hook-exit))
-
-(defun toy/magit-hook-output (process string)
-  (when (process-get process 'toy/hook-watch)
-    (if (string-match-p "^WITH-EDITOR: " string)
-        (progn (process-put process 'toy/hook-watch nil)
-               (toy/magit-hook-hide))
-      (let ((lines (seq-remove (lambda (line) (or (string-blank-p line)
-                                                  (string-prefix-p "hint: " line)))
-                               (split-string (ansi-color-apply string) "[\r\n]+"))))
-        (when lines
-          (with-current-buffer (get-buffer-create toy/magit-hook-buffer)
-            (goto-char (point-max))
-            (dolist (line lines)
-              (insert (if (bobp) "" "\n") line))
-            (goto-char (point-max))
-            (forward-line (- 1 toy/magit-hook-lines))
-            (delete-region (point-min) (line-beginning-position)))
-          (when (and (require 'posframe nil t) (posframe-workable-p))
-            (posframe-show toy/magit-hook-buffer
-                           :poshandler #'toy/magit-hook-poshandler
-                           :width (1- (frame-width)) :min-width (1- (frame-width))
-                           :max-height toy/magit-hook-lines
-                           :border-width 1 :lines-truncate t)))))))
-
-(defun toy/magit-hook-poshandler (info)
-  ;; Above the bottom window's mode line. posframe's bottom handlers give a negative y, which
-  ;; counts from the bottom on a GUI but puts the frame above a tty's screen
-  (cons 0 (- (plist-get info :parent-frame-height) (plist-get info :posframe-height)
-             (plist-get info :mode-line-height) (plist-get info :minibuffer-height)
-             1)))                               ; the bottom border
-
-(defun toy/magit-hook-exit (process _event)
-  (when (and (memq (process-status process) '(exit signal))
-             (process-get process 'toy/hook-watch))
-    (process-put process 'toy/hook-watch nil)
-    (if (zerop (process-exit-status process))
-        (toy/magit-hook-hide)
-      (add-hook 'pre-command-hook #'toy/magit-hook-hide))))
-
-(defun toy/magit-hook-hide ()
-  (remove-hook 'pre-command-hook #'toy/magit-hook-hide)
-  (when (and (featurep 'posframe) (get-buffer toy/magit-hook-buffer))
-    (posframe-hide toy/magit-hook-buffer)))
-
-(with-eval-after-load 'with-editor
-  (define-advice with-editor-sleeping-editor-filter (:around (fn process string) toy/replay)
-    (if (and (featurep 'git-commit)
-             (save-match-data
-               (and (string-match with-editor-sleeping-editor-regexp string)
-                    (string-match-p git-commit-filename-regexp (match-string 2 string)))))
-        (let (usage)
-          ;; Answered before git staged with `--all' or a hook changed the index, the queries
-          ;; would see the index as it was
-          (unless (equal (toy/magit-index-identity) toy/magit-ahead-index)
-            (toy/magit-ahead-drop))
-          ;; Show the usage at once, after the diff, rather than by with-editor's 50 ms timer,
-          ;; which waits out a message of emacsclient's; hide the messages before it, each a
-          ;; redisplay
-          (prog1 (cl-letf (((symbol-function 'with-editor-usage-message)
-                            (lambda () (setq usage (current-buffer)))))
-                   (let ((inhibit-message t))
-                     (toy/magit-replaying (list 'git-commit toy/magit-commit-command)
-                                          fn process string)))
-            (toy/magit-ahead-drop)
-            (when (buffer-live-p usage)
-              (with-current-buffer usage
-                (message "%s" (substitute-command-keys with-editor-usage-message))))))
-      (funcall fn process string))))
-
-;; open magit in the full frame
-(defun toy/magit-frame ()
-  (interactive)
-  (require 'magit)
-  (dlet ((magit-display-buffer-function #'magit-display-buffer-fullframe-status-v1))
-    (magit-status-setup-buffer)))
-
-(defvar-local toy/magit-status-timer nil)
-
-(defun toy/magit-log-frame ()
-  "Show the current branch's log in the full frame, over `toy/magit-frame'."
-  (interactive)
-  (require 'magit)
-  ;; perf: share git's answers within the setup (25 → 12 processes), as `magit-refresh' does
-  (let ((magit--refresh-cache (list (cons 0 0))))
-    (dlet ((magit-display-buffer-function
-            (lambda (buffer) (display-buffer buffer '(magit--display-buffer-fullframe)))))
-      (apply #'magit-log-current (magit-log-arguments))))
-  ;; perf: the status buffer takes longer than the log (0.15–0.6 s): set it up once the log is
-  ;; drawn
-  (let ((log (window-buffer)))
-    (with-current-buffer log
-      (setq toy/magit-status-timer
-            (run-with-idle-timer 0 nil #'toy/magit-status-under-log log)))))
-
-;; An idle timer doesn't run while input is pending, as a `q' typed before the log was drawn
-(define-advice magit-mode-bury-buffer (:before (&rest _) toy/status-under-log)
-  (when (timerp toy/magit-status-timer)
-    (toy/magit-status-under-log (current-buffer))))
-
-(defun toy/magit-status-under-log (log)
-  "Set up `toy/magit-frame' out of sight, for `q' in LOG to go back to."
-  (when (and (buffer-live-p log) (eq (window-buffer) log))
-    (with-current-buffer log
-      (cancel-timer toy/magit-status-timer)
-      (setq toy/magit-status-timer nil)
-      (let ((before magit-previous-window-configuration) status winconf)
-        (save-window-excursion
-          (toy/magit-frame)
-          (setq status (current-buffer) winconf (current-window-configuration)))
-        ;; Set up while the log was shown, it would return to the log
-        (with-current-buffer status
-          (setq magit-previous-window-configuration before))
-        (setq magit-previous-window-configuration winconf)))))
-
-(defun toy/magit-tab ()
-  (interactive)
-  (tab-new)
-  (toy/magit-frame))
-
 (with-eval-after-load 'evil
   (evil-define-key 'normal 'toy/global-mode-map
     "  r" #'exit-minibuffer ; reset Evil
