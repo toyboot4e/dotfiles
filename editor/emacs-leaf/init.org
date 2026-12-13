@@ -162,7 +162,8 @@ Startup loads =init.elc=. =just tangle= rebuilds it right after tangling. Otherw
      :buffer " *compile-init*"
      :noquery t
      :command (list (expand-file-name invocation-name invocation-directory)
-                    "--batch" "-l" "early-init.el" "-l" "byte-compile-env.el"
+                    "--batch" "--init-directory" user-emacs-directory
+                    "-l" "early-init.el" "-l" "byte-compile-env.el"
                     "-f" "batch-byte-compile" "init.el"))))
 
 (add-hook 'emacs-startup-hook

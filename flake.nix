@@ -109,6 +109,30 @@
         default = inputs.fenix.packages.${pkgs.stdenv.hostPlatform.system}.default.toolchain;
       });
 
+      # nix run .#emacs
+      apps = forAllSystems (
+        pkgs:
+        let
+          emacs = {
+            type = "app";
+            program = nixpkgs.lib.getExe (
+              import ./nix/home-manager/programs/emacs/app.nix {
+                inherit (nixpkgs) lib;
+                pkgs = pkgs.appendOverlays [
+                  emacs-overlay.overlay
+                  emacs-lsp-booster.overlays.default
+                ];
+              }
+            );
+            meta.description = "Emacs with init.org, isolated from ~/.emacs.d";
+          };
+        in
+        {
+          inherit emacs;
+          default = emacs;
+        }
+      );
+
       nixosConfigurations.tbm = nixpkgs.lib.nixosSystem {
         specialArgs = {
           inherit useX;
