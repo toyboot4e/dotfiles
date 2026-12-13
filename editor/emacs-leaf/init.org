@@ -5399,8 +5399,8 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 (with-eval-after-load 'evil
   (evil-define-key 'normal 'toy/global-mode-map
     "  r" #'exit-minibuffer ; reset Evil
-    "  g" #'magit
-    "  G" #'toy/magit-frame
+    "  g" #'toy/magit-frame
+    "  G" #'magit
     "  T" #'toy/magit-tab))
 #+END_SRC
 
