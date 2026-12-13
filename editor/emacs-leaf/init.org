@@ -5889,6 +5889,26 @@ TODO: merge
 (add-hook 'window-setup-hook #'toy/on-start)
 #+END_SRC
 
+GC: =early-init.el= turns GC off until the deferred setup ends, and then gcmh takes over, as in Doom Emacs. A full GC pauses ~0.3s, so gcmh keeps the threshold high while commands run and collects once Emacs has been idle for 10 times the last GC's duration. This body is queued last, after the deferred setup that init queued.
+
+#+BEGIN_SRC elisp
+(leaf gcmh
+  :url "https://gitlab.com/koral/gcmh"
+  ;; The MPS branch collects incrementally
+  :unless (fboundp 'igc-info)
+  :init
+  (toy/defer
+   (if (not (require 'gcmh nil t))
+       ;; Without gcmh, GC would stay off
+       (setq gc-cons-threshold (* 64 1024 1024))
+     (setopt gcmh-idle-delay 'auto
+             gcmh-auto-idle-delay-factor 10
+             gcmh-high-cons-threshold (* 64 1024 1024))
+     (gcmh-mode)
+     ;; Collect startup's garbage at the first idle, not after the first command
+     (gcmh-register-idle-gc))))
+#+END_SRC
+
 #+BEGIN_SRC elisp
 ;;; init.el ends here
 #+END_SRC
