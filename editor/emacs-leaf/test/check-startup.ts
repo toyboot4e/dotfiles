@@ -7,7 +7,8 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { emacs, repo, report, requireCompiledInit, runChecks, tmp, useCurrentBundle, type Check as AnyCheck, type Start } from "./probe";
+import { emacs, repo, requireCompiledInit, tmp, useCurrentBundle } from "./lib/emacs";
+import { report, runChecks, type Check as AnyCheck, type Start } from "./lib/moments";
 
 const cwd = join(tmp, "cwd");
 
@@ -55,13 +56,13 @@ const ideas: Idea[] = [
   {
     idea: "Spawn no process at init",
     why: "each one blocks startup",
-    checks: [{ in: "noarg", name: "init spawns no process", at: "init", form: "(reverse toy-probe-processes)", is: "nil" }],
+    checks: [{ in: "noarg", name: "init spawns no process", at: "init", form: "(reverse toy-moments-processes)", is: "nil" }],
   },
   {
     idea: "Load bytecode during init",
     why: "on macOS native code loads slower than bytecode",
     checks: [
-      { in: "noarg", name: "init loads init.elc", at: "init", form: "(toy-probe-init-file)", is: `"init.elc"` },
+      { in: "noarg", name: "init loads init.elc", at: "init", form: "(toy-moments-init-file)", is: `"init.elc"` },
       { in: "noarg", name: "init skips native code", at: "init", form: "load-no-native", is: "t" },
       { in: "noarg", name: "native code loads after startup", at: "settled", form: "load-no-native", is: "nil" },
     ],
@@ -70,9 +71,9 @@ const ideas: Idea[] = [
     idea: "Activate packages from one autoloads file",
     why: "reading every package descriptor takes most of a second",
     checks: [
-      { in: "noarg", name: "init loads the bundle's autoloads", at: "init", form: `(toy-probe-loaded-p (expand-file-name "autoloads" toy/nix-bundle))`, is: "t" },
+      { in: "noarg", name: "init loads the bundle's autoloads", at: "init", form: `(toy-moments-loaded-p (expand-file-name "autoloads" toy/nix-bundle))`, is: "t" },
       { in: "noarg", name: "init does not load package.el", at: "init", form: "(featurep 'package)", is: "nil" },
-      { in: "noarg", name: "most packages share one load-path folder", at: "init", form: "(length (seq-remove #'toy-probe--builtin-p load-path))", atMost: 30 },
+      { in: "noarg", name: "most packages share one load-path folder", at: "init", form: "(length (seq-remove #'toy-moments--builtin-p load-path))", atMost: 30 },
     ],
   },
   {
@@ -88,9 +89,9 @@ const ideas: Idea[] = [
     idea: "Prefer builtin packages",
     why: "a package copy of a builtin library costs load-path lookups and can hide what Emacs ships",
     checks: [
-      { in: "noarg", name: "builtin library folders come first", at: "settled", form: "(toy-probe-load-path-front)", is: strings(overrides) === "()" ? "nil" : strings(overrides) },
-      { in: "noarg", name: "no package shadows a builtin library", at: "settled", form: `(seq-difference (toy-probe-builtin-shadows) '${strings(overrides)})`, is: "nil" },
-      { in: "noarg", name: "no package mode stands in for a builtin tree-sitter mode", at: "settled", form: `(seq-difference (toy-probe-ts-replaced-modes) '${list(keptModes)})`, is: "nil" },
+      { in: "noarg", name: "builtin library folders come first", at: "settled", form: "(toy-moments-load-path-front)", is: strings(overrides) === "()" ? "nil" : strings(overrides) },
+      { in: "noarg", name: "no package shadows a builtin library", at: "settled", form: `(seq-difference (toy-moments-builtin-shadows) '${strings(overrides)})`, is: "nil" },
+      { in: "noarg", name: "no package mode stands in for a builtin tree-sitter mode", at: "settled", form: `(seq-difference (toy-moments-ts-replaced-modes) '${list(keptModes)})`, is: "nil" },
       { in: "shell", name: "shell scripts open in the builtin tree-sitter mode", at: "settled", form: "major-mode", is: "bash-ts-mode" },
       { in: "shell", name: "the buffer has a tree-sitter parser", at: "settled", form: "(mapcar #'treesit-parser-language (treesit-parser-list))", is: "(bash)" },
       { in: "shell", name: "elisp-tree-sitter stays out", at: "settled", form: "(featurep 'tree-sitter)", is: "nil" },
@@ -100,8 +101,8 @@ const ideas: Idea[] = [
     idea: "Load only the buffer's lsp-mode clients",
     why: "lsp-mode would load all of its ~150 client libraries (~0.7s)",
     checks: [
-      { in: "lsp", name: "each mode that starts LSP lists its clients", at: "settled", form: "(toy-probe-lsp-unlisted-modes)", is: "nil" },
-      { in: "lsp", name: "each mode lists every client library that serves it", at: "settled", form: "(toy-probe-lsp-missing-clients)", is: "nil" },
+      { in: "lsp", name: "each mode that starts LSP lists its clients", at: "settled", form: "(toy-moments-lsp-unlisted-modes)", is: "nil" },
+      { in: "lsp", name: "each mode lists every client library that serves it", at: "settled", form: "(toy-moments-lsp-missing-clients)", is: "nil" },
     ],
   },
   {
@@ -123,7 +124,7 @@ const ideas: Idea[] = [
     checks: [
       { in: "org", name: "org loads only doi and info links", at: "settled", form: "org-modules", is: "(ol-doi ol-info)" },
       { in: "org", name: "org does not load gnus", at: "settled", form: "(featurep 'gnus)", is: "nil" },
-      { in: "org", name: "org spawns no openssl", at: "settled", form: `(seq-filter (lambda (p) (string-search "openssl" p)) toy-probe-processes)`, is: "nil" },
+      { in: "org", name: "org spawns no openssl", at: "settled", form: `(seq-filter (lambda (p) (string-search "openssl" p)) toy-moments-processes)`, is: "nil" },
     ],
   },
   {

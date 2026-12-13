@@ -6,7 +6,8 @@
 
 import { mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { dir, report, requireCompiledInit, runStart, tmp, useCurrentBundle, type Probe } from "./probe";
+import { dir, requireCompiledInit, tmp, useCurrentBundle } from "./lib/emacs";
+import { report, runStart, type Probe } from "./lib/moments";
 
 const extraPackages: Record<string, Record<string, string>> = {
   "toy-check-extra-0.1": {
@@ -23,7 +24,7 @@ const extraPackages: Record<string, Record<string, string>> = {
 
 const checks: Probe[] = [
   { name: "init loads the bundle", at: "init", form: "(and toy/nix-bundle t)", is: "t" },
-  { name: "init spawns no process", at: "init", form: "(reverse toy-probe-processes)", is: "nil" },
+  { name: "init spawns no process", at: "init", form: "(reverse toy-moments-processes)", is: "nil" },
   { name: "init does not load package.el", at: "init", form: "(featurep 'package)", is: "nil" },
   { name: "init does not load finder-inf", at: "init", form: "(featurep 'finder-inf)", is: "nil" },
   { name: "a bundle package counts as installed", at: "init", form: "(and (package-installed-p 'magit) t)", is: "t" },

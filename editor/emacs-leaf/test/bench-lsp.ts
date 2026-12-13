@@ -9,7 +9,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { emacs, repo, requireCompiledInit, tmp, useCurrentBundle } from "./probe";
+import { emacs, median, repo, requireCompiledInit, runInTerminal, tmp, useCurrentBundle } from "./lib/emacs";
 
 const ghq = join(homedir(), "ghq/github.com/toyboot4e");
 const files: Record<string, string> = {
@@ -22,26 +22,19 @@ const steps = ["frame", "lsp-mode", "server", "ready"];
 
 requireCompiledInit();
 await useCurrentBundle();
-const out = join(tmp, "lsp-bench.json");
+const out = join(tmp, "bench-lsp.json");
 
 async function start(file: string): Promise<Record<string, number> | undefined> {
   rmSync(out, { force: true });
-  const run = [...emacs, file];
-  const cmd = process.platform === "darwin" ? ["script", "-q", "/dev/null", ...run] : ["script", "-qec", run.map((a) => `'${a.replaceAll("'", `'\\''`)}'`).join(" "), "/dev/null"];
-  const proc = Bun.spawn(cmd, {
+  await runInTerminal([...emacs, file], {
     cwd: dirname(file),
     // As bin/emr
-    env: { ...process.env, TERM: "xterm-256color", CARGO_TARGET_DIR: "target/ra", TOY_EMACS_PROBE: join(import.meta.dir, "lsp-bench.el"), TOY_EMACS_PROBE_OUT: out },
-    stdin: "ignore",
-    stdout: "ignore",
-    stderr: "ignore",
+    env: { CARGO_TARGET_DIR: "target/ra", TOY_EMACS_PROBE: join(import.meta.dir, "bench-lsp.el"), TOY_EMACS_PROBE_OUT: out },
     timeout: 120_000,
-  });
-  await proc.exited;
+  }).exited;
   return existsSync(out) ? JSON.parse(readFileSync(out, "utf8")) : undefined;
 }
 
-const median = (xs: number[]) => xs.sort((a, b) => a - b)[Math.floor((xs.length - 1) / 2)];
 const cell = (s: string, w: number) => s.padEnd(w);
 console.log([cell("LANG", 9), ...steps.map((s) => cell(s.toUpperCase(), 10)), "RUNS"].join(""));
 for (const [lang, file] of Object.entries(files)) {

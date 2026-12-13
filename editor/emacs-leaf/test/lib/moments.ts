@@ -1,10 +1,9 @@
-// Starts Emacs in a terminal with `probe.el`, which evaluates forms at moments of startup,
-// and judges declarative checks on the results.
+// Evaluates Elisp forms at moments of a terminal Emacs startup, through `moments.el`, and
+// judges declarative checks on the results.
 
-import { $ } from "bun";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { hostname, tmpdir, userInfo } from "node:os";
-import { join, resolve } from "node:path";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { runInTerminal, tmp } from "./emacs";
 
 export type Moment = "init" | "setup" | "first-file-draw" | "settled";
 export type Eval = { id: string; at: Moment; form: string };
@@ -17,68 +16,26 @@ export type Probe = { name: string; at: Moment; form: string } & ({ is: string }
 // A probe in the start named `in`
 export type Check<In extends string = string> = Probe & { in: In };
 
-export const dir = resolve(import.meta.dir, "..");
-export const repo = resolve(dir, "../..");
-export const tmp = mkdtempSync(join(tmpdir(), "emacs-check-"));
-export const emacs = ["emacs", "-nw", "--init-directory", dir];
+const spec = join(tmp, "moments-spec.json");
+const out = join(tmp, "moments-out.json");
 
-process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
-
-export function requireCompiledInit() {
-  const elc = join(dir, "init.elc");
-  if (!existsSync(elc) || statSync(join(dir, "init.el")).mtimeMs > statSync(elc).mtimeMs) {
-    console.error("init.elc is missing or stale: run just tangle");
-    process.exit(1);
-  }
-}
-
-// The package bundle of the working tree rather than the activated one, so checks see the
-// config as written. $TOY_EMACS_BUNDLE overrides it.
-export async function useCurrentBundle(): Promise<string> {
-  let bundle = process.env.TOY_EMACS_BUNDLE;
-  if (bundle === undefined) {
-    const { username } = userInfo();
-    const host = process.platform === "darwin" ? `darwinConfigurations.${username}` : `nixosConfigurations.${hostname().split(".")[0]}`;
-    const attr = `${host}.config.home-manager.users.${username}.xdg.dataFile."emacs/toy-bundle".source`;
-    const r = await $`nix build --no-link --print-out-paths ${`${repo}#${attr}`}`.quiet().nothrow();
-    if (r.exitCode !== 0) {
-      console.error(`cannot build the package bundle:\n${r.stderr.toString().trim()}`);
-      process.exit(1);
-    }
-    bundle = r.stdout.toString().trim();
-  }
-  process.env.TOY_EMACS_BUNDLE = bundle;
-  return bundle;
-}
-
-const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
-
-// Emacs needs a terminal; `script` gives it one. An id whose moment never came is missing.
-export async function probe(start: Start, evals: Eval[]): Promise<Map<string, Result> | undefined> {
-  const spec = join(tmp, "spec.json");
-  const out = join(tmp, "out.json");
-  writeFileSync(spec, JSON.stringify({ evals, instrument: start.instrument ?? [] }));
+// The env that makes Emacs load `moments.el` for `evals`
+export function momentsEnv(evals: Eval[], opts: { instrument?: "processes"[] } = {}): Record<string, string> {
+  writeFileSync(spec, JSON.stringify({ evals, instrument: opts.instrument ?? [] }));
   rmSync(out, { force: true });
-  const cmd = process.platform === "darwin"
-    ? ["script", "-q", "/dev/null", ...start.run]
-    : ["script", "-qec", start.run.map(shellQuote).join(" "), "/dev/null"];
-  const proc = Bun.spawn(cmd, {
-    cwd: start.cwd,
-    env: {
-      ...process.env,
-      TERM: "xterm-256color",
-      TOY_EMACS_PROBE: join(import.meta.dir, "probe.el"),
-      TOY_EMACS_PROBE_SPEC: spec,
-      TOY_EMACS_PROBE_OUT: out,
-    },
-    stdin: "ignore",
-    stdout: "ignore",
-    stderr: "ignore",
-    timeout: 60_000,
-  });
-  await proc.exited;
+  return { TOY_EMACS_PROBE: join(import.meta.dir, "moments.el"), TOY_EMACS_PROBE_SPEC: spec, TOY_EMACS_PROBE_OUT: out };
+}
+
+// An id whose moment never came is missing
+export function readMoments(): Map<string, Result> | undefined {
   if (!existsSync(out)) return undefined;
   return new Map(Object.entries(JSON.parse(readFileSync(out, "utf8")) as Record<string, Result>));
+}
+
+export async function evalAt(start: Start, evals: Eval[]): Promise<Map<string, Result> | undefined> {
+  const env = momentsEnv(evals, { instrument: start.instrument });
+  await runInTerminal(start.run, { cwd: start.cwd, env }).exited;
+  return readMoments();
 }
 
 function verdict(label: string, check: Probe, results: Map<string, Result>, id: string): string {
@@ -103,7 +60,7 @@ export async function runStart(name: string, start: Start, probes: { check: Prob
     { id, at: check.at, form: check.form },
     ...("same" in check ? [{ id: `${id}@`, at: check.same, form: check.form }] : []),
   ]);
-  const results = await probe(start, evals);
+  const results = await evalAt(start, evals);
   if (results === undefined) return [`FAIL ${name}: no result (Emacs failed or hung)`];
   return mine.map(({ check, id, label }) => verdict(label, check, results, id));
 }

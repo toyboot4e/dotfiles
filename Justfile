@@ -48,9 +48,9 @@ alias t := tangle
 
 # checks Emacs startup in a terminal: its performance ideas, behavior and time
 emacs-check:
-    bun editor/emacs-leaf/test/check.ts
+    bun editor/emacs-leaf/test/check-startup.ts
     bun editor/emacs-leaf/test/check-bundle.ts
-    bun editor/emacs-leaf/test/bench.ts
+    bun editor/emacs-leaf/test/bench-init.ts
 
 [private]
 alias b := bench
@@ -63,7 +63,7 @@ bench:
 
 # benchmarks Emacs startup in a terminal
 emacs-bench:
-    bun editor/emacs-leaf/test/bench.ts
+    bun editor/emacs-leaf/test/bench-init.ts
 
 # benchmarks how soon LSP is ready for Haskell, Nix and Rust files
 emacs-bench-lsp:
