@@ -39,28 +39,24 @@ export async function useCurrentBundle(): Promise<string> {
   return bundle;
 }
 
-const shellQuote = (s: string) => `'${s.replaceAll("'", `'\\''`)}'`;
-
 export type Terminal = {
   cwd: string;
   env?: Record<string, string>;
   timeout?: number;
-  // "pipe" to read what Emacs draws
-  stdout?: "pipe" | "ignore";
+  // What Emacs writes to the terminal
+  onData?: (chunk: Uint8Array) => void;
 };
 
-// Emacs needs a terminal; `script` gives it one. Its stdin must not be a pipe, or `script`
-// passes nothing through.
+export const cols = 80;
+export const rows = 24;
+
+// Emacs needs a terminal: a pty of Bun's own. `script` would do, but once its stdin ends it
+// types ^D, which runs `delete-char'.
 export function runInTerminal(run: string[], t: Terminal) {
-  const cmd = process.platform === "darwin"
-    ? ["script", "-q", "/dev/null", ...run]
-    : ["script", "-qec", run.map(shellQuote).join(" "), "/dev/null"];
-  return Bun.spawn(cmd, {
+  return Bun.spawn(run, {
     cwd: t.cwd,
     env: { ...process.env, TERM: "xterm-256color", ...t.env },
-    stdin: "ignore",
-    stdout: t.stdout ?? "ignore",
-    stderr: "ignore",
+    terminal: { cols, rows, data: (_terminal, chunk) => t.onData?.(chunk) },
     timeout: t.timeout ?? 60_000,
   });
 }
