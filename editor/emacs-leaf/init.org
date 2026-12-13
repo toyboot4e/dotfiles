@@ -2422,7 +2422,7 @@ The visit replays the second half, and shows the usage at once instead of after 
 
 **** Hook output
 
-Show what a commit's hooks print, such as hk's progress, in a child frame at the center while they run, as a terminal would. It closes as the message buffer opens, and stays up until the next key if the commit fails.
+Show what a commit's hooks print, such as hk's progress, in a full-width band across the middle of the frame while they run, as a terminal would. It closes as the message buffer opens, and stays up until the next key if the commit fails.
 
 #+BEGIN_SRC elisp
 (declare-function posframe-show "posframe")
@@ -2433,10 +2433,12 @@ Show what a commit's hooks print, such as hk's progress, in a child frame at the
 (defconst toy/magit-hook-buffer " *magit-hooks*")
 (defconst toy/magit-hook-lines 10)
 
+(defvar toy/magit-hook-output nil
+  "The last lines the running commit's hooks printed, oldest first.")
+
 (defun toy/magit-hook-watch (process)
   (process-put process 'toy/hook-watch t)
-  (with-current-buffer (get-buffer-create toy/magit-hook-buffer)
-    (erase-buffer))
+  (setq toy/magit-hook-output nil)
   (add-function :before (process-filter process) #'toy/magit-hook-output)
   (add-function :after (process-sentinel process) #'toy/magit-hook-exit))
 
@@ -2449,20 +2451,37 @@ Show what a commit's hooks print, such as hk's progress, in a child frame at the
                                                   (string-prefix-p "hint: " line)))
                                (split-string (ansi-color-apply string) "[\r\n]+"))))
         (when lines
-          (with-current-buffer (get-buffer-create toy/magit-hook-buffer)
-            (goto-char (point-max))
-            (dolist (line lines)
-              (insert (if (bobp) "" "\n") line))
-            (goto-char (point-max))
-            (forward-line (- 1 toy/magit-hook-lines))
-            (delete-region (point-min) (line-beginning-position)))
+          (setq toy/magit-hook-output (last (append toy/magit-hook-output lines)
+                                            toy/magit-hook-lines))
           (when (and (require 'posframe nil t) (posframe-workable-p))
-            (posframe-show toy/magit-hook-buffer
-                           :poshandler #'posframe-poshandler-frame-center
-                           :width (min 100 (- (frame-width) 4))
-                           :min-width (min 100 (- (frame-width) 4))
-                           :max-height toy/magit-hook-lines
-                           :border-width 1 :lines-truncate t)))))))
+            (toy/magit-hook-show)))))))
+
+(defun toy/magit-hook-background ()
+  "A light tint of the theme's `highlight' blue over the default background."
+  (let ((bg (color-name-to-rgb (face-background 'default nil t)))
+        (tint (color-name-to-rgb (face-background 'highlight nil t))))
+    (if (and bg tint)
+        (apply #'color-rgb-to-hex (append (cl-mapcar (lambda (b c) (+ (* 0.85 b) (* 0.15 c))) bg tint)
+                                          '(2)))
+      (face-background 'magit-header-line nil t))))
+
+(defun toy/magit-hook-show ()
+  "Show `toy/magit-hook-output' as a full-width band across the middle of the frame, the lines
+indented together so that the longest is centered, with a blank line above and below."
+  (let* ((width (frame-width))
+         (longest (apply #'max (mapcar #'string-width toy/magit-hook-output)))
+         (indent (make-string (max 1 (/ (- width longest) 2)) ?\s)))
+    (with-current-buffer (get-buffer-create toy/magit-hook-buffer)
+      (erase-buffer)
+      (insert "\n" (mapconcat (lambda (line) (concat indent line)) toy/magit-hook-output "\n")
+              "\n "))
+    (posframe-show toy/magit-hook-buffer
+                   :poshandler #'posframe-poshandler-frame-center
+                   :width width :min-width width
+                   :max-height (+ 2 toy/magit-hook-lines)
+                   :background-color (toy/magit-hook-background)
+                   :foreground-color (face-foreground 'default nil t)
+                   :lines-truncate t)))
 
 (defun toy/magit-hook-exit (process _event)
   (when (and (memq (process-status process) '(exit signal))
