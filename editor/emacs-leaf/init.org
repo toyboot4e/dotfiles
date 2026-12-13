@@ -4945,8 +4945,9 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
                                  :connection-type 'pipe
                                  :command (cons (magit-git-executable)
                                                 (magit-process-git-arguments (cdr key))))))
-        (process-send-eof proc)
         (push (list key proc err) jobs)
+        ;; A quick query may have exited already
+        (ignore-errors (process-send-eof proc))
         ;; It takes the index lock, and the queries after it want a refreshed index
         (when (member "update-index" (cdr key))
           (while (and (process-live-p proc) (< (float-time) deadline))
