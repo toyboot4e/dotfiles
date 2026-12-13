@@ -1943,6 +1943,60 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
   )
 #+END_SRC
 
+Draw the log graph with box-drawing glyphs like lazygit: =◯= commits, =⏣= merges, =│ ╱ ╲= lanes. The raw =git log --graph= output is marked before washing and translated after, so Magit's regexps still see ASCII.
+
+#+BEGIN_SRC elisp
+(with-eval-after-load 'magit-log
+  (defvar toy/magit-log-graph-chars
+    '((?* . ?◯) (?| . ?│) (?/ . ?╱) (?\\ . ?╲) (?_ . ?─) (?- . ?─) (?. . ?╮) (?o . ?○))
+    "ASCII glyphs of `git log --graph' and what log buffers show in their place.")
+  (defvar toy/magit-log-graph-merge-char ?⏣)
+
+  (defvar toy/magit-log--graph-pending nil)
+
+  ;; Mark the graph glyphs of the raw output with `toy-graph' (`merge' on a merge's node): the
+  ;; washer's regexps only know the ASCII glyphs, and it keeps text properties when it moves the
+  ;; graph behind the hash
+  (defun toy/magit-log--mark-graph ()
+    (let (prev)
+      (while (not (eobp))
+        (looking-at "[-_/|\\*o<>. ]*")
+        (let ((beg (match-beginning 0)) (end (match-end 0)))
+          (put-text-property beg end 'toy-graph t)
+          ;; A node followed by `-' (octopus) or with a `\' below its right is a merge
+          (when prev
+            (let ((pbeg (car prev)))
+              (dotimes (col (- (cdr prev) pbeg))
+                (when (and (eq (char-after (+ pbeg col)) ?*)
+                           (or (eq (char-after (+ pbeg col 1)) ?-)
+                               (and (< (+ beg col 1) end)
+                                    (eq (char-after (+ beg col 1)) ?\\))))
+                  (put-text-property (+ pbeg col) (+ pbeg col 1) 'toy-graph 'merge)))))
+          (setq prev (cons beg end)))
+        (forward-line))))
+
+  (define-advice magit-log-wash-rev (:before (style &rest _) toy/graph)
+    (when (and toy/magit-log--graph-pending (memq style '(log bisect-vis)))
+      (setq toy/magit-log--graph-pending nil)
+      (save-excursion (toy/magit-log--mark-graph))))
+
+  (define-advice magit-log-wash-log (:around (fn &rest args) toy/graph)
+    (let ((toy/magit-log--graph-pending t))
+      (apply fn args))
+    (save-excursion
+      (let ((pos (point-min)))
+        (while (setq pos (text-property-not-all pos (point-max) 'toy-graph nil))
+          (let* ((c (char-after pos))
+                 (new (if (eq (get-text-property pos 'toy-graph) 'merge)
+                          toy/magit-log-graph-merge-char
+                        (alist-get c toy/magit-log-graph-chars))))
+            (when new
+              (goto-char (1+ pos))
+              (insert (apply #'propertize (string new) (text-properties-at pos)))
+              (delete-region pos (1+ pos))))
+          (setq pos (1+ pos)))))))
+#+END_SRC
+
 Load magit library by library once Emacs has been idle for a second, so the first =magit-status= doesn't spend about 0.4 s loading it. Each library is a deferred body of its own, so typing interrupts the chain between libraries. The slowest libraries take about 80 ms. =bug-reference= (11 ms), =dabbrev=, =files-x= and =vc-git= (10 ms together) are what the first commit message buffer loads.
 
 #+BEGIN_SRC elisp
@@ -4930,6 +4984,14 @@ They take no optional lock, such as the index lock that a starting `git commit' 
        (mapcar (lambda (command) (cons (list 'commit command) default-directory))
                '(magit-commit-create magit-commit-amend magit-commit-extend
                  magit-commit-reword))))))
+
+;; perf: start `git commit' on a pipe: a pty makes Emacs fork itself (~11 ms) where a pipe spawns
+;; (~1 ms). A pty only serves passphrase prompts, and commits sign with a key from the SSH agent
+(with-eval-after-load 'magit-process
+  (define-advice magit-run-git-with-editor (:around (fn &rest args) toy/pipe)
+    (let ((magit-process-connection-type
+           (and (not (member "commit" (flatten-tree args))) magit-process-connection-type)))
+      (apply fn args))))
 
 (with-eval-after-load 'server
   (define-advice server-execute (:around (fn proc files &rest rest) toy/replay)
