@@ -1,0 +1,8 @@
+{
+  "name": "emacs-leaf-test",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@xterm/headless": "^6.0.0"
+  }
+}
