@@ -1892,14 +1892,18 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
   (remove-hook 'magit-revision-sections-hook #'magit-insert-revision-notes)
 
   ;; perf: remember the remote URLs of each repository, which `bug-reference-mode' asks git
-  ;; for in every revision and commit message buffer
+  ;; for in every revision and commit message buffer, and read them from Magit's `git config
+  ;; --list', which a replay has already run
   (defvar toy/magit-repository-urls (make-hash-table :test 'equal))
   (define-advice vc-git-repository-url (:around (fn file-or-dir &rest rest) toy/magit-memo)
     (if (or (derived-mode-p 'magit-mode) (bound-and-true-p git-commit-mode))
         (let ((key (cons (expand-file-name default-directory) rest)))
           ;; Keep the error of a missing remote too
           (pcase (gethash key toy/magit-repository-urls 'none)
-            ('none (puthash key (condition-case err (apply fn file-or-dir rest) (error err))
+            ('none (puthash key (condition-case err
+                                    (or (magit-get "remote" (or (car rest) "origin") "url")
+                                        (error "No URL for remote %s" (or (car rest) "origin")))
+                                  (error err))
                             toy/magit-repository-urls)
                    (vc-git-repository-url file-or-dir (car rest)))
             ((and (pred consp) err) (signal (car err) (cdr err)))
@@ -1933,14 +1937,14 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
   )
 #+END_SRC
 
-Load magit library by library once Emacs has been idle for a second, so the first =magit-status= doesn't spend about 0.4 s loading it. Each library is a deferred body of its own, so typing interrupts the chain between libraries. The slowest libraries take about 80 ms.
+Load magit library by library once Emacs has been idle for a second, so the first =magit-status= doesn't spend about 0.4 s loading it. Each library is a deferred body of its own, so typing interrupts the chain between libraries. The slowest libraries take about 80 ms. =bug-reference= (11 ms), =dabbrev=, =files-x= and =vc-git= (10 ms together) are what the first commit message buffer loads.
 
 #+BEGIN_SRC elisp
 (run-with-idle-timer 1 nil #'toy/defer-require
                      'compat 'llama 'transient 'magit-section 'magit-base 'magit-git 'url
                      'browse-url 'magit-mode 'with-editor 'magit-process 'magit-core
                      'git-commit 'diff-mode 'magit-diff 'magit-log 'magit-apply 'epa
-                     'magit-status 'magit)
+                     'magit-status 'magit 'bug-reference 'dabbrev 'files-x 'vc-git)
 #+END_SRC
 
 #+BEGIN_SRC elisp
