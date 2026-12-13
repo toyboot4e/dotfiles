@@ -12,6 +12,9 @@
     ;; `em stop' and `em refresh' remove the stamp of a daemon they can't reach yet
     (if (file-exists-p (expand-file-name (format "ep-%s.stamp" id) dir))
         (let ((pool (expand-file-name (concat "ep-pool-" id) dir)))
+          ;; Collect the preloads' garbage while nobody waits: a GC that comes due on the
+          ;; first client frame delays its draw by ~0.4s
+          (garbage-collect)
           (rename-file socket pool)
           ;; with-editor points git's emacsclient at `server-name'
           (setq server-name pool)
