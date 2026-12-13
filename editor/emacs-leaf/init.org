@@ -1503,6 +1503,8 @@ Easy motion style jump.
   ;; modes that refresh every diff-hl buffer
   (unless (display-graphic-p) (diff-hl-margin-mode))
   (diff-hl-flydiff-mode)
+  ;; perf: run the diff in an asynchronous process rather than blocking (Emacs 31 and later)
+  (setopt diff-hl-update-async t)
   (defvar toy/diff-hl-refresh-interval 3
     "Minimum seconds between two `vc-refresh-state' calls per buffer.")
   (defun toy/diff-hl-stamp ()
