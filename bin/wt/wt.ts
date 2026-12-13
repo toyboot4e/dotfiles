@@ -6,7 +6,8 @@
 // Stdout carries only the directory for the fish `wt` wrapper to cd into; messages go to stderr.
 
 import { $ } from "bun";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 const USAGE = `usage:
@@ -16,7 +17,7 @@ const USAGE = `usage:
   wt -s [-a]            list newer wt.copy files in main, then on y copy them into this worktree, or every worktree
   wt -u                 list this worktree's newer wt.copy files, then on y upload them to main and every other worktree`;
 
-type Worktree = { path: string; branch: string };
+type Worktree = { path: string; branch: string; locked: boolean };
 
 class Fail extends Error {}
 
@@ -45,8 +46,9 @@ async function worktrees(): Promise<Worktree[]> {
   if (r.exitCode !== 0) throw new Fail("not in a git repository");
   const list: Worktree[] = [];
   for (const line of lines(r.stdout.toString())) {
-    if (line.startsWith("worktree ")) list.push({ path: line.slice(9), branch: "" });
+    if (line.startsWith("worktree ")) list.push({ path: line.slice(9), branch: "", locked: false });
     else if (line.startsWith("branch refs/heads/")) list.at(-1)!.branch = line.slice(18);
+    else if (line === "locked" || line.startsWith("locked ")) list.at(-1)!.locked = true;
   }
   return list;
 }
@@ -81,18 +83,34 @@ async function pick(prompt: string, main: string, trees: Worktree[]): Promise<Wo
   return tree;
 }
 
-async function copyable(main: string, dir: string): Promise<string[]> {
-  const patterns = lines((await $`git -C ${main} config --local --get-all wt.copy`.quiet().nothrow()).stdout.toString());
+async function copyPatterns(main: string): Promise<string[]> {
+  return lines((await $`git -C ${main} config --local --get-all wt.copy`.quiet().nothrow()).stdout.toString());
+}
+
+// perf: anchored literal patterns become pathspecs so git skips walking ignored trees like node_modules
+function pathspecs(patterns: string[]): string[] {
+  const specs: string[] = [];
+  for (const p of patterns) {
+    const path = p.replace(/^\//, "").replace(/\/$/, "");
+    if (/[*?[\\!]/.test(p) || !p.slice(0, -1).includes("/") || path === "") return [];
+    specs.push(`:(top,literal)${path}`);
+  }
+  return specs;
+}
+
+async function copyable(patterns: string[], dir: string): Promise<string[]> {
   if (patterns.length === 0) return [];
-  return lines(await git(dir, "ls-files", "--others", "--ignored", ...patterns.map((p) => `--exclude=${p}`)));
+  const excludes = patterns.map((p) => `--exclude=${p}`);
+  const specs = pathspecs(patterns);
+  return lines(await git(dir, "ls-files", "--others", "--ignored", ...excludes, ...(specs.length ? ["--", ...specs] : [])));
 }
 
 type Copy = { file: string; src: string; dest: string; to: string };
 
 // Plans only older copies, so an edit is never lost to a stale file
-async function plan(main: string, from: string, to: string): Promise<Copy[]> {
+function plan(files: string[], from: string, to: string): Copy[] {
   const copies: Copy[] = [];
-  for (const file of await copyable(main, from)) {
+  for (const file of files) {
     const src = join(from, file);
     const dest = join(to, file);
     if (existsSync(dest)) {
@@ -134,8 +152,8 @@ async function confirm(main: string, from: string, copies: Copy[]): Promise<bool
 }
 
 async function transfer(main: string, from: string, targets: string[]) {
-  const copies: Copy[] = [];
-  for (const to of targets) copies.push(...(await plan(main, from, to)));
+  const files = await copyable(await copyPatterns(main), from);
+  const copies = targets.flatMap((to) => plan(files, from, to));
   if (await confirm(main, from, copies)) await apply(copies);
 }
 
@@ -159,24 +177,44 @@ async function create(branch: string, start: string[], trees: Worktree[]): Promi
     ok = await run("git", "-C", main, "worktree", "add", "-b", branch, dir, ...start);
   }
   if (!ok) throw new Fail("");
-  await apply(await plan(main, main, dir));
+  await apply(plan(await copyable(await copyPatterns(main), main), main, dir));
   return dir;
 }
 
 // Copies block `git worktree remove` as untracked files; only those identical to main's are safe to drop
 async function dropCopies(main: string, dir: string) {
-  const copies = await copyable(main, dir);
+  const copies = await copyable(await copyPatterns(main), dir);
   for (const file of copies) {
     const original = join(main, file);
     if (!existsSync(original) || !readFileSync(original).equals(readFileSync(join(dir, file)))) {
       throw new Fail(`${join(dir, file)} differs from main's (wt -u keeps it, wt -D drops it)`);
     }
   }
-  const dirty = lines(await git(dir, "status", "--porcelain", "--untracked-files=all"))
+  const dirty = lines(await git(dir, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"))
     .map((l) => l.slice(3))
     .filter((f) => !copies.includes(f));
   if (dirty.length > 0) throw new Fail(`${dir} has changes (wt -D to delete anyway):\n${dirty.join("\n")}`);
   for (const file of copies) rmSync(join(dir, file));
+}
+
+// perf: rm of a worktree with node_modules and .venv takes tens of seconds, so the folder is renamed
+// into a trash folder and deleted in the background once git has dropped the worktree
+async function unregister(main: string, tree: Worktree, force: boolean) {
+  const trash = `${main}-ws/.trash`;
+  const parked = join(trash, `${basename(tree.path)}-${process.pid}-${Date.now()}`);
+  try {
+    mkdirSync(trash, { recursive: true });
+    renameSync(tree.path, parked);
+  } catch {
+    if (!(await run("git", "-C", main, "worktree", "remove", ...(force ? ["--force"] : []), tree.path))) throw new Fail("");
+    return;
+  }
+  // The folder is already gone, so --force only skips git's cleanliness check, which dropCopies ran unless -D
+  if (!(await run("git", "-C", main, "worktree", "remove", "--force", tree.path))) {
+    renameSync(parked, tree.path);
+    throw new Fail("");
+  }
+  spawn("rm", ["-rf", parked], { detached: true, stdio: "ignore" }).unref();
 }
 
 async function remove(force: boolean, target: string | undefined, trees: Worktree[]): Promise<string | undefined> {
@@ -195,11 +233,12 @@ async function remove(force: boolean, target: string | undefined, trees: Worktre
     tree = await pick("delete> ", main, linked);
   }
 
+  if (tree.locked) throw new Fail(`${tree.path} is locked (git worktree unlock it first)`);
   if (!force) await dropCopies(main, tree.path);
   const cwd = process.cwd();
   const inside = cwd === tree.path || cwd.startsWith(tree.path + "/");
   if (inside) process.chdir(main);
-  if (!(await run("git", "-C", main, "worktree", "remove", ...(force ? ["--force"] : []), tree.path))) throw new Fail("");
+  await unregister(main, tree, force);
   say(`removed ${tree.path}`);
   if (tree.branch) {
     if (force) await run("git", "-C", main, "branch", "-D", tree.branch);

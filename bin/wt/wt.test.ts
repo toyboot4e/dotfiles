@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -217,4 +217,39 @@ test("delete with an unknown target fails", () => {
 test("--linked lists linked worktrees for completion", () => {
   const dir = wt(main, "feat/a").out;
   expect(wt(main, "--linked").out).toBe(`feat/a\t${dir}`);
+});
+
+test("delete removes the parked folder in the background", async () => {
+  const dir = wt(main, "feat/a").out;
+  expect(wt(main, "-d", "feat/a").code).toBe(0);
+  expect(existsSync(dir)).toBe(false);
+  expect(sh(main, "git", "worktree", "list", "--porcelain")).not.toContain(dir);
+  const trash = join(root, "app-ws", ".trash");
+  for (let i = 0; i < 50 && readdirSync(trash).length > 0; i++) await Bun.sleep(20);
+  expect(readdirSync(trash)).toEqual([]);
+});
+
+test("delete refuses a locked worktree and leaves it in place", () => {
+  const dir = wt(main, "feat/a").out;
+  sh(main, "git", "worktree", "lock", dir);
+  for (const flag of ["-d", "-D"]) {
+    const r = wt(main, flag, "feat/a");
+    expect(r.code).toBe(1);
+    expect(r.err).toContain("locked");
+  }
+  expect(existsSync(join(dir, ".envrc"))).toBe(true);
+  expect(sh(main, "git", "worktree", "list", "--porcelain")).toContain(dir);
+});
+
+test("anchored literal patterns copy only the anchored paths", () => {
+  sh(main, "git", "config", "--unset-all", "wt.copy");
+  for (const p of ["/Justfile", "conf/local.toml"]) sh(main, "git", "config", "--add", "wt.copy", p);
+  mkdirSync(join(main, "sub"));
+  write(join(main, "sub", "Justfile"), "nested\n");
+  const dir = wt(main, "feat/a").out;
+  expect(existsSync(join(dir, "Justfile"))).toBe(true);
+  expect(existsSync(join(dir, "conf", "local.toml"))).toBe(true);
+  expect(existsSync(join(dir, "sub", "Justfile"))).toBe(false);
+  expect(existsSync(join(dir, ".envrc"))).toBe(false);
+  expect(wt(main, "-d", "feat/a").code).toBe(0);
 });
