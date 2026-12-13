@@ -376,10 +376,15 @@ Dired on the current directory when started with no arguments.
       (with-temp-file toy/elpa-flat-manifest
         (prin1 (mapcar (lambda (pkg) (nth 1 pkg)) flat) (current-buffer)))))
   (defun toy/load-path-builtins-first ()
-    (let ((root (file-name-as-directory (expand-file-name lisp-directory)))
-          (elpa (file-name-as-directory (expand-file-name package-user-dir)))
-          (flat (make-hash-table :test 'equal))
-          overrides builtins rest extra)
+    (let* ((root (file-name-as-directory (expand-file-name lisp-directory)))
+           (elpa (file-name-as-directory (expand-file-name package-user-dir)))
+           (flat (make-hash-table :test 'equal))
+           ;; perf: the bundle's one dir of builtin libraries replaces the ~25 builtin dirs,
+           ;; unless it mirrors another Emacs
+           (one (let ((b (bound-and-true-p toy-bundle-builtin)))
+                  (and toy/nix-bundle (equal (car b) root) (cdr b))))
+           (builtins (and one (list one)))
+           overrides rest extra)
       (when (and (not toy/nix-bundle) (file-exists-p toy/elpa-flat-manifest))
         (dolist (dir (with-temp-buffer
                        (insert-file-contents toy/elpa-flat-manifest)
@@ -390,8 +395,9 @@ Dired on the current directory when started with no arguments.
         (let ((dir* (file-name-as-directory (expand-file-name dir))))
           (cond
            ((gethash dir* flat))
+           ((and one (equal dir* (file-name-as-directory one))))
            ((member dir* (bound-and-true-p toy-bundle-front)) (push dir overrides))
-           ((string-prefix-p root dir*) (push dir builtins))
+           ((string-prefix-p root dir*) (unless one (push dir builtins)))
            ((and (string-prefix-p elpa dir*)
                  (string-match "\\`\\([^/]+\\)-[^-/]+/" (substring dir* (length elpa)))
                  (gethash (intern (match-string 1 (substring dir* (length elpa))))

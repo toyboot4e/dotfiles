@@ -15,8 +15,11 @@
 (defvar toy-moments-processes nil)
 
 (defun toy-moments--builtin-p (file)
-  (string-prefix-p (file-name-as-directory (file-truename lisp-directory))
-                   (file-name-as-directory (file-truename file))))
+  "Whether FILE is under `lisp-directory', or is the bundle's dir of links to it."
+  (or (string-prefix-p (file-name-as-directory (file-truename lisp-directory))
+                       (file-name-as-directory (file-truename file)))
+      (equal (file-name-as-directory (expand-file-name file))
+             (file-name-as-directory (or (cdr (bound-and-true-p toy-bundle-builtin)) "")))))
 
 (defun toy-moments-init-file ()
   "The file name of the init file that startup loaded."
