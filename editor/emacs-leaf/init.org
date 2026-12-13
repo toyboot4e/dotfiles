@@ -1933,6 +1933,16 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
   )
 #+END_SRC
 
+Load magit library by library once Emacs has been idle for a second, so the first =magit-status= doesn't spend about 0.4 s loading it. Each library is a deferred body of its own, so typing interrupts the chain between libraries. The slowest libraries take about 80 ms.
+
+#+BEGIN_SRC elisp
+(run-with-idle-timer 1 nil #'toy/defer-require
+                     'compat 'llama 'transient 'magit-section 'magit-base 'magit-git 'url
+                     'browse-url 'magit-mode 'with-editor 'magit-process 'magit-core
+                     'git-commit 'diff-mode 'magit-diff 'magit-log 'magit-apply 'epa
+                     'magit-status 'magit)
+#+END_SRC
+
 #+BEGIN_SRC elisp
 ;; (leaf magit-todos
 ;;     :commands (magit-todos-list)
