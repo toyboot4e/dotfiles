@@ -661,8 +661,10 @@ Delete the border characers
 *** Sync buffers with the storage
 
 #+BEGIN_SRC elisp
-(setopt auto-revert-interval 3.0
-        auto-revert-check-vc-info t)
+;; perf: leave `auto-revert-check-vc-info' off: it runs `vc-refresh-state' in every file buffer on
+;; each poll, hidden ones included (8 git processes and 15 ms each). The diff-hl idle refresh
+;; updates the VC state of visible buffers once the repository changes.
+(setopt auto-revert-interval 3.0)
 (toy/defer (global-auto-revert-mode))
 #+END_SRC
 
