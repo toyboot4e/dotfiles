@@ -5085,7 +5085,7 @@ optional lock, such as the index lock that a starting `git commit' wants."
       (apply fn args))))
 
 ;; perf: a commit asks git ~20 queries one at a time, in two halves: the command before it starts
-;; `git commit', and the emacsclient request that visits the message and shows the diff. Replay
+;; `git commit', and the editor request that visits the message and shows the diff. Replay
 ;; each half at once (0.125 s → 0.058 s to show the message and its diff), starting both as the
 ;; commit menu opens
 (defvar toy/magit-commit-command nil
@@ -5133,22 +5133,55 @@ optional lock, such as the index lock that a starting `git commit' wants."
        toy/magit-commit-commands))))
 
 ;; perf: start `git commit' on a pipe: a pty makes Emacs fork itself (~11 ms) where a pipe spawns
-;; (~1 ms). A pty only serves passphrase prompts, and commits sign with a key from the SSH agent
+;; (~1 ms). A pty only serves passphrase prompts, and commits sign with a key from the SSH agent.
+;; Its editor is with-editor's sleeping one, which asks Magit to visit the message on git's output,
+;; skipping emacsclient's connection to the server (~5 ms), and here a dash script, which git runs
+;; without its own shell (15 ms → 9 ms from git's start to the request)
+(defvar toy/sleeping-editor 'unset)
+
+(defun toy/sleeping-editor ()
+  "Return the path of a dash script that does what `with-editor-sleeping-editor' does, or nil."
+  (when (eq toy/sleeping-editor 'unset)
+    (setq toy/sleeping-editor (toy/sleeping-editor-write)))
+  toy/sleeping-editor)
+
+(defun toy/sleeping-editor-write ()
+  (when-let* ((dash (executable-find "dash")))
+    (let ((file (no-littering-expand-var-file-name "with-editor/sleeping-editor"))
+          (script (concat "#!" dash "\n" "\
+printf '\\nWITH-EDITOR: %s OPEN %s\\037%s\\037 IN %s\\n' \"$$\" \"$1\" \"$2\" \"$PWD\"
+sleep 604800 & sleep=$!
+trap \"kill $sleep; exit 0\" USR1
+trap \"kill $sleep; exit 1\" USR2
+wait $sleep
+")))
+      (unless (and (file-executable-p file)
+                   (equal script (with-temp-buffer (insert-file-contents file) (buffer-string))))
+        (make-directory (file-name-directory file) t)
+        (with-temp-file file (insert script))
+        (set-file-modes file #o755))
+      file)))
+
 (with-eval-after-load 'magit-process
   (define-advice magit-run-git-with-editor (:around (fn &rest args) toy/pipe)
-    (let ((magit-process-connection-type
-           (and (not (member "commit" (flatten-tree args))) magit-process-connection-type)))
+    (if (member "commit" (flatten-tree args))
+        (let ((magit-process-connection-type nil)
+              (with-editor-emacsclient-executable nil)
+              (with-editor-sleeping-editor (or (and (not (file-remote-p default-directory))
+                                                    (toy/sleeping-editor))
+                                               with-editor-sleeping-editor)))
+          (apply fn args))
       (apply fn args))))
 
-(with-eval-after-load 'server
-  (define-advice server-execute (:around (fn proc files &rest rest) toy/replay)
+(with-eval-after-load 'with-editor
+  (define-advice with-editor-sleeping-editor-filter (:around (fn process string) toy/replay)
     (if (and (featurep 'git-commit)
-             (seq-some (pcase-lambda (`(,file . ,_)) (string-match-p git-commit-filename-regexp file))
-                       files))
-        (prog1 (apply #'toy/magit-replaying (list 'git-commit toy/magit-commit-command)
-                      fn proc files rest)
+             (save-match-data
+               (and (string-match with-editor-sleeping-editor-regexp string)
+                    (string-match-p git-commit-filename-regexp (match-string 2 string)))))
+        (prog1 (toy/magit-replaying (list 'git-commit toy/magit-commit-command) fn process string)
           (toy/magit-ahead-drop))
-      (apply fn proc files rest))))
+      (funcall fn process string))))
 
 ;; open magit in the full frame
 (defun toy/magit-frame ()
