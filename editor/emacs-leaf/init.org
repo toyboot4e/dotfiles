@@ -4993,12 +4993,14 @@ A query still running after a second is left out."
   "The jobs of git queries started ahead of the replays that ask them.")
 (defvar toy/magit-ahead-table nil
   "The answers of `toy/magit-ahead' collected so far.")
+(defvar toy/magit-ahead-index nil
+  "The index file's identity as `toy/magit-ahead' started, which its answers hold for.")
 (defvar toy/magit-ahead-commands nil
   "The commands that may use the answers of `toy/magit-ahead'; any other drops them.")
 
 (defun toy/magit-ahead-drop ()
   (toy/magit-prefetch-kill toy/magit-ahead)
-  (setq toy/magit-ahead nil toy/magit-ahead-table nil)
+  (setq toy/magit-ahead nil toy/magit-ahead-table nil toy/magit-ahead-index nil)
   (remove-hook 'pre-command-hook #'toy/magit-ahead-check))
 
 (defun toy/magit-ahead-check ()
@@ -5024,6 +5026,7 @@ optional lock, such as the index lock that a starting `git commit' wants."
                                                               (alist-get id all nil nil #'equal)))
                                                 ids)))))
     (when keys
+      (setq toy/magit-ahead-index (toy/magit-index-identity))
       (let ((process-environment (cons "GIT_OPTIONAL_LOCKS=0" process-environment)))
         (setq toy/magit-ahead (toy/magit-prefetch-start keys)))
       (setq toy/magit-ahead-commands commands)
@@ -5087,17 +5090,15 @@ optional lock, such as the index lock that a starting `git commit' wants."
 ;; perf: a commit asks git ~20 queries one at a time, in two halves: the command before it starts
 ;; `git commit', and the editor request that visits the message and shows the diff. Replay
 ;; each half at once (0.125 s → 0.058 s to show the message and its diff), starting both as the
-;; commit menu opens
+;; commit menu opens. Their answers hold while the index file stays as it was
 (defvar toy/magit-commit-command nil
   "The Magit command that started the last commit, which the message buffer's queries depend on.")
 
-(defun toy/magit-pre-commit-hook-p ()
-  "Return non-nil if commits run a pre-commit hook, which may change the index."
-  (or (file-executable-p
-       (expand-file-name "pre-commit" (if-let* ((dir (magit-get "core.hooksPath")))
-                                          (expand-file-name dir (magit-toplevel))
-                                        (expand-file-name "hooks" (magit-gitdir)))))
-      (magit-git-string "config" "--get-regexp" "^hook\\..*\\.event$" "^pre-commit$")))
+(defun toy/magit-index-identity ()
+  "Return what changes when the index file is written: its inode, modification time and size."
+  (when-let* ((attrs (file-attributes (expand-file-name "index" (magit-gitdir)))))
+    (list (file-attribute-inode-number attrs) (file-attribute-modification-time attrs)
+          (file-attribute-size attrs))))
 
 (defconst toy/magit-commit-commands
   '(magit-commit-create magit-commit-amend magit-commit-extend magit-commit-reword))
@@ -5110,11 +5111,7 @@ optional lock, such as the index lock that a starting `git commit' wants."
                   (apply #'toy/magit-replaying (list 'commit command)
                          (lambda (&rest args)
                            (prog1 (apply fn args)
-                             ;; Answered before git stages with `--all' or runs a hook, the
-                             ;; queries would see the index as it was
-                             (cond ((or (eq command 'magit-commit-extend) ; no editor
-                                        (seq-intersection '("--all" "--include") (car args))
-                                        (toy/magit-pre-commit-hook-p))
+                             (cond ((eq command 'magit-commit-extend) ; no editor
                                     (toy/magit-ahead-drop))
                                    ;; Started without the menu, which runs them ahead
                                    ((not toy/magit-ahead-table)
@@ -5179,8 +5176,13 @@ wait $sleep
              (save-match-data
                (and (string-match with-editor-sleeping-editor-regexp string)
                     (string-match-p git-commit-filename-regexp (match-string 2 string)))))
-        (prog1 (toy/magit-replaying (list 'git-commit toy/magit-commit-command) fn process string)
-          (toy/magit-ahead-drop))
+        (progn
+          ;; Answered before git staged with `--all' or a hook changed the index, the queries
+          ;; would see the index as it was
+          (unless (equal (toy/magit-index-identity) toy/magit-ahead-index)
+            (toy/magit-ahead-drop))
+          (prog1 (toy/magit-replaying (list 'git-commit toy/magit-commit-command) fn process string)
+            (toy/magit-ahead-drop)))
       (funcall fn process string))))
 
 ;; open magit in the full frame
