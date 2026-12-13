@@ -1,0 +1,6 @@
+* macOS
+
+- [[https://github.com/nikitabobko/AeroSpace][AeroSpace]]
+- [[https://github.com/MediosZ/SwipeAeroSpace][SwipeAeroSpace]]
+- [[https://github.com/FelixKratz/SketchyBar][SketchyBar]]
+- [[https://karabiner-elements.pqrs.org/][Karabiner-Elements]]

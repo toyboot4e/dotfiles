@@ -1,0 +1,44 @@
+* dotfiles
+
+My configuration files for NixOS and macOS.
+
+** Colors
+
+I followed the cool [[https://github.com/koekeishiya/dotfiles][dotfiles]] for colors.
+
+[[./readme/nixos.png]]
+
+I'm interested in transparent terminals thesedays:
+
+[[./readme/macos-transparent-terminal.png]]
+
+I'm also interested in light themes:
+
+[[./readme/macos-light.png]]
+
+** List
+
+These are the tools frequently used:
+
+| Item         | What I use                                          |
+|--------------+-----------------------------------------------------|
+| Terminals    | [[https://alacritty.org/][alacritty]] or [[https://sw.kovidgoyal.net/kitty/][kitty]] with [[https://github.com/tmux/tmux][tmux]]                        |
+| Fonts        | Intel One Mono ([[https://github.com/ryanoasis/nerd-fonts][nerd font]])                          |
+| Editors      | [[https://github.com/emacs-evil/evil][Evil]] Emacs                                          |
+| Shells       | bash and [[https://fishshell.com/][fish]]                                       |
+| Browsers     | [[https://qutebrowser.org/][qutebrowser]], firefox and [[http://w3m.sourceforge.net/][w3m]]                        |
+| Task runners | [[https://github.com/casey/just][just]]                                                |
+| Git          | [[https://github.com/x-motemen/ghq][ghq]], [[https://github.com/cli/cli][gh]], [[https://github.com/delta-io/delta][delta]]                                      |
+| Grep         | [[https://github.com/BurntSushi/ripgrep][rg]], [[https://github.com/rhysd/hgrep][hgrep]]                                           |
+| File         | [[https://github.com/sharkdp/fd][fd]], [[https://github.com/jez/as-tree][as-tree]], [[https://github.com/sharkdp/bat][bat]], [[https://github.com/eza-community/eza][eza]], [[https://github.com/ranger/ranger][ranger]]                       |
+| macOS        | [[https://github.com/nikitabobko/AeroSpace][AeroSpace]], [[https://github.com/MediosZ/SwipeAeroSpace][SwipeAeroSpace]], [[https://github.com/FelixKratz/SketchyBar][SketchyBar]] and [[https://karabiner-elements.pqrs.org/][karabiner]] |
+| Linux        | X11, [[https://github.com/i3/i3][i3]], [[https://github.com/baskerville/sxhkd][sxhkd]], [[https://github.com/flameshot-org/flameshot][flameshot]]                           |
+| Misc         | GNU sed, GNU ~rename~                               |
+
+** Installations
+
+Run ~just switch~ or ~just link~ after setting up Nix.
+
+** Misc
+
+- [[https://github.com/b3nj5m1n/xdg-ninja][xdg-ninja]]

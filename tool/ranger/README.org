@@ -1,0 +1,7 @@
+* ranger
+
+Generating initial configuration file (if needed):
+
+#+BEGIN_SRC sh
+ranger --copy-config=all
+#+END_SRC

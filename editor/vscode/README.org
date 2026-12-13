@@ -1,0 +1,22 @@
+* VSCode
+
+** Tips
+
+- [[https://code.visualstudio.com/docs/editor/editingevolved#_open-symbol-by-name][Open symbol by name]] (~Cmd+T~ or ~Cmd+P #~)
+
+** Plugins
+
+*** UI
+
+- [[https://github.com/VSCodeVim/Vim][vscodevim]] (see the plugin page for initialization)
+
+  This is Vim
+
+- [[https://github.com/iocave/customize-ui][CustomizeUI]]
+
+  Hide title bar (macOS)
+
+*** Theme
+
+- Smyck (color scheme)
+- Rainbow Brackets

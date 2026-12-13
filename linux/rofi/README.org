@@ -1,0 +1,7 @@
+* =rofi=
+
+** Init
+
+#+BEGIN_SRC sh
+rofi -dump-config > config.rasi
+#+END_SRC
