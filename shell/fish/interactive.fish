@@ -22,9 +22,6 @@ bind \cd delete-char
 
 alias reload "source $HOME/.config/fish/config.fish"
 
-# my packages
-source "$HOME/dotfiles/shell/fish/root_comp.fish"
-
 # this is required to let tmux use fish as a default shell
 set -x SHELL (which fish)
 
@@ -40,9 +37,9 @@ end
 # fzf tab completion
 if command -sq fzf
     fzf --fish | source
-    # Overwrite the default tab completion with fzf:
-    bind \t fish_complete_git_root
-    bind -M insert \t fish_complete_git_root
+    set -g FZF_COMPLETION_OPTS '--select-1 --exit-0'
+    bind \t fzf_complete
+    bind -M insert \t fzf_complete
 
     # Worktrees of the current repository
     bind ctrl-q 'wt; commandline -f repaint'

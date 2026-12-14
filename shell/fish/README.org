@@ -20,7 +20,7 @@ Plugins are installed by home-manager (=nix/home-manager/programs/fish=). It gen
 | ~C-o~   | Search directories                                                      | fzf.fish            |
 | ~C-t~   | Search files                                                            | fzf                 |
 | ~C-r~   | Search history                                                          | fzf                 |
-| ~Tab~   | Complete with fzf when ambiguous; expands =:/path= to =<git root>/path= | =root_comp.fish=    |
+| ~Tab~   | Complete with fzf when ambiguous                                        | fzf                 |
 | ~S-Tab~ | Complete with fzf                                                       | fzf                 |
 
 ~wt <branch> [base]~ creates a worktree at =<repo>-ws/<branch>= beside the main checkout and moves into it.
