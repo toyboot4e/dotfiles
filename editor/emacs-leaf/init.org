@@ -14,12 +14,23 @@ You can run my Emacs with Nix Flake:
 nix run github:toyboot4e/dotfiles#emacs -- -nw
 #+END_SRC
 
-** Other files
+** Links
 
 - [[../../nix/home-manager/programs/emacs][home-manager/programs/emacs]]: Nix setting and patches for the Emacs packages
 - [[./early-init.el]]: early initialization file
 - [[./tempel-snippets.el]]: snippets for [[https://github.com/minad/tempel][minad/tempel]]
 
+** Bootstrapping
+
+Either ~nix run~ or Emacs command can be used to generate =init.el= for initial startup:
+
+#+BEGIN_SRC sh
+nix run .#tangle
+#+END_SRC
+
+#+BEGIN_SRC sh
+emacs --batch --eval "(require 'org)" --eval '(org-babel-tangle-file "init.org")'
+#+END_SRC
 * Basics
 
 ** It's me

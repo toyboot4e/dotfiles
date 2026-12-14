@@ -22,7 +22,7 @@ These are the tools frequently used:
 
 | Item         | What I use                                          |
 |--------------+-----------------------------------------------------|
-| Terminals    | [[https://alacritty.org/][alacritty]] or [[https://sw.kovidgoyal.net/kitty/][kitty]] with [[https://github.com/tmux/tmux][tmux]]                        |
+| Terminals    | [[https://shop.yushakobo.jp/products/11895][Ghostty]], [[https://alacritty.org/][alacritty]] or [[https://sw.kovidgoyal.net/kitty/][kitty]] with [[https://github.com/tmux/tmux][tmux]]               |
 | Fonts        | Intel One Mono ([[https://github.com/ryanoasis/nerd-fonts][nerd font]])                          |
 | Editors      | [[https://github.com/emacs-evil/evil][Evil]] Emacs                                          |
 | Shells       | bash and [[https://fishshell.com/][fish]]                                       |
@@ -33,7 +33,7 @@ These are the tools frequently used:
 | File         | [[https://github.com/sharkdp/fd][fd]], [[https://github.com/jez/as-tree][as-tree]], [[https://github.com/sharkdp/bat][bat]], [[https://github.com/eza-community/eza][eza]], [[https://github.com/ranger/ranger][ranger]]                       |
 | macOS        | [[https://github.com/nikitabobko/AeroSpace][AeroSpace]], [[https://github.com/MediosZ/SwipeAeroSpace][SwipeAeroSpace]], [[https://github.com/FelixKratz/SketchyBar][SketchyBar]] and [[https://karabiner-elements.pqrs.org/][karabiner]] |
 | Linux        | X11, [[https://github.com/i3/i3][i3]], [[https://github.com/baskerville/sxhkd][sxhkd]], [[https://github.com/flameshot-org/flameshot][flameshot]]                           |
-| Misc         | GNU sed, GNU ~rename~                               |
+| Misc         | GNU sed, GNU ~rename~                                 |
 
 ** Installations
 

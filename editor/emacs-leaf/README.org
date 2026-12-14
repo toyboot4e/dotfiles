@@ -1,15 +1,1 @@
-* =init.el=
-
-My Emacs configuration based on [[https://github.com/conao3/leaf.el][leaf.el]] and [[https://github.com/emacs-evil/evil][evil]].
-
-** Bootstrapping
-
-Either ~nix run~ or Emacs command can be used to generate =init.el= for initial startup:
-
-#+BEGIN_SRC sh
-nix run .#tangle
-#+END_SRC
-
-#+BEGIN_SRC sh
-emacs --batch --eval "(require 'org)" --eval '(org-babel-tangle-file "init.org")'
-#+END_SRC
+init.org
