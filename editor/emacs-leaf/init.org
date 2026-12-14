@@ -14,6 +14,8 @@ You can run my Emacs with Nix Flake:
 nix run github:toyboot4e/dotfiles#emacs -- -nw
 #+END_SRC
 
+It's already out of my control, but it starts fast and Magit is fast.
+
 ** Links
 
 - [[./early-init.el]]: early initialization file
