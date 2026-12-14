@@ -66,6 +66,7 @@
     # general linters
     # codebook
     ruff
+    rumdl
     shellcheck
 
     # encoding

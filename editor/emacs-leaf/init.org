@@ -6,7 +6,7 @@
 
 * Introduction
 
-This is my Emacs configuration based on [[leaf][leaf.el]] and [[evil][evil]].
+This is my Emacs configuration based on [[leaf][leaf.el]] and [[*Evil][evil]].
 
 You can run my Emacs with Nix Flake:
 
@@ -177,7 +177,7 @@ early bodies, for what changes the look of the first frame."
 
 *** Byte compilation
 
-Load =init.elc=, or =early-init.el= may have deleted the stale =init.elc=. Run the byte compilation in the backgruond.
+Load =init.elc=, otherwise [[./early-init.el][early-init.el]] may have deleted the stale =init.elc=. Run the byte compilation in the backgruond.
 
 #+BEGIN_SRC elisp
 (defun toy/compile-init-async ()

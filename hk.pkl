@@ -33,6 +33,14 @@ steps {
     check = "ruff check --select E4,E7,E9,F {{ files }}"
     fix = "ruff check --select E4,E7,E9,F --fix {{ files }}"
   }
+  ["rumdl"] {
+    glob = "**/*.md"
+    check = "rumdl check --enable MD042,MD051,MD057 {{ files }}"
+  }
+  ["org_links"] {
+    glob = "**/*.org"
+    check = "emacs --batch -Q -l lint/org-links.el {{ files }}"
+  }
   ["json"] {
     glob = "**/*.json"
     exclude = generated + List("editor/vscode/*.json")
