@@ -2520,9 +2520,9 @@ cursor up over its rows and erases each, then prints them anew, all inside a syn
   (let* ((title " hk ⚓️ ")
          (left (/ (- width (string-width title)) 2))
          (right (- width left (string-width title) 1)))
-    (concat (propertize (make-string (max 0 left) ?─) 'face 'shadow)
+    (concat (propertize (make-string (max 0 left) ?\u2500) 'face 'shadow)
             title
-            (propertize (make-string (max 0 right) ?─) 'face 'shadow))))
+            (propertize (make-string (max 0 right) ?\u2500) 'face 'shadow))))
 
 (defun toy/magit-hook-show ()
   "Show the hooks' rows as a full-width band, the rows indented together so that the widest so far
