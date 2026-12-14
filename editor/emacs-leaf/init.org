@@ -16,9 +16,14 @@ nix run github:toyboot4e/dotfiles#emacs -- -nw
 
 ** Links
 
-- [[../../nix/home-manager/programs/emacs][home-manager/programs/emacs]]: Nix setting and patches for the Emacs packages
 - [[./early-init.el]]: early initialization file
 - [[./tempel-snippets.el]]: snippets for [[https://github.com/minad/tempel][minad/tempel]]
+
+** Patches
+
+The Nix setting holds patches and bundling of =autoload= and =load-path=:
+
+- [[../../nix/home-manager/programs/emacs][home-manager/programs/emacs]]
 
 ** Bootstrapping
 
@@ -31,6 +36,11 @@ nix run .#tangle
 #+BEGIN_SRC sh
 emacs --batch --eval "(require 'org)" --eval '(org-babel-tangle-file "init.org")'
 #+END_SRC
+
+** Daemons
+
+We manage the Emacs daemon pool with [[./ep.el]] and [[../../bin/em]] at the repository root.
+
 * Basics
 
 ** It's me
