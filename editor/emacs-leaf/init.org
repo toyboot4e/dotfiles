@@ -71,11 +71,9 @@ emacs --batch --eval "(require 'org)" --eval '(org-babel-tangle-file "init.org")
 (add-hook 'emacs-startup-hook #'toy/after-startup)
 #+END_SRC
 
-*** Deferred setup
+*** Deferred setup (incremental loading)
 
-Wrap in =toy/defer= whatever the first frame does not show. Bodies run after the first redisplay. The command loop runs timers before its first redisplay, so the deferred timer draws the frame itself. Files named on the command line open before that, so setup they need goes in =toy/defer-unless-visiting=.
-
-The bodies run back to back without redisplay, and stop for input between bodies: on a terminal, a redisplay after a body that defines a face repaints the whole frame. Wrap in =toy/defer-early= what changes the look of the first frame: those bodies run first, and one redisplay follows them. Input waits for the body that is running, so keep bodies short: a body deferred while another body runs gets its own turn right after it, and =toy/defer-require= splits a long chain of loads into a body per library.
+Wrap in =toy/defer= whatever the first frame does not show. Wrap in =toy/defer-early= what changes the look of the first frame.
 
 #+BEGIN_SRC elisp
 (defvar toy/deferred nil)
@@ -169,7 +167,7 @@ early bodies, for what changes the look of the first frame."
 
 *** Byte compilation
 
-Startup loads =init.elc=. =just tangle= rebuilds it right after tangling. Otherwise =early-init.el= deletes it when stale, and Emacs rebuilds it in the background on the next startup, so only that startup runs the slower =init.el=. Both compile after loading =byte-compile-env.el=, which loads the config and its packages so the compiler knows what lazy loading defines.
+Load =init.elc=, or =early-init.el= may have deleted the stale =init.elc=. Run the byte compilation in the backgruond.
 
 #+BEGIN_SRC elisp
 (defun toy/compile-init-async ()
@@ -307,11 +305,11 @@ Dired on the current directory when started with no arguments.
   (modify-coding-system-alist 'process "*" 'utf-8))
 #+END_SRC
 
-** TODO Byte compile
-
 * Boot strapping
 
 ** leaf
+
+Here's =leaf.el= setup and bundled =autoload= and the bundled/sorted =load-path= handling. See [[../../nix/home-manager/programs/emacs][home-manager/programs/emacs]] for the bundling setup.
 
 #+BEGIN_SRC elisp
 (eval-and-compile
@@ -779,9 +777,7 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
 
 ** Multi-line block insertion
 
-=C-v ... I= takes the first line's edit as a template: the text inserted around its original
-text, newlines included, wraps the text of each other line. While typing, the other lines show
-the edit as overlays; the buffer changes once, on exit.
+=C-v ... I= like multi-cursor:
 
 #+BEGIN_SRC elisp
 (defvar-local toy/evil-block-template nil)
@@ -1112,28 +1108,6 @@ https://github.com/meain/evil-textobj-tree-sitter/tree/master?tab=readme-ov-file
   :after evil
   :doc "Add `g~` operator to cycle through string cases"
   :url "https://github.com/ninrod/evil-string-inflection")
-#+END_SRC
-
-** [[https://github.com/hlissner/evil-multiedit][evil-multiedit]]
-
-#+BEGIN_SRC elisp
-;; (leaf evil-multiedit
-;;     :config
-;;     (evil-multiedit-default-keybinds))
-#+END_SRC
-
-** vimish-fold
-
-#+BEGIN_SRC elisp
-;; (leaf vimish-fold
-;;   :after evil
-;;   :config
-;;   (leaf evil-vimish-fold
-;;     :custom ((evil-vimish-fold-mode-lighter . " ⮒")
-;;              (evil-vimish-fold-target-modes quote
-;;                                             (prog-mode conf-mode text-mode)))
-;;     :config
-;;     (global-evil-vimish-fold-mode)))
 #+END_SRC
 
 ** Ex Commands
@@ -1607,7 +1581,7 @@ Easy motion style jump.
   :emacs>= 27.1)
 #+END_SRC
 
-** [[https://github.com/protesilaos/spacious-padding][=spacious-padding=]]
+** [[https://github.com/protesilaos/spacious-padding][spacious-padding]]
 
 #+BEGIN_SRC elisp
 (leaf spacious-padding
@@ -1895,6 +1869,8 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
 
 *** Magit
 
+This is hell.
+
 #+BEGIN_SRC elisp
 (leaf magit
   :url "https://github.com/magit/magit"
@@ -1978,15 +1954,9 @@ https://www.rahuljuliato.com/posts/emacs-docker-podman
   )
 #+END_SRC
 
-#+BEGIN_SRC elisp
-;; (leaf magit-todos
-;;     :commands (magit-todos-list)
-;;     :after magit)
-#+END_SRC
-
 **** Log graph
 
-Draw the log graph like lazygit: =◯= commits, =⏣= merges, and lanes that bend with =╮ ╯ ├= on the commit rows instead of git's =/ \= rows in between. The graph is laid out again from each commit's parents, which the advice adds to Magit's =git log= format.
+Use unicode for log graph like lazygit: =◯= commits, =⏣= merges, and lanes that bend with =╮ ╯ ├=.
 
 #+BEGIN_SRC elisp
 (with-eval-after-load 'magit-log
@@ -2155,7 +2125,7 @@ the washer's regexps match, with its glyphs in the `toy-graph' property."
 
 **** Loading
 
-Load magit library by library once Emacs has been idle for a second, so the first =magit-status= doesn't spend about 0.4 s loading it. Each library is a deferred body of its own, so typing interrupts the chain between libraries. The slowest libraries take about 80 ms. =bug-reference= (11 ms), =dabbrev=, =files-x= and =vc-git= (10 ms together) are what the first commit message buffer loads.
+Like in Doom Emacs, load magit library by library once Emacs has been idle for a second.
 
 #+BEGIN_SRC elisp
 (run-with-idle-timer 1 nil #'toy/defer-require
@@ -2167,7 +2137,7 @@ Load magit library by library once Emacs has been idle for a second, so the firs
 
 **** Replaying git queries
 
-Run all the git queries of a status, log or diff buffer at once, as it asked them last time in that directory, instead of Magit's one at a time (~40 for a status buffer: 0.14 s → 0.04 s; 0.25 s → 0.08 s in nixpkgs). Revision buffers keep the patch's single =git log=. The same table serves queries started ahead of a command, such as a commit's from its menu.
+Run all the git queries of a status, log or diff buffer at once for caching. Revision buffers keep the patch's single =git log=.
 
 #+BEGIN_SRC elisp
 ;; Declared so that `let' binds them dynamically even when compiled without the patched Magit
@@ -2334,7 +2304,12 @@ optional lock, such as the index lock that a starting `git commit' wants."
 
 **** Commit
 
-A commit asks git ~20 queries one at a time, in two halves: the command before it starts =git commit=, and the editor request that visits the message and shows the diff. Replay each half at once (0.125 s → 0.058 s to show the message and its diff), starting both as the commit menu opens. Their answers hold while the index file stays as it was: a hook that rewrites it drops them.
+A commit asks git ~20 queries one at a time, in two halves.
+
+- the command before it starts =git commit=
+- and the editor request that visits the message and shows the diff
+
+Replay starts them as the commit menu opens. Their answers hold while the index file stays as it was, and a hook that rewrites it drops them.
 
 #+BEGIN_SRC elisp
 (defvar toy/magit-commit-command nil
@@ -2376,7 +2351,7 @@ A commit asks git ~20 queries one at a time, in two halves: the command before i
        toy/magit-commit-commands))))
 #+END_SRC
 
-=git commit= starts on a pipe: a pty makes Emacs fork itself (~11 ms) where a pipe spawns (~1 ms). A pty only serves passphrase prompts, and commits sign with a key from the SSH agent. Its editor is with-editor's sleeping one, which asks Magit to visit the message on git's output, skipping emacsclient's connection to the server (~5 ms), and here a dash script, which git runs without its own shell (15 ms → 9 ms from git's start to the request).
+Use pipe, not pty for =git commit=. Use =dash=.
 
 #+BEGIN_SRC elisp
 (defvar toy/sleeping-editor 'unset)
@@ -2419,7 +2394,7 @@ wait $sleep
       (apply fn args))))
 #+END_SRC
 
-The visit replays the second half, and shows the usage at once instead of after with-editor's 50 ms timer.
+The visit replays the second half, and shows the usage at once instead of after =with-editor='s 50 ms timer.
 
 #+BEGIN_SRC elisp
 (with-eval-after-load 'with-editor
@@ -2450,7 +2425,7 @@ The visit replays the second half, and shows the usage at once instead of after 
 
 **** Hook output
 
-Show what a commit's hooks print, such as hk's progress, in a full-width band a quarter of the way down the frame while they run, redrawn in place as a terminal would. It closes as the message buffer opens, and stays up until the next key if the commit fails.
+Show pre-commit hook's output in a full-width band a quarter of the way down the frame, redrawn in place as a terminal would. It closes as the message buffer opens, and stays up until the next key if the commit fails.
 
 #+BEGIN_SRC elisp
 (declare-function posframe-show "posframe")
@@ -2665,9 +2640,7 @@ FIXME: Not working under Evil
 
 ** lsp-mode
 
-Hooks call =toy/lsp-deferred= instead of =lsp-deferred=. It is defined outside the leaf, whose =:after evil= would define it only after the first frame. Advice can't do this: advice on an autoload waits for the real definition.
-
-The first call loads lsp-mode and the buffer's client libraries a body per library, starts the server, and loads lsp-ui and flycheck while the server initializes: in one go, as =lsp= does, they freeze input for ~1.5s. =lsp= would load all ~150 client libraries (~0.7s), so each mode names its own in =toy/lsp-mode-clients=; a mode without an entry loads them all.
+Hooks call =toy/lsp-deferred= instead of =lsp-deferred=. It loads LSP clients that are necessary for that major mode only. They're named in =toy/lsp-mode-clients= and maintained manually. If we miss the list, it will load all the LSP clients and take some time (0.7s).
 
 #+BEGIN_SRC elisp
 (defvar toy/lsp-loaded nil)
@@ -6256,7 +6229,7 @@ TODO: merge
 (add-hook 'window-setup-hook #'toy/on-start)
 #+END_SRC
 
-GC: =early-init.el= turns GC off until the deferred setup ends, and then gcmh takes over, as in Doom Emacs. A full GC pauses ~0.3s, so gcmh keeps the threshold high while commands run and collects once Emacs has been idle for 10 times the last GC's duration. This body is queued last, after the deferred setup that init queued.
+As in Doom Emacs, =early-init.el= turns GC off until the incremental loading ends, and then gcmh takes over. It stops GC while editing, and starts it when it's idle.
 
 #+BEGIN_SRC elisp
 (leaf gcmh
