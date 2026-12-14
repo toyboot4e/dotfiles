@@ -246,6 +246,17 @@ showing outline headings up to that level plus OFFSET, and z0 to opening every f
 (defvar ffap-c++-path ffap-c-path)
 #+END_SRC
 
+** Shell
+
+#+BEGIN_SRC elisp
+;; Run non-interactive shell commands (`shell-command', `compile', diff-hl's async diff, Magit's
+;; `!') through dash instead of $SHELL, fish: it starts faster and has no fish functions such as
+;; `diff' adding --color=auto. `M-x shell' keeps fish.
+(when-let* ((dash (executable-find "dash")))
+  (setq explicit-shell-file-name (getenv "SHELL"))
+  (setq shell-file-name dash))
+#+END_SRC
+
 ** y/n
 
 #+BEGIN_SRC elisp
@@ -1511,8 +1522,8 @@ Easy motion style jump.
   (diff-hl-flydiff-mode)
   ;; perf: run the diff in an asynchronous process rather than blocking (Emacs 31 and later)
   (setopt diff-hl-update-async t)
-  ;; Start diff-hl's processes on pipes: an async diff runs through `shell-file-name', fish,
-  ;; whose `diff' adds --color=auto, and on a pty its colored hunks parse as no changes
+  ;; perf: start diff-hl's processes on pipes: a pty makes Emacs fork itself (~11 ms) where a pipe
+  ;; spawns (~1 ms)
   (define-advice diff-hl-changes (:around (fn &rest args) toy/pipe)
     (let ((process-connection-type nil))
       (apply fn args)))
