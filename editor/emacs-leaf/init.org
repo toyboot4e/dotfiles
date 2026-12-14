@@ -250,11 +250,12 @@ showing outline headings up to that level plus OFFSET, and z0 to opening every f
 
 #+BEGIN_SRC elisp
 ;; Run non-interactive shell commands (`shell-command', `compile', diff-hl's async diff, Magit's
-;; `!') through dash instead of $SHELL, fish: it starts faster and has no fish functions such as
-;; `diff' adding --color=auto. `M-x shell' keeps fish.
-(when-let* ((dash (executable-find "dash")))
+;; `!') through bash instead of $SHELL, fish: it starts in ~1.6 ms against fish's ~22 ms and has
+;; no fish functions such as `diff' adding --color=auto. `M-x shell' keeps fish. Prefer /bin/bash:
+;; Nix's bash on PATH starts in ~4 ms.
+(when-let* ((bash (if (file-executable-p "/bin/bash") "/bin/bash" (executable-find "bash"))))
   (setq explicit-shell-file-name (getenv "SHELL"))
-  (setq shell-file-name dash))
+  (setq shell-file-name bash))
 #+END_SRC
 
 ** y/n
