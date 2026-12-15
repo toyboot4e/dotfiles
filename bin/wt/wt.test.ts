@@ -78,6 +78,57 @@ test("a new branch starts from the given start point", () => {
   expect(sh(dir, "git", "log", "--format=%s", "-1")).toBe("init");
 });
 
+function addOrigin() {
+  const origin = join(root, "origin.git");
+  sh(root, "git", "clone", "-q", "--bare", main, origin);
+  sh(main, "git", "remote", "add", "origin", origin);
+  sh(main, "git", "fetch", "-q", "origin");
+  sh(main, "git", "remote", "set-head", "origin", "main");
+}
+
+function commitAt(year: number, subject: string) {
+  const date = `${year}-01-01T00:00:00Z`;
+  sh(main, "env", `GIT_COMMITTER_DATE=${date}`, "git", "commit", "-q", "--allow-empty", "-m", subject);
+}
+
+const subject = (dir: string) => sh(dir, "git", "log", "--format=%s", "-1");
+
+test("a new branch starts from origin's HEAD when local is behind, without tracking it", () => {
+  addOrigin();
+  sh(main, "git", "reset", "-q", "--hard", "HEAD~1");
+  const dir = wt(main, "feat/a").out;
+  expect(subject(dir)).toBe("two");
+  expect(sh(dir, "git", "for-each-ref", "--format=%(upstream)", "refs/heads/feat/a")).toBe("");
+});
+
+test("a new branch starts from the local default branch when it is ahead, whatever main has checked out", () => {
+  addOrigin();
+  commitAt(2000, "local only");
+  sh(main, "git", "switch", "-q", "-c", "topic");
+  commitAt(2040, "topic");
+  expect(subject(wt(main, "feat/a").out)).toBe("local only");
+});
+
+test("a new branch starts from the newer of diverged local and origin", () => {
+  commitAt(2030, "origin side");
+  addOrigin();
+  sh(main, "git", "reset", "-q", "--hard", "HEAD~1");
+  commitAt(2020, "older local");
+  const older = wt(main, "feat/a");
+  expect(subject(older.out)).toBe("origin side");
+  expect(older.err).toContain("diverged");
+  commitAt(2035, "newer local");
+  expect(subject(wt(main, "feat/b").out)).toBe("newer local");
+});
+
+test("a new branch starts from main's HEAD when origin's HEAD is unknown", () => {
+  sh(main, "git", "remote", "add", "origin", join(root, "missing.git"));
+  const r = wt(main, "feat/a");
+  expect(r.code).toBe(0);
+  expect(r.err).toContain("origin/HEAD is not set");
+  expect(sh(r.out, "git", "log", "--format=%s", "-1")).toBe("two");
+});
+
 test("a start point for an existing branch is an error", () => {
   sh(main, "git", "branch", "old");
   const r = wt(main, "old", "HEAD~1");

@@ -12,7 +12,7 @@ import { basename, dirname, join, resolve } from "node:path";
 
 const USAGE = `usage:
   wt                    pick a worktree and cd to it
-  wt <branch> [start]   cd to the branch's worktree or create one; a new branch starts from start, default main's HEAD
+  wt <branch> [start]   cd to the branch's worktree or create one; a new branch starts from start, default the later of origin's HEAD and its local branch
   wt -d|-D [target]     delete a worktree by branch, folder or path, or pick one; -D also force-deletes its branch
   wt -s [-a]            list newer wt.copy files in main, then on y copy them into this worktree, or every worktree
   wt -u                 list this worktree's newer wt.copy files, then on y upload them to main and every other worktree`;
@@ -157,6 +157,29 @@ async function transfer(main: string, from: string, targets: string[]) {
   if (await confirm(main, from, copies)) await apply(copies);
 }
 
+async function defaultStart(main: string): Promise<string[]> {
+  const origin = "refs/remotes/origin/HEAD";
+  if (!(await gitOk(main, "rev-parse", "--verify", "--quiet", `${origin}^{commit}`))) {
+    if (await gitOk(main, "config", "--get", "remote.origin.url")) {
+      say("origin/HEAD is not set, starting from main's HEAD (git remote set-head origin -a sets it)");
+    }
+    return [];
+  }
+  const name = (await git(main, "for-each-ref", "--format=%(symref:lstrip=3)", origin)).trim();
+  // --no-track: otherwise the new branch's upstream would be origin's default branch
+  return ["--no-track", await later(main, origin, `refs/heads/${name}`)];
+}
+
+async function later(main: string, origin: string, local: string): Promise<string> {
+  if (!(await gitOk(main, "show-ref", "--verify", "--quiet", local))) return origin;
+  if (await gitOk(main, "merge-base", "--is-ancestor", local, origin)) return origin;
+  if (await gitOk(main, "merge-base", "--is-ancestor", origin, local)) return local;
+  const time = async (ref: string) => Number(await git(main, "log", "-1", "--format=%ct", ref));
+  const ref = (await time(local)) > (await time(origin)) ? local : origin;
+  say(`local and origin have diverged, starting from the newer ${ref.replace(/^refs\/(heads|remotes)\//, "")}`);
+  return ref;
+}
+
 async function create(branch: string, start: string[], trees: Worktree[]): Promise<string> {
   const main = trees[0].path;
   const dir = `${main}-ws/${branch.replaceAll("/", "-")}`;
@@ -174,7 +197,7 @@ async function create(branch: string, start: string[], trees: Worktree[]): Promi
     // git DWIMs this into a local branch tracking <remote>/<branch>
     ok = await run("git", "-C", main, "worktree", "add", dir, branch);
   } else {
-    ok = await run("git", "-C", main, "worktree", "add", "-b", branch, dir, ...start);
+    ok = await run("git", "-C", main, "worktree", "add", "-b", branch, dir, ...(start.length > 0 ? start : await defaultStart(main)));
   }
   if (!ok) throw new Fail("");
   await apply(plan(await copyable(await copyPatterns(main), main), main, dir));
