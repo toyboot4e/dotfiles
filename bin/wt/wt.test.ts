@@ -129,6 +129,29 @@ test("a new branch starts from main's HEAD when origin's HEAD is unknown", () =>
   expect(sh(r.out, "git", "log", "--format=%s", "-1")).toBe("two");
 });
 
+test("creating a branch says what it starts from", () => {
+  const head = (dir: string) => `HEAD is now at ${sh(dir, "git", "log", "--format=%h %s", "-1")}\n`;
+  const expectFrom = (from: string, branch: string, ...start: string[]) => {
+    const r = wt(main, branch, ...start);
+    expect(r.code).toBe(0);
+    expect(r.err).toContain(`Preparing worktree (new branch '${branch}' from ${from})\n${head(r.out)}`);
+    expect(r.err.match(/Preparing worktree/g)).toHaveLength(1);
+  };
+  expectFrom("main", "no-origin");
+  expectFrom("HEAD~1", "explicit", "HEAD~1");
+  sh(main, "git", "branch", "shared");
+  addOrigin();
+  sh(main, "git", "branch", "-D", "shared");
+  expectFrom("origin/main", "default");
+  expectFrom("origin/shared", "shared");
+  expect(sh(main, "git", "for-each-ref", "--format=%(upstream:short)", "refs/heads/shared")).toBe("origin/shared");
+  commitAt(2040, "local only");
+  expectFrom("main", "ahead");
+  sh(main, "git", "remote", "set-head", "origin", "-d");
+  sh(main, "git", "switch", "-q", "--detach");
+  expectFrom("detached HEAD", "detached");
+});
+
 test("a start point for an existing branch is an error", () => {
   sh(main, "git", "branch", "old");
   const r = wt(main, "old", "HEAD~1");

@@ -23,6 +23,7 @@ class Fail extends Error {}
 
 const say = (msg: string) => console.error(`wt: ${msg}`);
 const lines = (s: string) => s.split("\n").filter(Boolean);
+const shortRef = (ref: string) => ref.replace(/^refs\/(heads|remotes)\//, "");
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
   const r = await $`git -C ${cwd} ${args}`.quiet().nothrow();
@@ -157,17 +158,35 @@ async function transfer(main: string, from: string, targets: string[]) {
   if (await confirm(main, from, copies)) await apply(copies);
 }
 
-async function defaultStart(main: string): Promise<string[]> {
-  const origin = "refs/remotes/origin/HEAD";
-  if (!(await gitOk(main, "rev-parse", "--verify", "--quiet", `${origin}^{commit}`))) {
+type Start = { from: string; args: string[] };
+
+async function defaultStart(main: string): Promise<Start> {
+  const head = "refs/remotes/origin/HEAD";
+  if (!(await gitOk(main, "rev-parse", "--verify", "--quiet", `${head}^{commit}`))) {
     if (await gitOk(main, "config", "--get", "remote.origin.url")) {
       say("origin/HEAD is not set, starting from main's HEAD (git remote set-head origin -a sets it)");
     }
-    return [];
+    return { from: (await git(main, "branch", "--show-current")).trim() || "detached HEAD", args: [] };
   }
-  const name = (await git(main, "for-each-ref", "--format=%(symref:lstrip=3)", origin)).trim();
+  const origin = (await git(main, "for-each-ref", "--format=%(symref)", head)).trim() || head;
+  const ref = await later(main, origin, origin.replace("refs/remotes/origin/", "refs/heads/"));
   // --no-track: otherwise the new branch's upstream would be origin's default branch
-  return ["--no-track", await later(main, origin, `refs/heads/${name}`)];
+  return { from: shortRef(ref), args: ["--no-track", ref] };
+}
+
+// The remote branch git DWIMs a bare branch name into; undefined when several remotes have it and none is the default
+async function remoteBranch(main: string, branch: string): Promise<{ found: boolean; from?: string }> {
+  const refs = lines(await git(main, "for-each-ref", "--format=%(refname)", `refs/remotes/*/${branch}`)).map(shortRef);
+  if (refs.length < 2) return { found: refs.length > 0, from: refs[0] };
+  const remote = (await $`git -C ${main} config --get checkout.defaultRemote`.quiet().nothrow()).stdout.toString().trim();
+  return { found: true, from: refs.find((r) => r === `${remote}/${branch}`) };
+}
+
+// -q drops git's own "Preparing worktree" line, which lacks the start point, and "HEAD is now at" with it
+async function addNew(main: string, branch: string, from: string, args: string[]): Promise<boolean> {
+  console.error(`Preparing worktree (new branch '${branch}' from ${from})`);
+  if (!(await run("git", "-C", main, "worktree", "add", "-q", ...args))) return false;
+  return run("git", "-C", main, "for-each-ref", "--format=HEAD is now at %(objectname:short) %(subject)", `refs/heads/${branch}`);
 }
 
 async function later(main: string, origin: string, local: string): Promise<string> {
@@ -176,7 +195,7 @@ async function later(main: string, origin: string, local: string): Promise<strin
   if (await gitOk(main, "merge-base", "--is-ancestor", origin, local)) return local;
   const time = async (ref: string) => Number(await git(main, "log", "-1", "--format=%ct", ref));
   const ref = (await time(local)) > (await time(origin)) ? local : origin;
-  say(`local and origin have diverged, starting from the newer ${ref.replace(/^refs\/(heads|remotes)\//, "")}`);
+  say(`local and origin have diverged, starting from the newer ${shortRef(ref)}`);
   return ref;
 }
 
@@ -193,11 +212,17 @@ async function create(branch: string, start: string[], trees: Worktree[]): Promi
   if (await gitOk(main, "show-ref", "--verify", "--quiet", `refs/heads/${branch}`)) {
     if (start.length > 0) throw new Fail(`branch ${branch} already exists; drop the start point to check it out`);
     ok = await run("git", "-C", main, "worktree", "add", dir, branch);
-  } else if (start.length === 0 && (await git(main, "for-each-ref", "--count=1", `refs/remotes/*/${branch}`)).trim()) {
-    // git DWIMs this into a local branch tracking <remote>/<branch>
-    ok = await run("git", "-C", main, "worktree", "add", dir, branch);
   } else {
-    ok = await run("git", "-C", main, "worktree", "add", "-b", branch, dir, ...(start.length > 0 ? start : await defaultStart(main)));
+    const remote = start.length === 0 ? await remoteBranch(main, branch) : { found: false };
+    if (remote.from) {
+      // git DWIMs this into a local branch tracking <remote>/<branch>
+      ok = await addNew(main, branch, remote.from, [dir, branch]);
+    } else if (remote.found) {
+      ok = await run("git", "-C", main, "worktree", "add", dir, branch);
+    } else {
+      const { from, args } = start.length > 0 ? { from: start.join(" "), args: start } : await defaultStart(main);
+      ok = await addNew(main, branch, from, ["-b", branch, dir, ...args]);
+    }
   }
   if (!ok) throw new Fail("");
   await apply(plan(await copyable(await copyPatterns(main), main), main, dir));
