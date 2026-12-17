@@ -589,7 +589,7 @@ Loaded right after the packages, before anything redisplays: a frame painted ear
 (setopt display-line-numbers-grow-only t)
 
 ;; highlight current line
-(toy/defer (global-hl-line-mode 1))
+;; (global-hl-line-mode t)
 
 ;; show trailing whitespaces
 (setopt show-trailing-whitespace t)
@@ -3400,6 +3400,9 @@ then load the rest of what lsp-mode uses."
            (lsp-ui-imenu-buffer-name . toy/sidebar-imenu-buffer-name)
            (lsp-ui-imenu-window-width . toy/sidebar-width))
   :hook (lsp-ui-imenu-mode-hook . hl-line-mode)
+  :custom-face (hl-line quote
+                        ((t
+                          (:background "#458588"))))
   :defer-config
   (with-eval-after-load 'evil
     (evil-define-key 'normal lsp-ui-imenu-mode-map
@@ -6957,18 +6960,18 @@ TODO: merge
 ** beacon
 
 #+BEGIN_SRC elisp
-;; (leaf beacon
-;;   :config
-;;   ;; Fade in the buffer of the selected window: in a new client frame the current buffer is
-;;   ;; ` *server*' until the first command, where the timer finds no beacon and leaves it on
-;;   (define-advice beacon--dec (:around (dec) toy/in-selected-window)
-;;     (with-current-buffer (window-buffer)
-;;       (funcall dec)))
-;;   (toy/defer
-;;     (beacon-mode 1)
-;;     ;; perf: no blink in magit buffers: it runs 0.3 s after one opens, and on a terminal each
-;;     ;; of its ~40 frames repaints the whole screen
-;;     (add-to-list 'beacon-dont-blink-major-modes 'magit-mode)))
+(leaf beacon
+  :config
+  ;; Fade in the buffer of the selected window: in a new client frame the current buffer is
+  ;; ` *server*' until the first command, where the timer finds no beacon and leaves it on
+  (define-advice beacon--dec (:around (dec) toy/in-selected-window)
+    (with-current-buffer (window-buffer)
+      (funcall dec)))
+  (toy/defer
+    (beacon-mode 1)
+    ;; perf: no blink in magit buffers: it runs 0.3 s after one opens, and on a terminal each
+    ;; of its ~40 frames repaints the whole screen
+    (add-to-list 'beacon-dont-blink-major-modes 'magit-mode)))
 #+END_SRC
 
 ** Demo
