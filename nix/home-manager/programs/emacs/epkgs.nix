@@ -42,6 +42,7 @@ in
       ./patches/kitty-graphics-inline-latex.patch
       ./patches/kitty-graphics-latex-resolution.patch
       ./patches/kitty-graphics-latex-preview-like-org.patch
+      ./patches/kitty-graphics-latex-baseline.patch
     ];
   })
   (fromSource {

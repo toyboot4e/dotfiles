@@ -142,6 +142,8 @@
     (texliveSmall.withPackages (ps: [
       ps.dvipng
       ps.stix2-type1
+      # For dvipng to report the baseline of a LaTeX preview
+      ps.preview
     ]))
     minify
     # mdbook
