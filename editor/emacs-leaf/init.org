@@ -1821,6 +1821,69 @@ in the scroll margin, that undoes the scroll."
 Emacs gives it a point, which is two pixels wide and high on a Retina display."
   (/ 1.0 (frame-scale-factor)))
 
+(defun toy/in-sight-p (ov)
+  "Return non-nil if a window shows a part of OV, in an org buffer."
+  (with-current-buffer (overlay-buffer ov)
+    (let ((beg (overlay-start ov))
+          (end (overlay-end ov)))
+      (and (not (org-invisible-p beg t))
+           (seq-some (lambda (win)
+                       (and (< beg (window-end win)) (> end (window-start win))))
+                     (get-buffer-window-list nil nil 'visible))))))
+
+(defvar toy/animation-dir (locate-user-emacs-file "var/animations/"))
+
+;; Each frame of an animation is an image of the cache: 300 seconds keep those of a long one in
+;; memory, a gigabyte for 300 frames of 1000x700
+(setq image-cache-eviction-delay 30)
+
+(defun toy/gif-to-webp (file callback)
+  "Call CALLBACK with a WebP of the GIF FILE, cached by the name and the time of FILE."
+  (let ((webp (expand-file-name
+               (concat (secure-hash 'sha1 (format "%s %s" file (file-attribute-modification-time
+                                                                (file-attributes file))))
+                       ".webp")
+               toy/animation-dir)))
+    (if (file-exists-p webp)
+        (funcall callback webp)
+      (make-directory toy/animation-dir t)
+      (let ((temp (make-temp-file (expand-file-name "new" toy/animation-dir) nil ".webp")))
+        (make-process
+         :name "gif-to-webp" :noquery t :connection-type 'pipe
+         ;; Not ffmpeg, which changes the delay of the last frame
+         :command (list "magick" file "-coalesce" "-define" "webp:lossless=true"
+                        "-define" "webp:method=0" temp)
+         :sentinel (lambda (proc _event)
+                     (unless (process-live-p proc)
+                       (if (zerop (process-exit-status proc))
+                           (progn (rename-file temp webp t)
+                                  (funcall callback webp))
+                         (delete-file temp)
+                         (message "magick: cannot convert %s" file)))))))))
+
+(defun toy/loop-image (ov image frame)
+  "Loop the animation IMAGE that OV displays, from FRAME on, while it is in sight.
+`image-animate' would go on out of sight, and stops for good when Emacs is busy for a while."
+  (cond
+   ((not (and (overlay-buffer ov) (eq image (overlay-get ov 'display))))
+    (clear-image-cache nil image))
+   ((not (and (display-graphic-p) (toy/in-sight-p ov)))
+    (run-at-time 0.5 nil #'toy/loop-image ov image frame))
+   ;; macOS decodes a GIF from its start for each frame, which takes longer and longer
+   ((and (featurep 'ns) (eq (image-property image :type) 'gif))
+    (toy/gif-to-webp (image-property image :file)
+                     (lambda (webp)
+                       (setf (image-property image :type) 'webp
+                             (image-property image :file) webp)
+                       (toy/loop-image ov image frame))))
+   (t
+    (let ((start (float-time)))
+      (setf (image-property image :animate-buffer) (overlay-buffer ov))
+      (image-show-frame image frame t)
+      (pcase-let ((`(,count . ,delay) (image-multi-frame-p image)))
+        (run-at-time (max 0.02 (- (or delay image-default-frame-delay) (- (float-time) start)))
+                     nil #'toy/loop-image ov image (mod (1+ frame) count)))))))
+
 (define-advice org-link-preview-file (:after (ov &rest _) toy/slice)
   (when-let* (((display-graphic-p))
               (image (overlay-get ov 'display))
@@ -1828,7 +1891,9 @@ Emacs gives it a point, which is two pixels wide and high on a Retina display."
     ;; The width that an #+ATTR_ line sets is in points, like the pixels of a browser
     (unless (image-property image :width)
       (setf (image-property image :scale) (toy/image-scale)))
-    (toy/slice-image ov)))
+    (toy/slice-image ov)
+    (when (image-multi-frame-p image)
+      (toy/loop-image ov image 0))))
 (define-advice org-link-preview-clear (:before (&optional beg end) toy/unslice)
   (mapc #'toy/unslice-image (overlays-in (or beg (point-min)) (or end (point-max)))))
 (define-advice org-link-preview--remove-overlay (:before (ov after &rest _) toy/unslice)
