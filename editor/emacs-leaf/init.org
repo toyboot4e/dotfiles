@@ -1716,6 +1716,8 @@ Images in the terminal: =org-mode=, =image-mode=, =doc-view=, =dirvish= and =eww
   ;; The digits and strokes of IntoneMono, which Ghostty thickens
   (kitty-graphics-latex-scale . 1.15)
   (kitty-graphics-latex-embolden . 1)
+  ;; The first frame
+  (kitty-graphics-video-thumbnail-seek . "0")
   :config
   ;; `image-mode' gives up on a terminal unless the setup runs before the file is visited
   (if (seq-some (lambda (file) (string-match-p (image-file-name-regexp) file)) toy/visited-args)
@@ -1740,14 +1742,16 @@ Preview the images of an org file when it opens, and those of the links inserted
        (dolist (link (toy/org-image-links (point-min) (point-max)))
          (toy/org-preview-image-link link))))))
 
+(defconst toy/video-regexp "\\.\\(?:mp4\\|mkv\\|webm\\|mov\\|m4v\\|avi\\)\\'")
+
 (defun toy/org-image-links (beg end)
-  "Return the links to images between BEG and END, each as a pair of markers."
+  "Return the links to images and videos between BEG and END, each as a pair of markers."
   (save-excursion
     (goto-char beg)
     (let (links)
       (while (re-search-forward "\\[\\[\\(?:file:\\|[./~]\\)[^]\n]+\\]\\]" end t)
         (let ((link (cons (copy-marker (match-beginning 0)) (copy-marker (match-end 0)))))
-          (when (string-match-p (image-file-name-regexp)
+          (when (string-match-p (concat (image-file-name-regexp) "\\|" toy/video-regexp)
                                 (buffer-substring (car link) (- (cdr link) 2)))
             (push link links))))
       (nreverse links))))
