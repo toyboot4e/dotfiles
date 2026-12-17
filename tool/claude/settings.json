@@ -169,6 +169,7 @@
       }
     ]
   },
+  "prependPlugins": ["reply-blocks@skills-dir"],
   "sandbox": {
     "enabled": true,
     "failIfUnavailable": true,

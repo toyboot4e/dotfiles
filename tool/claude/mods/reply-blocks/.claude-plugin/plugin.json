@@ -1,0 +1,1 @@
+{ "name": "reply-blocks", "version": "0.1.0", "description": "Draws the alerts of Claude's replies as boxes, and a copy button on their code and tables" }
