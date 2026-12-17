@@ -3093,13 +3093,25 @@ Show the =mermaid= blocks of Markdown and org files as the images that =mmdc= re
    (when (and (not (getenv "PUPPETEER_EXECUTABLE_PATH")) (file-executable-p chrome))
      (setenv "PUPPETEER_EXECUTABLE_PATH" chrome))))
 
+(declare-function kitty-graphics--cell-pixel-size "kitty-graphics")
+
+(defun toy/mermaid-scale ()
+  "The scale that gives Mermaid's 16px font the size of the text.
+A terminal counts the cells of a HiDPI screen in pixels, of which a monospace cell is 0.6 em
+wide."
+  (if (and (not (display-graphic-p)) (fboundp 'kitty-graphics--cell-pixel-size))
+      (/ (round (* 100 (/ (car (kitty-graphics--cell-pixel-size)) 9.6))) 100.0)
+    2))
+
 (defvar-local toy/mermaid--revealed nil
   "The start of the block whose code is shown while the cursor is in it.")
 
 (defun toy/mermaid-render (code callback)
   "Call CALLBACK with the PNG that `mmdc' renders CODE to, cached by CODE and the theme."
   (let* ((theme (if (eq (frame-parameter nil 'background-mode) 'dark) "dark" "default"))
-         (base (expand-file-name (secure-hash 'sha1 (concat theme "\n" code)) toy/mermaid-dir))
+         (scale (number-to-string (toy/mermaid-scale)))
+         (base (expand-file-name (secure-hash 'sha1 (concat theme " " scale "\n" code))
+                                 toy/mermaid-dir))
          (png (concat base ".png")))
     (if (file-exists-p png)
         (funcall callback png)
@@ -3108,9 +3120,8 @@ Show the =mermaid= blocks of Markdown and org files as the images that =mmdc= re
       (let ((errors (generate-new-buffer " *mmdc*")))
         (make-process
          :name "mmdc" :buffer errors :noquery t :connection-type 'pipe
-         ;; Rendered at twice the size, as terminals count the cells of HiDPI screens in pixels
          :command (list "mmdc" "--quiet" "-i" (concat base ".mmd") "-o" (concat base ".tmp.png")
-                        "-t" theme "-b" "transparent" "-s" "2")
+                        "-t" theme "-b" "transparent" "-s" scale)
          :sentinel
          (lambda (proc _event)
            (unless (process-live-p proc)
