@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Checks that paging keeps the cursor on its screen row through a file of images, whose lines
 // show one image row on each character: C-f, C-b, C-d and C-u, as evil binds them, and that
-// C-f and C-b come back to where they started. Run after `just tangle`.
+// C-f and C-b come back to where they started; and that zz centers it. Run after `just tangle`.
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -74,6 +74,16 @@ for (const [forward, backward] of [["C-f", "C-b"], ["C-d", "C-u"]]) {
   // Evil moves the cursor by lines on C-d and C-u, and the line of an image has many rows
   if (forward === "C-f") check(`${forward} then ${backward} come back to where they started`, where() === start, `${start} then ${where()}`);
 }
+// zz, typed as slowly as to show which-key's popup, which shrinks the window meanwhile
+for (let i = 0; i < 5; i++) await keys("j");
+Bun.spawnSync([...tmux, "send-keys", "z"]);
+await Bun.sleep(400);
+await keys("z");
+await Bun.sleep(500);
+const centered = evaluate(`(with-selected-window (get-buffer-window "notes.org" t) (list (cdr (posn-col-row (posn-at-point))) (/ (window-body-height) 2)))`);
+const [cursorRow, middle] = centered.slice(1, -1).split(" ").map(Number);
+check("zz centers the cursor row, which-key's popup or not", Math.abs(cursorRow - middle) <= 1, centered);
+
 // Errors in hooks and redisplay are only logged
 const errors = evaluate(`(with-current-buffer "*Messages*" (string-join (seq-filter (lambda (l) (string-match-p "signaled" l)) (string-lines (buffer-string))) "; "))`);
 check("kitty-graphics and init.org signal no error", !/kitty-graphics|toy\//.test(errors ?? ""), errors ?? "");

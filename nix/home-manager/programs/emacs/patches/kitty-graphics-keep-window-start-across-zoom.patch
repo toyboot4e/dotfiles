@@ -2,12 +2,29 @@ kitty-graphics: give a window back its start when it gets back its size
 
 A tmux pane that zooms out of view and back shrinks meanwhile, which scrolled point into view
 and left the window scrolled when it grew again. Remember the start a window had at its last
-size, and give it back when the window gets that size back with point and text as they were.
-Set the start before redisplay too, rather than only after it, which showed a frame scrolled.
+size, and give it back when the window gets that size back with point and text as they were,
+unless a command scrolled the window meanwhile, as recenter does while which-key shows its
+popup. Set the start before redisplay too, rather than only after it, which showed a frame
+scrolled.
+
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -5429,19 +5429,40 @@
+@@ -5427,21 +5427,55 @@
+              kitty-graphics--transmit-drain-timer)
+     (cancel-timer kitty-graphics--transmit-drain-timer)
      (setq kitty-graphics--transmit-drain-timer nil)))
++
++(defvar kitty-graphics--command-start nil
++  "The selected window and its start before the current command.")
++
++(defun kitty-graphics--note-command-start ()
++  (setq kitty-graphics--command-start (cons (selected-window) (window-start))))
++
++(defun kitty-graphics--forget-scrolled-start ()
++  "Forget the starts the selected window had at other sizes if the command scrolled it."
++  (when (and (eq (car kitty-graphics--command-start) (selected-window))
++             (not (eql (cdr kitty-graphics--command-start) (window-start))))
++    (set-window-parameter nil 'kitty-graphics-starts nil)))
  
  (defun kitty-graphics--keep-window-starts (frame)
 -  "Give the windows of FRAME back the starts within a line that they had before a resize.
@@ -17,9 +34,10 @@ Set the start before redisplay too, rather than only after it, which showed a fr
 -tmux pane zoomed. This runs before that, and puts the start back once it has happened."
 +  "Give the windows of FRAME back their starts when they change size.
 +
-+A window that gets back a size it had, with its point and text as they were, gets back the
-+start it had then: a tmux pane that zooms out of view and back shrinks meanwhile, which
-+scrolled point into view for good.
++A window that gets back a size it had, with its point and text as they were and no command
++scrolling it meanwhile, gets back the start it had then: a tmux pane that zooms out of view
++and back shrinks meanwhile, which scrolled point into view for good. A window that a command
++scrolled meanwhile, as `recenter' does while which-key shows its popup, keeps its start.
 +
 +A window that starts within a line keeps that start. Emacs looks for such a start again
 +after a window changes size, row by row from the start of the line, and stops at the first
@@ -57,3 +75,21 @@ Set the start before redisplay too, rather than only after it, which showed a fr
      (when starts
        (run-at-time
         0 nil
+@@ -5457,6 +5491,8 @@
+   (add-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
+   (add-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
+   (add-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)
++  (add-hook 'pre-command-hook #'kitty-graphics--note-command-start)
++  (add-hook 'post-command-hook #'kitty-graphics--forget-scrolled-start)
+   (add-hook 'window-buffer-change-functions #'kitty-graphics--on-buffer-change)
+   (add-hook 'post-command-hook #'kitty-graphics--on-redisplay)
+   (add-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)
+@@ -5470,6 +5506,8 @@
+   (remove-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
+   (remove-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
+   (remove-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)
++  (remove-hook 'pre-command-hook #'kitty-graphics--note-command-start)
++  (remove-hook 'post-command-hook #'kitty-graphics--forget-scrolled-start)
+   (remove-hook 'window-buffer-change-functions #'kitty-graphics--on-buffer-change)
+   (remove-hook 'post-command-hook #'kitty-graphics--on-redisplay)
+   (remove-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)
