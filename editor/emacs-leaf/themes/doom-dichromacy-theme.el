@@ -143,7 +143,7 @@ Can be an integer to determine the exact padding."
    ;;;; magit
    (magit-blame-heading               :foreground orange :background bg-alt)
    (magit-header-line                 :background (doom-blend blue bg 0.1) :foreground fg :weight 'bold)
-   (magit-section-highlight           :background base1 :extend t)
+   (magit-section-highlight           :background (doom-blend cyan bg 0.25) :extend t)
    (magit-diff-file-heading-selection :foreground blue :weight 'bold :background (doom-blend blue bg 0.1) :extend t)
    (magit-diff-added-highlight        :foreground (doom-darken green 0.1)  :background (doom-blend green  bg 0.15) :weight 'bold :extend t)
    (magit-diff-base-highlight         :foreground (doom-darken orange 0.1) :background (doom-blend orange bg 0.15) :weight 'bold :extend t)
