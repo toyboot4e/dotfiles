@@ -4204,7 +4204,8 @@ https://github.com/armindarvish/consult-gh
 
 #+BEGIN_SRC elisp
 (leaf consult-gh
-  :after consult)
+  :after consult
+  :custom (consult-gh-prioritize-local-folder . t))
 
 (leaf consult-gh-embark
   :after consult-gh
