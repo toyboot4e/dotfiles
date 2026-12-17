@@ -117,6 +117,14 @@
 (defvar toy-moments--pending (delete-dups (mapcar (lambda (e) (alist-get 'at e)) toy-moments--evals)))
 (defconst toy-moments--results (make-hash-table :test 'equal))
 
+(defvar toy-moments--evaluating nil)
+
+(defun toy-moments--give-up ()
+  "Finish without the moments that never came, but let a running evaluation end first."
+  (if toy-moments--evaluating
+      (run-at-time 1 nil #'toy-moments--give-up)
+    (toy-moments--finish)))
+
 (defun toy-moments--finish ()
   (let ((coding-system-for-write 'utf-8))
     (write-region (json-serialize toy-moments--results) nil (getenv "TOY_EMACS_PROBE_OUT") nil 'silent))
@@ -125,13 +133,14 @@
 
 (defun toy-moments--reach (moment)
   (when (member moment toy-moments--pending)
-    (dolist (e toy-moments--evals)
-      (when (equal (alist-get 'at e) moment)
-        (puthash (alist-get 'id e)
-                 (condition-case err
-                     `((value . ,(prin1-to-string (eval (read (alist-get 'form e)) t))))
-                   (error `((error . ,(error-message-string err)))))
-                 toy-moments--results)))
+    (let ((toy-moments--evaluating t))
+      (dolist (e toy-moments--evals)
+        (when (equal (alist-get 'at e) moment)
+          (puthash (alist-get 'id e)
+                   (condition-case err
+                       `((value . ,(prin1-to-string (eval (read (alist-get 'form e)) t))))
+                     (error `((error . ,(error-message-string err)))))
+                   toy-moments--results))))
     (setq toy-moments--pending (delete moment toy-moments--pending))
     (unless toy-moments--pending
       ;; Not from inside the hook that reached the last moment
@@ -157,4 +166,4 @@
           (lambda ()
             (run-at-time 3 nil #'toy-moments--reach "settled")
             ;; A moment that never comes, such as a file that is never drawn, fails its checks
-            (run-at-time 5 nil #'toy-moments--finish)))
+            (run-at-time 5 nil #'toy-moments--give-up)))

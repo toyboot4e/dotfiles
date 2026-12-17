@@ -5,19 +5,22 @@
 // evaluate its form at, and either the printed value it expects (`is`) or the moment whose
 // value of the same form it must equal (`same`). Each start runs once, for all its checks.
 
+import { $ } from "bun";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { emacs, repo, requireCompiledInit, tmp, useCurrentBundle } from "./lib/emacs";
 import { report, runChecks, type Check as AnyCheck, type Start } from "./lib/moments";
 
 const cwd = join(tmp, "cwd");
+// Has an untracked file, so magit status opens on something to discard
+const dirtyRepo = join(tmp, "dirty-repo");
 
 const starts = {
   noarg: { run: emacs, cwd, instrument: ["processes"] },
   file: { run: [...emacs, join(tmp, "file.txt")], cwd },
   org: { run: [...emacs, join(tmp, "notes.org")], cwd, instrument: ["processes"] },
   shell: { run: [...emacs, join(tmp, "script.sh")], cwd },
-  eg: { run: [join(repo, "bin/egr")], cwd: repo },
+  eg: { run: [join(repo, "bin/egr")], cwd: dirtyRepo },
   egl: { run: [join(repo, "bin/eglr")], cwd: repo },
   // Loads every lsp-mode client, so apart from the others
   lsp: { run: emacs, cwd },
@@ -159,6 +162,9 @@ const ideas: Idea[] = [
 requireCompiledInit();
 await useCurrentBundle();
 mkdirSync(cwd);
+await $`git init --quiet ${dirtyRepo}`;
+await $`git -C ${dirtyRepo} -c user.name=test -c user.email=test@example.com commit --quiet --allow-empty --message init`;
+writeFileSync(join(dirtyRepo, "untracked.txt"), "");
 writeFileSync(join(tmp, "file.txt"), "");
 writeFileSync(join(tmp, "notes.org"), "* Notes\n");
 writeFileSync(join(tmp, "script.sh"), "#!/usr/bin/env bash\necho hi\n");
