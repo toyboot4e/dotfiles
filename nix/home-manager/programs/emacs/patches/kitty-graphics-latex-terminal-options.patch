@@ -1,0 +1,46 @@
+kitty-graphics: let the terminal size and weight LaTeX previews
+
+At the size of the terminal font, the digits of a LaTeX font are shorter and their strokes
+thinner than those of a monospace font, which a terminal may thicken too. Add
+kitty-graphics-latex-scale and kitty-graphics-latex-preamble for previews in the terminal,
+so that a graphical frame keeps its previews as they are.
+
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -5966,6 +5966,19 @@
+ (defconst kitty-graphics--latex-supersample 2
+   "How many times larger than shown LaTeX previews are rendered, for the terminal to shrink.
+ Rendered at the size shown, their edges have a few shades only.")
++
++(defcustom kitty-graphics-latex-scale 1.0
++  "How much larger than the terminal font LaTeX previews in the terminal are.
++At 1.0 the 10pt font of the document has the size of the terminal font, whose digits may
++still be taller."
++  :type 'number
++  :group 'kitty-graphics)
++
++(defcustom kitty-graphics-latex-preamble ""
++  "LaTeX that the preamble of previews in the terminal ends with, such as \\boldmath for
++strokes as heavy as those of the terminal font."
++  :type 'string
++  :group 'kitty-graphics)
+ 
+ (defcustom kitty-graphics-latex-baseline 0.8
+   "Where the baseline of the terminal font is in a cell, as a fraction of its height from the top.
+@@ -6076,12 +6089,15 @@
+                         ;; terminal's, which a monospace cell is 0.6 of wide, while its height
+                         ;; has the line spacing too
+                         :scale (* (or (plist-get org-format-latex-options :scale) 1.0)
++                                  kitty-graphics-latex-scale
+                                   kitty-graphics--latex-supersample
+                                   (/ (* 12 (car (kitty-graphics--cell-pixel-size))) 140.0))
+                         ;; Org names an image after these options, not after the command
+                         :kitty-graphics-cell (list (kitty-graphics--cell-pixel-size)
+                                                    kitty-graphics--latex-supersample
+-                                                   kitty-graphics-latex-baseline)))))
++                                                   kitty-graphics-latex-baseline))))
++                (org-format-latex-header (concat org-format-latex-header "\n"
++                                                 kitty-graphics-latex-preamble)))
+             ;; Suppress clear-image-cache which requires a GUI frame.
+             (cl-letf* (((symbol-function 'clear-image-cache) #'ignore)
+                        (create (symbol-function 'org-create-formula-image))

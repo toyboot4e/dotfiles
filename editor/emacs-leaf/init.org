@@ -1679,8 +1679,12 @@ Images in the terminal: =org-mode=, =image-mode=, =doc-view=, =dirvish= and =eww
 (leaf kitty-graphics
   :ensure nil
   :vc (:url "https://github.com/cashmeredev/kitty-graphics.el" :rev :newest)
+  :custom
   ;; IntoneMono's: an ascent of 1090 in lines of 1380
-  :custom (kitty-graphics-latex-baseline . 0.79)
+  (kitty-graphics-latex-baseline . 0.79)
+  ;; The digits and strokes of IntoneMono, which Ghostty thickens
+  (kitty-graphics-latex-scale . 1.15)
+  (kitty-graphics-latex-preamble . "\\AtBeginDocument{\\boldmath}")
   :config
   ;; `image-mode' gives up on a terminal unless the setup runs before the file is visited
   (if (seq-some (lambda (file) (string-match-p (image-file-name-regexp) file)) toy/visited-args)

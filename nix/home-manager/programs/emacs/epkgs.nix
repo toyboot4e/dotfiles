@@ -44,6 +44,7 @@ in
       ./patches/kitty-graphics-latex-preview-like-org.patch
       ./patches/kitty-graphics-latex-baseline.patch
       ./patches/kitty-graphics-keep-window-start-on-resize.patch
+      ./patches/kitty-graphics-latex-terminal-options.patch
     ];
   })
   (fromSource {
