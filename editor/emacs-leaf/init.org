@@ -4816,6 +4816,14 @@ Add the followings to the org file header:
                (with-demoted-errors "LaTeX preview: %S"
                  (org-latex-preview '(16))))))
          'queue))))
+  (with-eval-after-load 'org
+    ;; Darker strokes: the hairlines of Computer Modern fade on screen at the size of text.
+    ;; Previews made before keep their file, as its name does not cover the command
+    (setq org-preview-latex-process-alist (copy-tree org-preview-latex-process-alist))
+    (let ((dvipng (alist-get 'dvipng org-preview-latex-process-alist)))
+      (plist-put dvipng :image-converter '("dvipng --gamma 3 -D %D -T tight -o %O %f"))
+      (plist-put dvipng :transparent-image-converter
+                 '("dvipng --gamma 3 -D %D -T tight -bg Transparent -o %O %f"))))
   (declare-function kitty-graphics--org-clear-latex-preview "kitty-graphics")
   ;; `kitty-graphics' draws a preview with overlays besides the one that org deletes
   (define-advice org-clear-latex-preview (:before (&optional beg end) toy/kitty-graphics)
