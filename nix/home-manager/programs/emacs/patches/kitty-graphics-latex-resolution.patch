@@ -1,0 +1,21 @@
+kitty-graphics: render LaTeX previews at the resolution of the terminal
+
+Without a screen to measure, org renders LaTeX at 140 dpi: a line of text was 16 pixels tall,
+which the terminal enlarged to the height of a cell, and blurred. Choose the dpi that makes
+the 10pt font of the document one cell tall.
+
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -5960,7 +5960,11 @@
+                                    (not (string-prefix-p "unspecified" fg)))
+                               fg
+                             "Black"))
+-                        :background "Transparent"))))
++                        :background "Transparent"
++                        ;; Org renders at 140 dpi when it has no screen to measure, so the
++                        ;; terminal enlarged the image. Make the 10pt font one cell tall
++                        :scale (* (or (plist-get org-format-latex-options :scale) 1.0)
++                                  (/ (* 7.2 (cdr (kitty-graphics--cell-pixel-size))) 140.0))))))
+             ;; Suppress clear-image-cache which requires a GUI frame.
+             (cl-letf (((symbol-function 'clear-image-cache) #'ignore))
+               (org--latex-preview-region start stop))))))

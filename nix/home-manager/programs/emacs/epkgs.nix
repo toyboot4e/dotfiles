@@ -40,6 +40,7 @@ in
     patches = [
       ./patches/kitty-graphics-draw-cells-in-emacs.patch
       ./patches/kitty-graphics-inline-latex.patch
+      ./patches/kitty-graphics-latex-resolution.patch
     ];
   })
   (fromSource {
