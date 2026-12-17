@@ -11,7 +11,10 @@ let
   patches = {
     centaur-tabs = [ ./patches/centaur-tabs-icon-inherit-default.patch ];
     envrc = [ ./patches/envrc-wait-on-output.patch ];
-    evil = [ ./patches/evil-insert-one-change-across-c-o.patch ];
+    evil = [
+      ./patches/evil-insert-one-change-across-c-o.patch
+      ./patches/evil-keep-row-on-displayed-text.patch
+    ];
     lsp-mode = [ ./patches/lsp-mode-modeline-no-treemacs.patch ];
     magit = [ ./patches/magit-refresh-cache-on-commit.patch ];
     neotree = [ ./patches/neotree-create-node-keep-buffer.patch ];
@@ -26,6 +29,9 @@ let
         HOME=$TMPDIR emacs --batch -f package-activate-all \
           -L "$(echo $out/share/emacs/site-lisp/elpa/evil-*)" \
           -l ${./tests/evil-c-o-repeat.el}
+        HOME=$TMPDIR emacs --batch -f package-activate-all \
+          -L "$(echo $out/share/emacs/site-lisp/elpa/evil-*)" \
+          -l ${./tests/evil-ensure-column-display.el}
         runHook postInstallCheck
       '';
     };

@@ -687,6 +687,37 @@ Delete the border characers
         scroll-margin 3)
 #+END_SRC
 
+=scroll-preserve-screen-position= loses the screen row of point over images, which are display strings of several rows: put point back on its row after each scroll command, and on its column on a text line.
+
+#+BEGIN_SRC elisp
+(defvar toy/scroll-row nil
+  "The window, the screen row and the column of point before the scroll command running.")
+
+(defun toy/scroll-note-row ()
+  (setq toy/scroll-row
+        (and (get this-command 'scroll-command)
+             scroll-preserve-screen-position
+             (when-let* ((posn (posn-at-point)))
+               (list (selected-window) (cdr (posn-col-row posn)) (current-column))))))
+
+(defun toy/scroll-keep-row ()
+  (pcase toy/scroll-row
+    (`(,win ,row ,column)
+     (setq toy/scroll-row nil)
+     (when (and (eq win (selected-window))
+                (not (eql row (when-let* ((posn (posn-at-point)))
+                                (cdr (posn-col-row posn))))))
+       (move-to-window-line row)
+       (let ((display (get-char-property (point) 'display)))
+         ;; A column of a line that an image replaces is another row of it
+         (unless (or (and (stringp display) (string-search "\n" display))
+                     (eq (car-safe display) 'image))
+           (move-to-column column)))))))
+
+(add-hook 'pre-command-hook #'toy/scroll-note-row)
+(add-hook 'post-command-hook #'toy/scroll-keep-row)
+#+END_SRC
+
 ** Builtin packages
 
 *** Save command history
@@ -5501,25 +5532,6 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
     (evil-use-register "_")
     (evil-delete-line beg end type ?_))
   (keymap-set evil-normal-state-map "X" 'toy/null-X))
-#+END_SRC
-
-*** Keep the cursor row when paging
-
-Emacs keeps the cursor on its screen row when it scrolls a page, but evil then moves it to its column, which on the line of an image is another row of the image.
-
-#+BEGIN_SRC elisp
-(defun toy/scroll-keep-row (fn &rest args)
-  (let ((row (cdr (posn-col-row (posn-at-point))))
-        (column (current-column)))
-    (apply fn args)
-    (when (and row (not (eql row (cdr (posn-col-row (posn-at-point))))))
-      (move-to-window-line row)
-      (unless (seq-some (lambda (ov) (overlay-get ov 'kitty-graphics)) (overlays-at (point)))
-        (move-to-column column)))))
-
-(with-eval-after-load 'evil
-  (dolist (command '(evil-scroll-page-down evil-scroll-page-up evil-scroll-down evil-scroll-up))
-    (advice-add command :around #'toy/scroll-keep-row)))
 #+END_SRC
 
 *** Center cursor on search

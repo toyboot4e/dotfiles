@@ -1,0 +1,69 @@
+evil: keep point on the screen row of an image when paging
+
+evil-ensure-column moves point to its column on the buffer line where a command left it.
+kitty-graphics draws a terminal image as one row on each character of its link, so the column
+was another row of the image: C-f and C-b moved the cursor off its screen row. Keep point
+where the command put it on text that an image or a string of several lines replaces.
+
+Also give evil-scroll-page-up and evil-scroll-page-down the scroll-command property, as
+evil-scroll-up and evil-scroll-down have, which scroll-preserve-screen-position and whatever
+keeps the screen row of point go by.
+
+--- a/evil-common.el
++++ b/evil-common.el
+@@ -891,6 +891,13 @@
+       (unless (or evil-move-beyond-eol (memq evil-state '(insert replace)))
+         (forward-char))
+       (eolp))))
++
++(defun evil--display-rows-at-point-p ()
++  "Return non-nil when point is on text that an image or a string of several lines replaces.
++A column of its buffer line is no place on screen there."
++  (let ((display (get-char-property (point) 'display)))
++    (or (and (stringp display) (string-search "\n" display))
++        (eq (car-safe display) 'image))))
+ 
+ (defmacro evil-ensure-column (&rest body)
+   "Execute BODY so that column after execution is correct.
+@@ -907,8 +914,12 @@
+                    ((and track-eol (eolp) (not (bolp))) most-positive-fixnum)
+                    (t (current-column)))))
+      ,@body
+-     (if evil-start-of-line
+-         (evil-first-non-blank)
++     (cond
++      (evil-start-of-line
++       (evil-first-non-blank))
++      ;; Keep point on the screen line where BODY put it
++      ((evil--display-rows-at-point-p))
++      (t
+        (line-move-to-column
+         (or goal-column
+             (if (consp temporary-goal-column)
+@@ -917,7 +928,7 @@
+                 ;; and `display-line-numbers-mode' are enabled (#1297).
+                 (max 0 (+ (truncate (car temporary-goal-column))
+                           (cdr temporary-goal-column)))
+-              temporary-goal-column))))))
++              temporary-goal-column)))))))
+ 
+ (defun evil-narrow (beg end)
+   "Restrict the buffer to BEG and END.
+--- a/evil-commands.el
++++ b/evil-commands.el
+@@ -1030,6 +1030,7 @@
+          (if (and (bobp) (zerop i))
+              (signal (car err) (cdr err))
+            (goto-char (point-min))))))))
++(put 'evil-scroll-page-up 'scroll-command t)
+ 
+ (evil-define-command evil-scroll-page-down (count)
+   "Scroll the window COUNT pages downwards."
+@@ -1044,6 +1045,7 @@
+          (if (and (eobp) (zerop i))
+              (signal (car err) (cdr err))
+            (goto-char (point-max))))))))
++(put 'evil-scroll-page-down 'scroll-command t)
+ 
+ (evil-define-command evil-scroll-line-to-top (count)
+   "Scroll line number COUNT (or the cursor line) to the top of the window."
