@@ -99,7 +99,7 @@ Can be an integer to determine the exact padding."
    (font-lock-builtin-face       :foreground builtin)
    ((line-number &override)              :foreground (doom-lighten base4 0.15))
    ((line-number-current-line &override) :foreground base8 :background base1)
-   (hl-line :background base1 :extend t)
+   (hl-line :background (doom-blend cyan bg 0.25) :extend t)
    (shadow  :foreground base4)
    (tooltip :background base1 :foreground fg)
 
@@ -179,7 +179,7 @@ Can be an integer to determine the exact padding."
    ;;;; vertico
    (vertico-current :background base2)
    ;;;; solaire-mode
-   (solaire-hl-line-face :background base1 :extend t)
+   (solaire-hl-line-face :background (doom-blend cyan bg 0.25) :extend t)
    (solaire-mode-line-face
     :inherit 'mode-line
     :box (if -modeline-pad `(:line-width ,-modeline-pad :color ,modeline-bg)))
