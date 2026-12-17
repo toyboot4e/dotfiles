@@ -26,8 +26,7 @@ in
     ".claude/CLAUDE.md" = link "tool/claude/CLAUDE.md";
     ".claude/settings.json" = link "tool/claude/settings.json";
     ".claude/hooks" = link "tool/claude/hooks";
-    # Its puppeteer.json names the macOS path of Chrome
-    ".claude/skills/mermaid-inline" = lib.mkIf isDarwin (link "tool/claude/mods/mermaid-inline");
+    ".claude/skills/mermaid-inline" = link "tool/claude/mods/mermaid-inline";
     ".claude/skills/reply-blocks" = link "tool/claude/mods/reply-blocks";
 
     "${codeUserDir}/settings.json" = link "editor/vscode/settings.json";

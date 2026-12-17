@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import { DEFAULT_CELL, cellsOf, mmdcArgs, parseCell, pngSize, styleOf, type Size } from './image'
+import { DEFAULT_CELL, cellsOf, mermanArgs, parseCell, pngSize, styleOf, type Size } from './image'
 
 type Picture = Size & { png: string }
 
@@ -12,7 +12,7 @@ const isSource = atom({ plugin: 'mermaid-inline', key: 'isSource' } as const, fa
 // The diagrams that show the other way round from `isSource`.
 const flipped = atom({ plugin: 'mermaid-inline', key: 'flipped' } as const, [])
 
-const pictures = new Map<string, Promise<Picture | undefined>>()
+const pictures = new Map<string, Promise<Picture | 'aborted' | undefined>>()
 
 async function hash(text: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
@@ -31,9 +31,9 @@ async function draw($: EngineInterface, source: string, theme: unknown): Promise
   const cached = await readPicture($, `${base}.png`).catch(() => undefined)
   if (cached) return cached
 
-  // Also creates the directory, which mmdc does not.
+  // Also creates the directory, which merman does not.
   await $.fs.write(`${base}.mmd`, source)
-  const run = await $.process.run(mmdcArgs(`${base}.mmd`, `${base}.png`, `${$.plugin.root}/puppeteer.json`, style), { timeoutMs: 15_000 })
+  const run = await $.process.run(mermanArgs(`${base}.mmd`, `${base}.png`, style), { timeoutMs: 15_000 })
   if (run.exitCode !== 0) {
     $.ui.log(`mermaid: ${run.stderr.trim().slice(0, 300)}`)
     return undefined
@@ -43,18 +43,23 @@ async function draw($: EngineInterface, source: string, theme: unknown): Promise
   return picture
 }
 
-function pictureOf($: EngineInterface, source: string, theme: unknown): Promise<Picture | undefined> {
+async function pictureOf($: EngineInterface, source: string, theme: unknown): Promise<Picture | undefined> {
   const key = `${theme}\n${source}`
-  let picture = pictures.get(key)
-  if (!picture) {
-    picture = draw($, source, theme).catch(error => {
-      pictures.delete(key)
-      $.ui.log(`mermaid: ${String(error).slice(0, 300)}`)
-      return undefined
-    })
-    pictures.set(key, picture)
+  const shared = pictures.get(key)
+  if (shared) {
+    const picture = await shared
+    // Aborted with the drawing that started it, such as the preview of a streaming reply.
+    return picture === 'aborted' ? pictureOf($, source, theme) : picture
   }
-  return picture
+  const started = draw($, source, theme).catch(error => {
+    pictures.delete(key)
+    if (/\baborted\b/.test(String(error))) return 'aborted' as const
+    $.ui.log(`mermaid: ${String(error).slice(0, 300)}`)
+    return undefined
+  })
+  pictures.set(key, started)
+  const picture = await started
+  return picture === 'aborted' ? undefined : picture
 }
 
 /** The real cell size. The engine knows none inside tmux, but tmux does. */

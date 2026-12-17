@@ -121,3 +121,57 @@ test('a click flips one diagram and /mermaid flips them all', async ($, on) => {
   await ui.unmount()
   await other.unmount()
 })
+
+test('a drawing outlives the aborted one it waited for', async ($, on) => {
+  let runs = 0
+  let isWritten = false
+  let abort = () => {}
+  let markRunning = () => {}
+  let markWaiting = () => {}
+  const isRunning = new Promise<void>(resolve => (markRunning = resolve))
+  const isWaiting = new Promise<void>(resolve => (markWaiting = resolve))
+  let themes = 0
+  const logs: string[] = []
+  on('env.get', () => ({ value: '/home' }))
+  on('config.list', () => {
+    if (++themes === 2) markWaiting()
+    return { value: [{ key: 'theme', value: 'light' }] } as never
+  })
+  on('fs.write', () => ({ value: undefined }) as never)
+  on('fs.read', () => {
+    if (!isWritten) throw new Error('ENOENT')
+    return { value: { base64: base64(png(1600, 320)) } } as never
+  })
+  on('ui.log', (_, e) => {
+    logs.push(JSON.stringify(e))
+    return { value: undefined } as never
+  })
+  on('process.run', async (_, e) => {
+    if (!JSON.stringify(e).includes('client_cell_width') && ++runs === 1) {
+      await new Promise<void>(resolve => {
+        abort = resolve
+        markRunning()
+      })
+      return { deny: 'aborted' } as never
+    }
+    isWritten = true
+    return { value: { exitCode: 0, stdout: '17 39', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } } as never
+  })
+  on('ui.render', ($, e) => {
+    const { Text } = $.ui.resolve(e)
+    return <Text>source</Text>
+  })
+
+  const source = 'graph LR\n M --> N'
+  const first = $.ui.mount(block(source))
+  await isRunning
+  const second = $.ui.mount({ ...block(source), requestId: 'second' })
+  await isWaiting
+  abort()
+  const [gone, kept] = await Promise.all([first, second])
+  expect(await gone.find({ type: 'Image' })).toBe(undefined)
+  expect((await kept.find({ type: 'Image' }))?.props).toMatchObject({ rows: 8 })
+  expect([runs, logs.length]).toEqual([2, 0])
+  await gone.unmount()
+  await kept.unmount()
+})

@@ -168,7 +168,7 @@
     gnuplot
     graphviz
     jdk
-    mermaid-cli
+    (callPackage ../pkgs/merman.nix { })
     plantuml
   ];
 }

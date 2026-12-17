@@ -15,8 +15,8 @@ export function styleOf(theme: unknown): { theme: string; background: string } {
   return { theme: 'default', background: 'white' }
 }
 
-export function mmdcArgs(input: string, output: string, config: string, style: { theme: string; background: string }): string[] {
-  return ['mmdc', '-q', '-i', input, '-o', output, '-p', config, '-t', style.theme, '-b', style.background, '-s', String(SCALE)]
+export function mermanArgs(input: string, output: string, style: { theme: string; background: string }): string[] {
+  return ['merman-cli', 'mmdc', '-q', '-i', input, '-o', output, '-t', style.theme, '-b', style.background, '-s', String(SCALE)]
 }
 
 /** The pixel size of a PNG, or undefined if it is cut short or too big to draw. */
