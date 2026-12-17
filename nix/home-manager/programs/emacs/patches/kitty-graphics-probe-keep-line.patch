@@ -1,0 +1,35 @@
+kitty-graphics: keep the line of the cursor when probing for text sizing
+
+The probe, which runs on the first frame of a terminal, ended by erasing the line of the cursor
+behind the back of Emacs, which left the line blank until something redrew it. Erase nothing,
+and redraw the frame only when the tests wrote cells, as a terminal with text sizing does.
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -1392,13 +1392,13 @@
+               (done nil)
+               (deadline (+ (float-time) 1.0)))
+           ;; Save cursor, CR to column 1, then interleaved CPR + OSC 66
+-          ;; tests, DSR sentinel, erase line, restore cursor.
++          ;; tests, DSR sentinel, restore cursor.
+           (send-string-to-terminal
+            (concat "\e7\r\e[6n"                 ; save + CR + CPR1
+                    "\e]66;w=2; \a\e[6n"         ; width test + CPR2
+                    "\e]66;s=2; \a\e[6n"         ; scale test + CPR3
+                    "\e[5n"                       ; DSR sentinel
+-                   "\e[2K\e8"))                  ; erase line + restore
++                   "\e8"))                       ; restore
+           ;; Read until the full DSR reply (ESC [ 0 n) or timeout
+           (while (and (not done) (< (float-time) deadline))
+             (let ((ch (read-event nil nil 0.1)))
+@@ -1432,7 +1432,10 @@
+                     (kitty-graphics--log "text-sizing: no support"))))
+               (kitty-graphics--log "text-sizing: parse failed (got %d CPRs) raw=%S"
+                                (length cols) response)
+-              (setq kitty-graphics--text-sizing-support 'none)))
++              (setq kitty-graphics--text-sizing-support 'none))
++            ;; Emacs doesn't know of the cells that the tests wrote over
++            (unless (and (>= (length cols) 3) (= (nth 0 cols) (nth 1 cols) (nth 2 cols)))
++              (redraw-frame)))
+           ;; Flush any remaining terminal responses
+           (let ((flush-deadline (+ (float-time) 0.1)))
+             (while (< (float-time) flush-deadline)

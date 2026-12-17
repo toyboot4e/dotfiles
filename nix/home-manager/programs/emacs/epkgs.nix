@@ -53,6 +53,7 @@ in
       ./patches/kitty-graphics-scroll-over-images.patch
       ./patches/kitty-graphics-org-attr-width.patch
       ./patches/kitty-graphics-id-per-size.patch
+      ./patches/kitty-graphics-probe-keep-line.patch
     ];
   })
   (fromSource {
