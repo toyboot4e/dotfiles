@@ -1772,7 +1772,10 @@ Preview the images of an org file when it opens, and those of the links inserted
 (defun toy/scrolling-p ()
   "Return non-nil after a scroll command, which leaves the image it brings the cursor to.
 Text in place of an image moves the lines below it."
-  (and (symbolp real-this-command) (get real-this-command 'scroll-command)))
+  (and (symbolp real-this-command)
+       (or (get real-this-command 'scroll-command)
+           ;; Evil leaves them unmarked, as they keep point on its text
+           (memq real-this-command '(evil-scroll-line-down evil-scroll-line-up)))))
 
 (defvar-local toy/org-text-links nil
   "The links to images that show as text until the cursor is off them, as pairs of markers.")
