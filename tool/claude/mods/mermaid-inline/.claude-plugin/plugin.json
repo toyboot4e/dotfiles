@@ -1,0 +1,1 @@
+{ "name": "mermaid-inline", "version": "0.2.0", "description": "Draws the mermaid fences of Claude's replies as images in the terminal, tmux included", "types": "./types/index.d.ts" }
