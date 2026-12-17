@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 // Checks that an org image in the terminal takes the :width of its #+ATTR_ lines, as in a
 // graphical frame with `org-image-actual-width' nil: #+ATTR_ORG first, else the first #+ATTR_
-// line with a width; pixels at 9.6 to a cell, X% and fractions of the window width. Run after
-// `just tangle`.
+// line with a width; pixels at 9.6 to a cell, X% and fractions of the window width. The terminal
+// keeps one size per image id, so each size needs an id of its own. Run after `just tangle`.
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -69,4 +69,10 @@ cases.forEach(([attrs, expected], i) => {
   const want = evaluate(`(with-selected-window (get-buffer-window "notes.org" t) ${expected})`);
   check(`${attrs.replace("\n", " + ")} gives ${want} columns`, cols === want, `got ${cols}`);
 });
+const sizes = (evaluate(`(mapconcat (lambda (o) (format "%s:%sx%s" (overlay-get o 'kitty-graphics-id) (overlay-get o 'kitty-graphics-cols) (overlay-get o 'kitty-graphics-rows))) ${images} " ")`).match(/\d+:\d+x\d+/g) ?? []).map((size) => size.split(":"));
+check(
+  "a file shown at several sizes has an image id for each",
+  sizes.length === cases.length && sizes.every(([id, size]) => sizes.every(([id2, size2]) => id !== id2 || size === size2)),
+  JSON.stringify(sizes),
+);
 report(lines);
