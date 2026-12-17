@@ -29,7 +29,7 @@ update:
     nix flake update
 
 [private]
-alias u := update
+alias up := update
 
 # updates specific flake input
 update-input name:
@@ -125,14 +125,23 @@ alias l := link
 firefox-pull profile="":
     node browser/firefox/pull.mts {{quote(profile)}}
 
-# tangles Emacs init, links home-manager files and, on macOS, applies Hex settings and vocabulary
-sync:
+# builds and activates home-manager without the system switch, then syncs
+user:
+    just sync link
+
+[private]
+alias u := user
+
+# tangles Emacs init, applies Hex settings on macOS and refreshes idle em daemons; `link` also links home-manager
+sync link="":
     #!/usr/bin/env -S bash -euE
     log="$(mktemp)"
     trap 'rm -f "$log"' EXIT
     just tangle > "$log" 2>&1 &
     tangle=$!
-    just link
+    if [ -n {{quote(link)}} ] ; then
+        just link
+    fi
     if [ $(uname) = Darwin ] ; then
         just hex
     fi
