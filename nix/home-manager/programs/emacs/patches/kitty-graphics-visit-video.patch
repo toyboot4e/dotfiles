@@ -1,0 +1,131 @@
+kitty-graphics: play a video when it is visited
+
+Visiting one showed its bytes, unless from dired.
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -95,6 +95,7 @@
+ (declare-function org-current-level "org" ())
+ (declare-function org-in-regexp "org-macs" (regexp &optional nlines visually))
+ (defvar org-link-any-re)
++(declare-function evil-local-set-key "evil-core" (state key def))
+ (declare-function org-get-todo-state "org" ())
+ (declare-function org-get-tags "org" (&optional pos local))
+ (declare-function org-get-todo-face "org" (kwd))
+@@ -8742,7 +8743,101 @@
+   (message "SPC pause/resume  q stop+back  ? help"))
+ 
+ (define-obsolete-function-alias 'kitty-gfx-video-help 'kitty-graphics-video-help "1.3.0")
++
++;; Visiting a video plays it. Its buffer has no `buffer-file-name', as saving it would replace
++;; the video
++
++(defvar-local kitty-graphics--video-file nil
++  "The video that a `kitty-graphics-video-mode' buffer plays.")
++
++(defvar-local kitty-graphics--video-opened nil
++  "Non-nil once the video of the buffer started.")
++
++(defvar-local kitty-graphics--video-timer nil
++  "The timer that shows the video of the buffer at the size of its window.")
++
++(defun kitty-graphics-video-play-or-pause ()
++  "Play the video of the buffer, or pause or resume it."
++  (interactive)
++  (when-let* ((ov (car kitty-graphics--overlays)))
++    (kitty-graphics-play-video kitty-graphics--video-file (overlay-start ov) (overlay-end ov))))
++
++(defvar kitty-graphics-video-mode-map
++  (let ((map (make-sparse-keymap)))
++    (define-key map (kbd "SPC") #'kitty-graphics-video-play-or-pause)
++    (define-key map (kbd "RET") #'kitty-graphics-video-play-or-pause)
++    (define-key map (kbd "p") #'kitty-graphics-video-play-or-pause)
++    (define-key map (kbd "q") #'kill-current-buffer)
++    map))
+ 
++(define-derived-mode kitty-graphics-video-mode special-mode "Video"
++  "Major mode of a buffer that plays a video."
++  (when (fboundp 'evil-local-set-key)
++    ;; SPC may be a prefix there
++    (dolist (state '(normal motion))
++      (evil-local-set-key state (kbd "RET") #'kitty-graphics-video-play-or-pause)
++      (evil-local-set-key state (kbd "p") #'kitty-graphics-video-play-or-pause)
++      (evil-local-set-key state (kbd "q") #'kill-current-buffer)))
++  ;; Emacs knows the size of the window only once the buffer shows in it
++  (add-hook 'window-buffer-change-functions #'kitty-graphics--video-window-changed nil t)
++  (add-hook 'window-size-change-functions #'kitty-graphics--video-window-changed nil t))
++
++(defun kitty-graphics--video-window-changed (win)
++  "Show the video of the buffer in WIN at the size of WIN, and play it the first time."
++  (with-current-buffer (window-buffer win)
++    (unless (memq kitty-graphics--video-timer timer-list)
++      (setq kitty-graphics--video-timer
++            (run-at-time 0 nil #'kitty-graphics--video-open (current-buffer))))))
++
++(defun kitty-graphics--video-open (buf)
++  "Show the still of the video of BUF in the middle of its window, and play it the first time."
++  (when-let* (((buffer-live-p buf))
++              (win (get-buffer-window buf 'visible)))
++    (with-selected-window win
++      (when display-line-numbers
++        (display-line-numbers-mode -1))
++      ;; First, as other timers run while ffmpeg does, and may start the video
++      (let ((still (kitty-graphics--video-thumbnail kitty-graphics--video-file)))
++      (unless (or kitty-graphics--mpv-process (display-graphic-p))
++        (let ((kitty-graphics--video kitty-graphics--video-file)
++              (cols (- (window-body-width) 2))
++              (rows (- (window-body-height) 2))
++              (inhibit-read-only t))
++          (kitty-graphics-remove-images)
++          (erase-buffer)
++          (if (not still)
++              (insert "ffmpeg found no video in " kitty-graphics--video-file)
++            (kitty-graphics--display-image-centered
++             still (min cols kitty-graphics-max-width) (min rows kitty-graphics-max-height)
++             cols rows))
++          (goto-char (point-min))
++          (set-buffer-modified-p nil))
++        (unless kitty-graphics--video-opened
++          (setq kitty-graphics--video-opened t)
++          (when still
++            (kitty-graphics-video-play-or-pause))))))))
++
++(defun kitty-graphics--find-video-advice (orig-fn file &optional nowarn rawfile wildcards)
++  "Around advice for `find-file-noselect' that returns a buffer to play a video FILE in.
++NOWARN, RAWFILE and WILDCARDS are passed on to ORIG-FN for other files."
++  (if (and (not rawfile)
++           (kitty-graphics--video-extension-p file)
++           (not (file-remote-p file))
++           (file-regular-p file)
++           (kitty-graphics--mpv-available-p)
++           (kitty-graphics--native-cells-p))
++      (let ((file (expand-file-name file)))
++        (or (seq-find (lambda (buf)
++                        (equal file (buffer-local-value 'kitty-graphics--video-file buf)))
++                      (buffer-list))
++            (with-current-buffer (generate-new-buffer (file-name-nondirectory file))
++              (kitty-graphics-video-mode)
++              (setq kitty-graphics--video-file file
++                    default-directory (file-name-directory file)
++                    list-buffers-directory file)
++              (current-buffer))))
++    (funcall orig-fn file nowarn rawfile wildcards)))
++
+ (defun kitty-graphics--mpv-set-paused-mark (paused)
+   "Set the visible pause indicator on the mpv overlay.
+ PAUSED non-nil shows \" \\u23F8\" as a `before-string'; nil clears.
+@@ -9387,6 +9482,7 @@
+   (with-eval-after-load 'image-mode
+     (advice-add 'image-mode :around
+                 #'kitty-graphics--image-mode-advice))
++  (advice-add 'find-file-noselect :around #'kitty-graphics--find-video-advice)
+   (with-eval-after-load 'shr
+     (advice-add 'shr-put-image :around
+                 #'kitty-graphics--shr-put-image-advice))
+@@ -9478,6 +9574,7 @@
+   (advice-remove 'image-bob #'kitty-graphics--doc-view-image-bob-advice)
+   (advice-remove 'image-eob #'kitty-graphics--doc-view-image-eob-advice)
+   (advice-remove 'image-mode #'kitty-graphics--image-mode-advice)
++  (advice-remove 'find-file-noselect #'kitty-graphics--find-video-advice)
+   (advice-remove 'shr-put-image #'kitty-graphics--shr-put-image-advice)
+   (advice-remove 'markdown-overlays--fontify-image #'kitty-graphics--markdown-overlays-fontify-image-advice)
+   (advice-remove 'markdown-overlays--fontify-image-file-path #'kitty-graphics--markdown-overlays-fontify-image-file-path-advice)

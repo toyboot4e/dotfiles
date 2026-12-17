@@ -59,6 +59,7 @@ in
       ./patches/kitty-graphics-tmux-video.patch
       ./patches/kitty-graphics-align-rows.patch
       ./patches/kitty-graphics-loop-animations.patch
+      ./patches/kitty-graphics-visit-video.patch
     ];
   })
   (fromSource {

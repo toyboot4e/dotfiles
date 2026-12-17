@@ -1720,6 +1720,8 @@ Easy motion style jump.
 Images in the terminal: =org-mode=, =image-mode=, =doc-view=, =dirvish= and =eww=. Needs =allow-passthrough= in tmux.
 
 #+BEGIN_SRC elisp
+(defconst toy/video-regexp "\\.\\(?:mp4\\|mkv\\|webm\\|mov\\|m4v\\|avi\\)\\'")
+
 (leaf kitty-graphics
   :ensure nil
   :vc (:url "https://github.com/cashmeredev/kitty-graphics.el" :rev :newest)
@@ -1733,8 +1735,11 @@ Images in the terminal: =org-mode=, =image-mode=, =doc-view=, =dirvish= and =eww
   (kitty-graphics-video-thumbnail-seek . "0")
   (kitty-graphics-enable-video . t)
   :config
-  ;; `image-mode' gives up on a terminal unless the setup runs before the file is visited
-  (if (seq-some (lambda (file) (string-match-p (image-file-name-regexp) file)) toy/visited-args)
+  ;; `image-mode' gives up on a terminal, and a video shows its bytes, unless the setup runs
+  ;; before the file is visited
+  (if (seq-some (lambda (file)
+                  (string-match-p (concat (image-file-name-regexp) "\\|" toy/video-regexp) file))
+                toy/visited-args)
       (kitty-graphics-setup)
     (toy/defer (kitty-graphics-setup))))
 #+END_SRC
@@ -2022,8 +2027,6 @@ Preview the images of an org file when it opens, and those of the links inserted
       (org-with-wide-buffer
        (dolist (link (toy/org-image-links (point-min) (point-max)))
          (toy/org-preview-image-link link))))))
-
-(defconst toy/video-regexp "\\.\\(?:mp4\\|mkv\\|webm\\|mov\\|m4v\\|avi\\)\\'")
 
 (defun toy/org-image-links (beg end)
   "Return the links to images and videos between BEG and END, each as a pair of markers."
