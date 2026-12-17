@@ -1442,24 +1442,12 @@ Easy motion style jump.
   (defun toy/centaur-tabs-group ()
     "Add `Sidebar' and `Bottom bar' groups / use `projectile' buffer gruups"
     (cond
-     ((string-equal "@"
-                    (substring
-                     (buffer-name)
-                     0 1))
-      '("Sidebar"))
-     ((string-equal "⊥"
-                    (substring
-                     (buffer-name)
-                     0 1))
-      '("Bottom bar"))
+     ((string-prefix-p "@" (buffer-name)) '("Sidebar"))
+     ((string-prefix-p "⊥" (buffer-name)) '("Bottom bar"))
      ((or (string-equal "COMMIT-EDITMSG" (buffer-name))
-          (and (> (length (buffer-name)) 5)
-               (string-equal "magit"
-                             (substring
-                              (buffer-name)
-                              0 5))))
+          (string-prefix-p "magit" (buffer-name)))
       '("magit"))
-     ((string-equal " *" (substring (buffer-name) 0 2)) '("mini"))
+     ((string-prefix-p " *" (buffer-name)) '("mini"))
      ;; Until projectile loads, put files together and leave the rest to it uncached: it
      ;; caches the group in the buffer for good, and centaur-tabs loads before projectile
      ((not (featurep 'projectile))

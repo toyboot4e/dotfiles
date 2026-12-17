@@ -19,6 +19,8 @@ const starts = {
   noarg: { run: emacs, cwd, instrument: ["processes"] },
   file: { run: [...emacs, join(tmp, "file.txt")], cwd },
   org: { run: [...emacs, join(tmp, "notes.org")], cwd, instrument: ["processes"] },
+  // Its buffer has a name of one character, as dired has in the home directory: ~
+  short: { run: [...emacs, join(tmp, "a")], cwd },
   shell: { run: [...emacs, join(tmp, "script.sh")], cwd },
   eg: { run: [join(repo, "bin/egr")], cwd: dirtyRepo },
   egl: { run: [join(repo, "bin/eglr")], cwd: repo },
@@ -143,6 +145,10 @@ const ideas: Idea[] = [
         { in: s, name: "evil is in normal state", at: "settled", form: "(bound-and-true-p evil-state)", is: "normal" },
         { in: s, name: "tab line keeps its height after startup", at: "settled", form: "(window-tab-line-height)", same: "setup" },
       ]),
+      ...(["noarg", "file", "short", "org", "eg"] as const).map((s): Check => ({
+        in: s, name: "no deferred body fails", at: "settled",
+        form: `(with-current-buffer (messages-buffer) (seq-filter (lambda (l) (string-match-p "toy/defer:\\\\|Error during redisplay" l)) (string-lines (buffer-string))))`, is: "nil",
+      })),
       { in: "noarg", name: "opens dired", at: "settled", form: "major-mode", is: "dired-mode" },
       { in: "noarg", name: "reserves the tab line", at: "settled", form: "(window-tab-line-height)", is: "1" },
       { in: "noarg", name: "x is the blackhole delete", at: "settled", form: `(keymap-lookup evil-normal-state-map "x")`, is: "toy/null-x" },
@@ -166,6 +172,7 @@ await $`git init --quiet ${dirtyRepo}`;
 await $`git -C ${dirtyRepo} -c user.name=test -c user.email=test@example.com commit --quiet --allow-empty --message init`;
 writeFileSync(join(dirtyRepo, "untracked.txt"), "");
 writeFileSync(join(tmp, "file.txt"), "");
+writeFileSync(join(tmp, "a"), "");
 writeFileSync(join(tmp, "notes.org"), "* Notes\n");
 writeFileSync(join(tmp, "script.sh"), "#!/usr/bin/env bash\necho hi\n");
 
