@@ -4,10 +4,9 @@ A tmux pane that zooms out of view and back shrinks meanwhile, which scrolled po
 and left the window scrolled when it grew again. Remember the start a window had at its last
 size, and give it back when the window gets that size back with point and text as they were.
 Set the start before redisplay too, rather than only after it, which showed a frame scrolled.
-
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -5428,19 +5428,40 @@
+@@ -5429,19 +5429,40 @@
      (setq kitty-graphics--transmit-drain-timer nil)))
  
  (defun kitty-graphics--keep-window-starts (frame)

@@ -74,4 +74,7 @@ for (const [forward, backward] of [["C-f", "C-b"], ["C-d", "C-u"]]) {
   // Evil moves the cursor by lines on C-d and C-u, and the line of an image has many rows
   if (forward === "C-f") check(`${forward} then ${backward} come back to where they started`, where() === start, `${start} then ${where()}`);
 }
+// Errors in hooks and redisplay are only logged
+const errors = evaluate(`(with-current-buffer "*Messages*" (string-join (seq-filter (lambda (l) (string-match-p "signaled" l)) (string-lines (buffer-string))) "; "))`);
+check("kitty-graphics and init.org signal no error", !/kitty-graphics|toy\//.test(errors ?? ""), errors ?? "");
 report(lines);

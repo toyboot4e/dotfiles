@@ -164,5 +164,8 @@ check(
   JSON.stringify((imageRows() ?? []).map((r) => [r.row, rowOf(r.marks[0])])),
 );
 
+// Errors in hooks and redisplay are only logged
+const errors = evaluate(`(with-current-buffer "*Messages*" (string-join (seq-filter (lambda (l) (string-match-p "signaled" l)) (string-lines (buffer-string))) "; "))`);
+check("kitty-graphics and init.org signal no error", !/kitty-graphics|toy\//.test(errors ?? ""), errors ?? "");
 screen.dispose();
 report(lines);
