@@ -1,0 +1,74 @@
+kitty-graphics: keep an inline LaTeX fragment within its line
+
+A LaTeX preview was a block image, whose rows each end in a newline, so the text after an
+inline fragment went to the next line. Give a $...$ or \(...\) fragment one row and no
+newline. Display math stays a block.
+
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -2284,7 +2284,7 @@
+                    (concat (kitty-graphics--make-blank-display
+                             (overlay-get ov 'kitty-graphics-cols)
+                             (overlay-get ov 'kitty-graphics-rows))
+-                           "\n"))
++                           (kitty-graphics--line-end ov)))
+       (kitty-graphics--log "sixel-place: %s changed on disk, retrying failed overlay"
+                       file)
+       nil))))
+@@ -4691,6 +4691,13 @@
+   (kitty-graphics--log "cache-remove: %s" (file-name-nondirectory file))
+   (remhash file kitty-graphics--image-cache)
+   (setq kitty-graphics--cache-lru (delete file kitty-graphics--cache-lru)))
++
++(defvar kitty-graphics--inline nil
++  "Non-nil while making the overlay of an image that sits within a line of text.")
++
++(defun kitty-graphics--line-end (ov)
++  "Return what ends the last row of OV's image: nothing for an image within a line."
++  (if (overlay-get ov 'kitty-graphics-inline) "" "\n"))
+ 
+ (defun kitty-graphics--make-blank-display (cols rows)
+   "Create a blank display string of COLS terminal columns x ROWS lines.
+@@ -4775,7 +4782,8 @@
+       (let ((slice (make-overlay (+ beg i) (if (= i (1- count)) end (+ beg i 1)) nil t nil)))
+         (overlay-put slice 'display
+                      (mapconcat (lambda (row)
+-                                  (concat (kitty-graphics--native-row image-id row cols) "\n"))
++                                  (concat (kitty-graphics--native-row image-id row cols)
++                                          (if (= row (1- rows)) (kitty-graphics--line-end ov) "\n")))
+                                 (number-sequence (* i per) (1- (min rows (* (1+ i) per)))) ""))
+         (overlay-put slice 'face 'default)
+         (push slice slices)))
+@@ -4798,6 +4806,7 @@
+ delete step, avoiding visual glitches in some terminals."
+   (let ((ov (make-overlay beg end nil t nil))
+         (pid (or reuse-pid (kitty-graphics--alloc-placement-id))))
++    (overlay-put ov 'kitty-graphics-inline kitty-graphics--inline)
+     ;; Always reserve screen space with blank cells.  For placeholder
+     ;; mode the actual U+10EEEE + diacritic cells get painted on top
+     ;; by `kitty-graphics--emit-placeholder-cells' during refresh (Emacs's
+@@ -4805,7 +4814,8 @@
+     (if (kitty-graphics--native-cells-p)
+         (kitty-graphics--add-native-cells ov image-id cols rows)
+       (overlay-put ov 'display
+-                   (concat (kitty-graphics--make-blank-display cols rows) "\n")))
++                   (concat (kitty-graphics--make-blank-display cols rows)
++                           (kitty-graphics--line-end ov))))
+     (overlay-put ov 'face 'default)  ; override inherited faces (org-link underline etc.)
+     (overlay-put ov 'kitty-graphics t)
+     (overlay-put ov 'kitty-graphics-id image-id)
+@@ -5968,7 +5978,13 @@
+           ;; Size like org inline images so a wide display equation fits
+           ;; the window; `fit' never enlarges, so normal text-sized
+           ;; fragments are unchanged (`kitty-graphics-org-image-scale').
+-          (kitty-graphics--org-display-image movefile beg end)
++          (if (save-excursion
++                (goto-char beg)
++                (looking-at-p "[ \t]*\\(?:\\$[^$]\\|\\\\(\\)"))
++              ;; An inline fragment takes one row, so the text around it stays on its line
++              (let ((kitty-graphics--inline t))
++                (kitty-graphics-display-image movefile beg end kitty-graphics-max-width 1))
++            (kitty-graphics--org-display-image movefile beg end))
+           ;; Tag the most recently created overlay with org properties
+           ;; so org-clear-latex-preview can find and clean it up.
+           (when-let* ((ov (car kitty-graphics--overlays)))

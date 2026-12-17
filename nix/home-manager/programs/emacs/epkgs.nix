@@ -37,7 +37,10 @@ in
   (fromSource {
     pname = "kitty-graphics";
     src = "kitty-graphics";
-    patches = [ ./patches/kitty-graphics-draw-cells-in-emacs.patch ];
+    patches = [
+      ./patches/kitty-graphics-draw-cells-in-emacs.patch
+      ./patches/kitty-graphics-inline-latex.patch
+    ];
   })
   (fromSource {
     pname = "koka-mode";
