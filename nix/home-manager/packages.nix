@@ -139,7 +139,7 @@
     # --------------------------------------------------------------------------------
 
     # Tex
-    texliveSmall
+    (texliveSmall.withPackages (ps: [ ps.dvipng ]))
     minify
     # mdbook
 

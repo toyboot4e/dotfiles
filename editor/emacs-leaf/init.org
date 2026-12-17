@@ -4790,13 +4790,26 @@ Add the followings to the org file header:
 (leaf org-fragtog
   :doc "combo with `org-latex-preview'"
   :preface
-  ;; Preview LaTeX in GUI frames only: in a terminal it fails without dvipng, and an error in
-  ;; `org-mode-hook' leaves the buffer without highlighting
-  (defun toy/org-latex-preview-gui ()
-    (when (display-graphic-p)
-      (org-latex-preview)))
+  ;; Out of `org-mode-hook', where an error leaves the buffer without highlighting, and after
+  ;; `kitty-graphics' sets up the terminal
+  (defun toy/org-latex-preview ()
+    (when buffer-file-name
+      (let ((buffer (current-buffer)))
+        (toy/deferred-add
+         (lambda ()
+           (when (and (buffer-live-p buffer)
+                      (or (display-graphic-p) (bound-and-true-p kitty-graphics-mode)))
+             (with-current-buffer buffer
+               (with-demoted-errors "LaTeX preview: %S"
+                 (org-latex-preview)))))
+         'queue))))
+  (declare-function kitty-graphics--org-clear-latex-preview "kitty-graphics")
+  ;; `kitty-graphics' draws a preview with overlays besides the one that org deletes
+  (define-advice org-clear-latex-preview (:before (&optional beg end) toy/kitty-graphics)
+    (when (bound-and-true-p kitty-graphics-mode)
+      (kitty-graphics--org-clear-latex-preview beg end)))
   :hook ((org-mode-hook . org-fragtog-mode)
-         (org-mode-hook . toy/org-latex-preview-gui)))
+         (org-mode-hook . toy/org-latex-preview)))
 #+END_SRC
 
 ** org-superstar
