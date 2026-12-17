@@ -5029,7 +5029,15 @@ Add the followings to the org file header:
       (plist-put dvipng :transparent-image-converter
                  '("dvipng --gamma 3 -D %D -T tight -bg Transparent -o %O %f")))
     ;; STIX Two reads better on screen than Computer Modern. Export has its own preamble
-    (setq org-format-latex-header (concat org-format-latex-header "\n\\usepackage{stix2}")))
+    (setq org-format-latex-header
+          (concat org-format-latex-header "\n\\usepackage{stix2}"
+                  ;; Set the logos as text in $\LaTeX$: they end in \@, which in math leaves a
+                  ;; stray character that STIX Two has a glyph for
+                  (mapconcat (lambda (logo)
+                               (format "\n\\NewCommandCopy\\text%s\\%s
+\\DeclareRobustCommand\\%s{\\ifmmode\\text{\\text%s}\\else\\text%s\\fi}"
+                                       logo logo logo logo logo))
+                             '("TeX" "LaTeX")))))
   (declare-function kitty-graphics--org-clear-latex-preview "kitty-graphics")
   ;; `kitty-graphics' draws a preview with overlays besides the one that org deletes
   (define-advice org-clear-latex-preview (:before (&optional beg end) toy/kitty-graphics)
