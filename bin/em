@@ -29,6 +29,8 @@ const dir = process.env.XDG_RUNTIME_DIR
   : join(process.env.TMPDIR ?? "/tmp", `emacs${process.getuid!()}`);
 // Preloading takes seconds; a daemon still starting after this is stuck
 const stuckMs = 180_000;
+// A daemon busy for longer, as in a command that never returns, answers no emacsclient
+const answerMs = 2_000;
 
 const pool = (id: string) => join(dir, `ep-pool-${id}`);
 const starting = (id: string) => join(dir, `ep-starting-${id}`);
@@ -53,11 +55,14 @@ const stamp = () =>
 const fresh = (id: string, current: string) => existsSync(stampFile(id)) && readFileSync(stampFile(id), "utf8") === current;
 
 const evaluate = (socket: string, form: string) => {
-  const result = Bun.spawnSync(["emacsclient", "-s", socket, "--eval", form], { stdio: ["ignore", "pipe", "pipe"] });
+  const result = Bun.spawnSync(["emacsclient", "-s", socket, "--eval", form], { stdio: ["ignore", "pipe", "pipe"], timeout: answerMs });
   return result.exitCode === 0 ? result.stdout.toString().trim() : undefined;
 };
 
 const alive = (socket: string) => evaluate(socket, "t") !== undefined;
+
+// Whether the daemon's process exists, be it too busy to answer
+const running = (id: string) => Bun.spawnSync(["pgrep", "-f", `ep-starting-${id}`]).exitCode === 0;
 
 const ids = (pattern: RegExp) => readdirSync(dir).flatMap((name) => name.match(pattern)?.[1] ?? []);
 
@@ -98,7 +103,7 @@ const fill = (delay = 0, session?: string) => {
   }
   // A session whose terminal closed under it ends its daemon, but not its em
   for (const id of usedIds()) {
-    if (id !== session && !alive(used(id))) forgetUsed(id);
+    if (id !== session && !running(id)) forgetUsed(id);
   }
   for (; count < size; count++) spawn(delay);
 };
@@ -140,12 +145,12 @@ const open = async (args: string[]) => {
     fill(3, id);
     status = (await session.exited) ?? 1;
     // A daemon that died while idle refuses the connection at once: try the next one
-    if (status === 0 || Date.now() - started > 1000 || alive(used(id))) break;
+    if (status === 0 || Date.now() - started > 1000 || running(id)) break;
     forgetUsed(id);
   }
   const socket = used(id);
   // The daemon exits with its terminal (ep.el); this covers a client that left without it
-  if (alive(socket)) evaluate(socket, "(progn (do-auto-save t) (kill-emacs))");
+  if (running(id)) evaluate(socket, "(progn (do-auto-save t) (kill-emacs))");
   forgetUsed(id);
   return status;
 };
