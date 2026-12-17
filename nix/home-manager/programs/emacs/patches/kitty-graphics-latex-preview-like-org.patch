@@ -1,0 +1,59 @@
+kitty-graphics: preview LaTeX as org-latex-preview does
+
+The terminal preview took a call without a region for the whole buffer, so org-fragtog,
+which previews the fragment that the cursor leaves, replaced every preview. Org replaces one
+with delete-overlay, which left the cells of its image behind, so a fragment that the cursor
+entered later kept showing its image. Preview the region, the fragment at point or the
+section, as org does, and clear the previews that are replaced first.
+
+Take the prefix arguments of org too: C-u C-u previews the buffer and C-u C-u C-u clears it.
+In a graphical frame, pass org-latex-preview the one argument that it takes.
+
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -5942,13 +5942,31 @@
+        ;; C-u = clear previews in region/subtree
+        ((equal arg '(4))
+         (kitty-graphics--org-clear-latex-preview beg end))
+-       ;; C-u C-u = clear all previews in buffer
+-       ((equal arg '(16))
++       ;; C-u C-u C-u = clear all previews in buffer, as org does
++       ((equal arg '(64))
+         (kitty-graphics--org-clear-latex-preview))
+-       ;; Default = generate and display previews
++       ;; Default = generate and display previews: of the buffer with C-u C-u, and else of the
++       ;; region, the fragment at point or the section, as org does
+        (t
+-        (let ((start (or beg (if (use-region-p) (region-beginning) (point-min))))
+-              (stop (or end (if (use-region-p) (region-end) (point-max)))))
++        (let* ((at (and (null arg) (null beg) (not (use-region-p))
++                        (let ((context (org-element-context)))
++                          (and (memq (org-element-type context)
++                                     '(latex-fragment latex-environment))
++                               context))))
++               (start (cond (beg)
++                            ((equal arg '(16)) (point-min))
++                            ((use-region-p) (region-beginning))
++                            (at (org-element-begin at))
++                            ((org-before-first-heading-p) (point-min))
++                            (t (save-excursion
++                                 (org-with-limited-levels (org-back-to-heading t) (point))))))
++               (stop (cond (end)
++                           ((equal arg '(16)) (point-max))
++                           ((use-region-p) (region-end))
++                           (at (org-element-end at))
++                           (t (org-with-limited-levels (org-entry-end-position))))))
++          ;; Org replaces a preview with `delete-overlay', which leaves the cells of its image
++          (kitty-graphics--org-clear-latex-preview start stop)
+           ;; In terminal, face attributes may return "unspecified-fg" which
+           ;; breaks org-latex-color-format.  Force concrete colors.
+           (let ((org-format-latex-options
+@@ -5970,7 +5988,7 @@
+             ;; Suppress clear-image-cache which requires a GUI frame.
+             (cl-letf (((symbol-function 'clear-image-cache) #'ignore))
+               (org--latex-preview-region start stop))))))
+-    (funcall orig-fn arg beg end)))
++    (funcall orig-fn arg)))
+ 
+ (defun kitty-graphics--org-make-preview-overlay-advice (orig-fn beg end movefile imagetype)
+   "Around advice for `org--make-preview-overlay'.

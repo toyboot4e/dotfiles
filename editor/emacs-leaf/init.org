@@ -4814,7 +4814,7 @@ Add the followings to the org file header:
                       (or (display-graphic-p) (bound-and-true-p kitty-graphics-mode)))
              (with-current-buffer buffer
                (with-demoted-errors "LaTeX preview: %S"
-                 (org-latex-preview)))))
+                 (org-latex-preview '(16))))))
          'queue))))
   (declare-function kitty-graphics--org-clear-latex-preview "kitty-graphics")
   ;; `kitty-graphics' draws a preview with overlays besides the one that org deletes

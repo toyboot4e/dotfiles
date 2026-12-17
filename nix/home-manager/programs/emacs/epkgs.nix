@@ -41,6 +41,7 @@ in
       ./patches/kitty-graphics-draw-cells-in-emacs.patch
       ./patches/kitty-graphics-inline-latex.patch
       ./patches/kitty-graphics-latex-resolution.patch
+      ./patches/kitty-graphics-latex-preview-like-org.patch
     ];
   })
   (fromSource {
