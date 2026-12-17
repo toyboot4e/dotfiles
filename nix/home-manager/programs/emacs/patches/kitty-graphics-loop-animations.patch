@@ -1,0 +1,256 @@
+kitty-graphics: loop animated images
+
+GIF, WebP and PNG animations showed as stills. Have each frame replace the data of the image, as
+those of a video do, while a window shows it.
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -4175,9 +4175,16 @@
+   "Send the images again to each terminal in tmux that gains focus.
+ It may have lost them meanwhile, or be another one that attached to the session."
+   (dolist (frame (frame-list))
++    (when (and (not (display-graphic-p frame))
++               (null (frame-focus-state frame))
++               (kitty-graphics--frame-getenv "TMUX" frame)
++               (kitty-graphics--animating-p))
++      ;; Once tmux has switched windows
++      (run-at-time 0.1 nil #'kitty-graphics--note-hidden frame))
+     (when (and (not (display-graphic-p frame))
+                (eq (frame-focus-state frame) t)
+                (kitty-graphics--frame-getenv "TMUX" frame))
++      (set-terminal-parameter (frame-terminal frame) 'kitty-graphics-hidden nil)
+       (kitty-graphics--forget-terminal-transmits (frame-terminal frame))
+       (kitty-graphics--invalidate-window-signatures)
+       (kitty-graphics--schedule-refresh))))
+@@ -4961,7 +4968,10 @@
+         (pid (or reuse-pid (kitty-graphics--alloc-placement-id))))
+     (overlay-put ov 'kitty-graphics-inline kitty-graphics--inline)
+     (unless kitty-graphics--inline
+-      (overlay-put ov 'kitty-graphics-badge (kitty-graphics--badge file)))
++      (let ((badge (kitty-graphics--badge file)))
++        (unless (and badge (not kitty-graphics--video) (kitty-graphics--native-cells-p)
++                     (kitty-graphics--animate image-id file cols rows))
++          (overlay-put ov 'kitty-graphics-badge badge))))
+     ;; Always reserve screen space with blank cells.  For placeholder
+     ;; mode the actual U+10EEEE + diacritic cells get painted on top
+     ;; by `kitty-graphics--emit-placeholder-cells' during refresh (Emacs's
+@@ -8119,9 +8129,12 @@
+                                       (= (overlay-end ov) end)))
+                                (overlays-in beg end)))))
+     (unless ov
+-      (let* ((still (or (kitty-graphics--video-thumbnail file)
+-                        (user-error "kitty-graphics: no frame to show of %s" file)))
+-             (kitty-graphics--video file))
++      (let* ((image (and beg (not (kitty-graphics--video-extension-p file))))
++             (still (if image
++                        file
++                      (or (kitty-graphics--video-thumbnail file)
++                          (user-error "kitty-graphics: no frame to show of %s" file))))
++             (kitty-graphics--video (unless image file)))
+         (if beg
+             (setq ov (kitty-graphics--org-display-image still beg end))
+           (let* ((px (kitty-graphics--image-pixel-size still))
+@@ -8140,6 +8153,8 @@
+     (overlay-put ov 'kitty-graphics-playing (if beg 'over-text 'inserted))
+     (overlay-put ov 'kitty-graphics-still (cons (overlay-get ov 'kitty-graphics-id)
+                                                 (overlay-get ov 'kitty-graphics-badge)))
++    (let ((kitty-graphics--video file))
++      (overlay-put ov 'kitty-graphics-paused-badge (kitty-graphics--badge file)))
+     ov))
+ 
+ (defun kitty-graphics--video-geometry (ov file)
+@@ -8212,8 +8227,173 @@
+           (unless (eql id (overlay-get ov 'kitty-graphics-id))
+             (kitty-graphics--video-show
+              ov id (and kitty-graphics--mpv-paused
+-                        (cdr (overlay-get ov 'kitty-graphics-still))))))))))
++                        (overlay-get ov 'kitty-graphics-paused-badge)))))))))
++
++;; Animated images loop as a video does: each frame replaces the data of the image
++
++(defcustom kitty-graphics-loop-animations t
++  "When non-nil, loop animated GIF, WebP and PNG images that Emacs draws as placeholder cells.
++Needs ffmpeg, and a terminal that can read the files of this machine."
++  :type 'boolean
++  :group 'kitty-graphics)
++
++(cl-defstruct (kitty-graphics--animation (:constructor kitty-graphics--make-animation))
++  id file cols rows
++  (frames nil :documentation "A vector of (FILE . SECONDS).")
++  (index 0)
++  (timer nil :documentation "The timer of the next frame, or nil when no buffer has the image.")
++  (process nil :documentation "The process that extracts the frames, also after it failed."))
++
++(defvar kitty-graphics--animations (make-hash-table)
++  "The animations by the id of their image.")
++
++(defun kitty-graphics--animate (id file cols rows)
++  "Loop the image ID, that of FILE on COLS x ROWS cells, wherever it shows.
++Return non-nil if its frames are there already."
++  (when (and kitty-graphics-loop-animations
++             (not (kitty-graphics--frame-getenv "SSH_CONNECTION"))
++             (executable-find "ffmpeg"))
++    (let ((anim (or (gethash id kitty-graphics--animations)
++                    (puthash id (kitty-graphics--make-animation
++                                 :id id :file file :cols cols :rows rows)
++                             kitty-graphics--animations))))
++      (kitty-graphics--animation-schedule anim 0)
++      (kitty-graphics--animation-frames anim))))
+ 
++(defun kitty-graphics--animating-p ()
++  "Return non-nil when an animation plays, or waits to be in sight."
++  (catch 'found
++    (maphash (lambda (_id anim)
++               (when (kitty-graphics--animation-timer anim)
++                 (throw 'found t)))
++             kitty-graphics--animations)
++    nil))
++
++(defun kitty-graphics--animation-schedule (anim seconds)
++  "Show the next frame of ANIM in SECONDS, unless it is to show already."
++  (unless (kitty-graphics--animation-timer anim)
++    (setf (kitty-graphics--animation-timer anim)
++          (run-at-time seconds nil #'kitty-graphics--animation-tick anim))))
++
++(defun kitty-graphics--animation-tick (anim)
++  "Show the next frame of ANIM on the terminals that show its image."
++  (setf (kitty-graphics--animation-timer anim) nil)
++  (let ((id (kitty-graphics--animation-id anim))
++        (frames (kitty-graphics--animation-frames anim))
++        overlays terminals)
++    (dolist (frame (frame-list))
++      (unless (or (display-graphic-p frame)
++                  (terminal-parameter (frame-terminal frame) 'kitty-graphics-hidden))
++        (dolist (win (window-list frame 'nomini))
++          (dolist (ov (buffer-local-value 'kitty-graphics--overlays (window-buffer win)))
++            (when (and (eql id (overlay-get ov 'kitty-graphics-id))
++                       (overlay-buffer ov)
++                       (< (overlay-start ov) (window-end win))
++                       (> (overlay-end ov) (window-start win)))
++              (push ov overlays)
++              (cl-pushnew (frame-terminal frame) terminals))))))
++    (cond
++     ((and terminals frames)
++      (let* ((index (kitty-graphics--animation-index anim))
++             (frame (aref frames index)))
++        (dolist (ov overlays)
++          (when (overlay-get ov 'kitty-graphics-badge)
++            (with-current-buffer (overlay-buffer ov)
++              (kitty-graphics--video-show ov id nil))))
++        (dolist (term terminals)
++          (kitty-graphics--with-terminal term
++            (kitty-graphics--video-send-frame
++             id "f=100,t=f" (base64-encode-string (encode-coding-string (car frame) 'utf-8) t)
++             (kitty-graphics--animation-cols anim) (kitty-graphics--animation-rows anim))))
++        (setf (kitty-graphics--animation-index anim) (mod (1+ index) (length frames)))
++        (kitty-graphics--animation-schedule anim (cdr frame))))
++     (terminals
++      (unless (kitty-graphics--animation-process anim)
++        (kitty-graphics--animation-extract anim)))
++     ((seq-some (lambda (buf)
++                  (seq-some (lambda (ov)
++                              (and (overlay-buffer ov)
++                                   (eql id (overlay-get ov 'kitty-graphics-id))))
++                            (buffer-local-value 'kitty-graphics--overlays buf)))
++                (buffer-list))
++      ;; Out of sight
++      (kitty-graphics--animation-schedule anim 0.5)))))
++
++(defun kitty-graphics--animation-extract (anim)
++  "Extract the frames of ANIM, no wider than the cells they show on, and start it."
++  (let* ((file (expand-file-name (kitty-graphics--animation-file anim)))
++         (width (* (kitty-graphics--animation-cols anim)
++                   (car (kitty-graphics--cell-pixel-size))))
++         (mtime (format-time-string "%s" (file-attribute-modification-time
++                                          (file-attributes file))))
++         (dir (expand-file-name (sha1 (format "%s\0%s\0%s" file mtime width))
++                                kitty-graphics--video-thumbnail-cache-dir))
++         (tmp (concat dir ".tmp"))
++         (start (lambda ()
++                  (when-let* ((frames (kitty-graphics--animation-read-frames dir)))
++                    (setf (kitty-graphics--animation-frames anim) frames)
++                    (kitty-graphics--animation-schedule anim 0)))))
++    (if (file-directory-p dir)
++        (progn
++          (setf (kitty-graphics--animation-process anim) t)
++          (funcall start))
++      (delete-directory tmp t)
++      (make-directory tmp t)
++      (setf (kitty-graphics--animation-process anim)
++            (make-process
++             :name "kitty-graphics-animation" :noquery t :connection-type 'pipe
++             :command (list "ffmpeg" "-nostdin" "-loglevel" "error" "-i" file
++                            "-fps_mode" "passthrough" "-compression_level" "1"
++                            "-vf" (format "scale='min(%d,iw)':-1" width)
++                            (expand-file-name "%06d.png" tmp)
++                            "-c" "copy" "-f" "framecrc" (expand-file-name "times" tmp))
++             :sentinel
++             (lambda (proc _event)
++               (when (memq (process-status proc) '(exit signal))
++                 (if (not (eql 0 (process-exit-status proc)))
++                     (progn
++                       (kitty-graphics--log "animation: ffmpeg failed on %s" file)
++                       (delete-directory tmp t))
++                   ;; Another size of the same width may have been faster
++                   (if (file-directory-p dir)
++                       (delete-directory tmp t)
++                     (rename-file tmp dir))
++                   (funcall start)))))))))
++
++(defun kitty-graphics--animation-read-frames (dir)
++  "Return the frames in DIR as a vector of (FILE . SECONDS), or nil for less than two."
++  (let ((files (directory-files dir t "\\.png\\'"))
++        (unit 0.01)
++        times)
++    (with-temp-buffer
++      (insert-file-contents (expand-file-name "times" dir))
++      (when (re-search-forward "^#tb 0: \\([0-9]+\\)/\\([0-9]+\\)" nil t)
++        (setq unit (/ (float (string-to-number (match-string 1)))
++                      (string-to-number (match-string 2)))))
++      ;; Stream, dts, pts, duration
++      (while (re-search-forward "^0,[^,]*,[^,]*, *\\([0-9]+\\)," nil t)
++        (push (* unit (string-to-number (match-string 1))) times)))
++    (setq times (nreverse times))
++    (when (cdr files)
++      (vconcat (mapcar (lambda (file)
++                         (let ((time (or (pop times) 0)))
++                           ;; As browsers do
++                           (cons file (if (< time 0.02) 0.1 time))))
++                       files)))))
++
++(defun kitty-graphics--note-hidden (frame)
++  "Note whether the tmux window of FRAME, which lost the focus, is still on screen."
++  (when (and (frame-live-p frame) (null (frame-focus-state frame)))
++    (let ((sock (kitty-graphics--tmux-socket frame))
++          (pane (kitty-graphics--frame-getenv "TMUX_PANE" frame)))
++      (when (and sock pane)
++        (with-temp-buffer
++          (ignore-errors
++            (call-process "tmux" nil '(t nil) nil "-S" sock
++                          "display-message" "-p" "-t" pane "#{window_active}"))
++          (set-terminal-parameter (frame-terminal frame) 'kitty-graphics-hidden
++                                  (equal "0" (string-trim (buffer-string)))))))))
++
+ (defun kitty-graphics--video-redraw (id)
+   "Return non-nil if ID is a video on the target terminal, which lost it.
+ The next frame brings it back. A paused mpv has none, so make it draw the current one again."
+@@ -8245,6 +8425,8 @@
+         (delete-region beg end)))
+      (t
+       (kitty-graphics--video-show ov (car still) (cdr still))
++      (when-let* ((anim (gethash (car still) kitty-graphics--animations)))
++        (kitty-graphics--animation-schedule anim 0))
+       (kitty-graphics--schedule-refresh t)))
+     (when (and (not (eql id (car still))) (terminal-live-p term))
+       (kitty-graphics--with-terminal term
+@@ -8570,7 +8752,10 @@
+       (let* ((ov kitty-graphics--mpv-overlay)
+              (still (overlay-get ov 'kitty-graphics-still))
+              (id (overlay-get ov 'kitty-graphics-id)))
+-        (kitty-graphics--video-show ov id (and (or paused (eql id (car still))) (cdr still))))
++        (kitty-graphics--video-show ov id (if (eql id (car still))
++                                              (cdr still)
++                                            (and paused
++                                                 (overlay-get ov 'kitty-graphics-paused-badge)))))
+   (when kitty-graphics--mpv-overlay
+     (overlay-put kitty-graphics--mpv-overlay
+                  'before-string
