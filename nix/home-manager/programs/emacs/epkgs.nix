@@ -9,12 +9,14 @@ let
       src,
       files ? null,
       packageRequires ? [ ],
+      patches ? [ ],
     }:
     epkgs.melpaBuild {
       inherit
         pname
         files
         packageRequires
+        patches
         ;
       inherit (sources."emacs-${src}") src;
       version = "0-unstable-${sources."emacs-${src}".date}";
@@ -31,6 +33,11 @@ in
     pname = "lsp-biome";
     src = "lsp-biome";
     packageRequires = [ epkgs.lsp-mode ];
+  })
+  (fromSource {
+    pname = "kitty-graphics";
+    src = "kitty-graphics";
+    patches = [ ./patches/kitty-graphics-draw-cells-in-emacs.patch ];
   })
   (fromSource {
     pname = "koka-mode";

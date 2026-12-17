@@ -1,0 +1,175 @@
+kitty-graphics: let Emacs draw images in tmux
+
+In tmux an image is a grid of placeholder characters, which the package wrote to the
+terminal behind Emacs's back. Emacs then painted over them, and erasing a moved image took
+the text that Emacs had drawn there. Put the characters in the overlays instead, which
+needs a composition rule for their combining marks. Spread them over the characters of the
+link, so that a window can scroll through an image row by row.
+
+Also keep the terminal's copies of the images:
+
+- Sending an image again drops its virtual placement, which a resize did not restore.
+- Every Emacs numbered its images from 1, so one replaced those of another in the same
+  terminal. Start at a random id.
+- A terminal may lose the images while another tmux window is shown, or be another one that
+  attached. Send them again when it gains focus.
+
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -774,7 +774,9 @@
+   `cleanup'     — (file id): cleanup resources for file
+   `cleanup-all' — (): cleanup all resources.")
+ 
+-(defvar kitty-graphics--next-id 1
++;; Every Emacs in one terminal shares its image ids, and sending an id again replaces the
++;; image of another Emacs. Start at random, within the 24 bits that placeholders can encode
++(defvar kitty-graphics--next-id (1+ (random #xff0000))
+   "Next image ID to assign (1-4294967295).
+ With direct placements, any uint32 ID works — no 256-color constraint.")
+ 
+@@ -3691,6 +3693,17 @@
+   "Refresh a single overlay OV in WIN.
+ WIN-BOTTOM is WIN's bottom edge.  Dispatches to heading or image
+ refresh based on overlay type."
++  (if (overlay-get ov 'kitty-graphics-native)
++      ;; Emacs draws the cells. The terminal only needs the image and its size
++      (when (and (< (overlay-start ov) (window-end win t))
++                 (> (overlay-end ov) (window-start win))
++                 (kitty-graphics--ensure-transmitted (overlay-get ov 'kitty-graphics-file)
++                                                     (overlay-get ov 'kitty-graphics-id)))
++        (let ((max (length kitty-graphics--diacritics)))
++          (kitty-graphics--register-virtual-placement
++           (overlay-get ov 'kitty-graphics-id)
++           (min max (overlay-get ov 'kitty-graphics-cols))
++           (min max (overlay-get ov 'kitty-graphics-rows)))))
+   (if (overlay-get ov 'kitty-graphics-heading)
+       ;; Heading overlay — phase 1: compute position + erase if moved.
+       ;; OSC 66 emission happens in phase 2 (kitty-graphics--emit-heading-overlays).
+@@ -3818,7 +3831,7 @@
+           (kitty-graphics--delete-image-placement ov placement)
+           (kitty-graphics--forget-image-placement ov win)
+           (overlay-put ov 'kitty-graphics-last-row nil)
+-          (overlay-put ov 'kitty-graphics-last-col nil))))))))
++          (overlay-put ov 'kitty-graphics-last-col nil)))))))))
+ 
+ (defun kitty-graphics--heading-canonical-window (buf)
+   "Return the single window that renders BUF's scaled headings.
+@@ -4093,7 +4106,20 @@
+     (when h
+       (kitty-graphics--log "forget-terminal-transmits: dropping %d ids after resize"
+                       (hash-table-count h))
+-      (clrhash h))))
++      (clrhash h)))
++  ;; Sending an image again drops its virtual placement
++  (set-terminal-parameter term 'kitty-graphics-virtual-dims nil))
++
++(defun kitty-graphics--on-focus-change ()
++  "Send the images again to each terminal in tmux that gains focus.
++It may have lost them meanwhile, or be another one that attached to the session."
++  (dolist (frame (frame-list))
++    (when (and (not (display-graphic-p frame))
++               (eq (frame-focus-state frame) t)
++               (kitty-graphics--frame-getenv "TMUX" frame))
++      (kitty-graphics--forget-terminal-transmits (frame-terminal frame))
++      (kitty-graphics--invalidate-window-signatures)
++      (kitty-graphics--schedule-refresh))))
+ 
+ (defun kitty-graphics--on-window-change (frame)
+   "Handle window configuration change for image refresh.
+@@ -4632,7 +4658,55 @@
+ underline/color from bleeding through the overlay."
+   (mapconcat (lambda (_) (propertize (make-string cols ?\s) 'face 'default))
+              (number-sequence 1 rows) "\n"))
++
++;; Without a composition rule, Emacs drops the combining marks of placeholder cells
++(set-char-table-range
++ composition-function-table kitty-graphics--placeholder-char
++ (list (vector (concat (string kitty-graphics--placeholder-char)
++                       "[" (concat kitty-graphics--diacritics) "]+")
++               0 #'compose-gstring-for-terminal)))
+ 
++(defun kitty-graphics--native-cells-p ()
++  "Return non-nil when Emacs can draw images itself, as placeholder cells in text.
++Their color encodes the image id, so the terminal must take exact colors."
++  (and (eq kitty-graphics--active-backend 'kitty)
++       (eq (kitty-graphics--effective-placement-mode) 'placeholder)
++       (not (derived-mode-p 'doc-view-mode))
++       (>= (display-color-cells (kitty-graphics--target-frame)) #x1000000)))
++
++(defun kitty-graphics--native-row (image-id row cols)
++  "Return the placeholder cells for ROW of IMAGE-ID, COLS wide."
++  (let ((max (length kitty-graphics--diacritics)))
++    (if (>= row max)
++        (make-string cols ?\s)
++      (propertize
++       (mapconcat (lambda (col)
++                    (if (>= col max)
++                        " "
++                      (string kitty-graphics--placeholder-char
++                              (aref kitty-graphics--diacritics row)
++                              (aref kitty-graphics--diacritics col))))
++                  (number-sequence 0 (1- cols)) "")
++       'face `(:inherit default :foreground ,(format "#%06x" image-id))))))
++
++(defun kitty-graphics--add-native-cells (ov image-id cols rows)
++  "Show IMAGE-ID on OV as COLS x ROWS cells, spread over the characters OV covers.
++A window can only start at a character, so this lets it start within the image."
++  (let* ((beg (overlay-start ov))
++         (end (overlay-end ov))
++         (per (ceiling rows (max 1 (- end beg))))
++         (count (ceiling rows per))
++         slices)
++    (dotimes (i count)
++      (let ((slice (make-overlay (+ beg i) (if (= i (1- count)) end (+ beg i 1)) nil t nil)))
++        (overlay-put slice 'display
++                     (mapconcat (lambda (row)
++                                  (concat (kitty-graphics--native-row image-id row cols) "\n"))
++                                (number-sequence (* i per) (1- (min rows (* (1+ i) per)))) ""))
++        (overlay-put slice 'face 'default)
++        (push slice slices)))
++    (overlay-put ov 'kitty-graphics-native slices)))
++
+ (defun kitty-graphics--make-overlay (beg end image-id cols rows file &optional reuse-pid)
+   "Create overlay from BEG to END for image IMAGE-ID (COLS x ROWS).
+ FILE is the source file path (needed by some backends for re-encoding).
+@@ -4654,8 +4728,10 @@
+     ;; mode the actual U+10EEEE + diacritic cells get painted on top
+     ;; by `kitty-graphics--emit-placeholder-cells' during refresh (Emacs's
+     ;; display engine cannot emit those combining marks itself).
+-    (overlay-put ov 'display
+-                 (concat (kitty-graphics--make-blank-display cols rows) "\n"))
++    (if (kitty-graphics--native-cells-p)
++        (kitty-graphics--add-native-cells ov image-id cols rows)
++      (overlay-put ov 'display
++                   (concat (kitty-graphics--make-blank-display cols rows) "\n")))
+     (overlay-put ov 'face 'default)  ; override inherited faces (org-link underline etc.)
+     (overlay-put ov 'kitty-graphics t)
+     (overlay-put ov 'kitty-graphics-id image-id)
+@@ -4804,6 +4880,7 @@
+     (when (overlay-buffer ov)
+       (when must-delete
+         (kitty-graphics--delete-image-placements ov))
++      (mapc #'delete-overlay (overlay-get ov 'kitty-graphics-native))
+       (delete-overlay ov))
+     (when temp-file
+       (ignore-errors (delete-file temp-file)))
+@@ -5239,7 +5316,8 @@
+   (add-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)
+   (add-hook 'server-after-make-frame-hook #'kitty-graphics--on-new-frame)
+   (add-hook 'after-make-frame-functions #'kitty-graphics--on-new-frame)
+-  (add-hook 'delete-terminal-functions #'kitty-graphics--on-delete-terminal))
++  (add-hook 'delete-terminal-functions #'kitty-graphics--on-delete-terminal)
++  (add-function :after after-focus-change-function #'kitty-graphics--on-focus-change))
+ 
+ (defun kitty-graphics--uninstall-hooks ()
+   "Remove redisplay hooks."
+@@ -5250,7 +5328,8 @@
+   (remove-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)
+   (remove-hook 'server-after-make-frame-hook #'kitty-graphics--on-new-frame)
+   (remove-hook 'after-make-frame-functions #'kitty-graphics--on-new-frame)
+-  (remove-hook 'delete-terminal-functions #'kitty-graphics--on-delete-terminal))
++  (remove-hook 'delete-terminal-functions #'kitty-graphics--on-delete-terminal)
++  (remove-function after-focus-change-function #'kitty-graphics--on-focus-change))
+ 
+ (defun kitty-graphics--enable-on-tty-frame (&optional frame)
+   "Enable `kitty-graphics-mode' once a text-terminal FRAME connects.

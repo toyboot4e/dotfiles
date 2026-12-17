@@ -1671,6 +1671,51 @@ Easy motion style jump.
   (toy/defer (global-hl-todo-mode 1)))
 #+END_SRC
 
+** kitty-graphics
+
+Images in the terminal: =org-mode=, =image-mode=, =doc-view=, =dirvish= and =eww=. Needs =allow-passthrough= in tmux.
+
+#+BEGIN_SRC elisp
+(leaf kitty-graphics
+  :ensure nil
+  :vc (:url "https://github.com/cashmeredev/kitty-graphics.el" :rev :newest)
+  :config
+  ;; `image-mode' gives up on a terminal unless the setup runs before the file is visited
+  (if (seq-some (lambda (file) (string-match-p (image-file-name-regexp) file)) toy/visited-args)
+      (kitty-graphics-setup)
+    (toy/defer (kitty-graphics-setup))))
+#+END_SRC
+
+Preview the images of an org file when it opens:
+
+#+BEGIN_SRC elisp
+(defun toy/org-preview-images ()
+  "Preview the images that the current buffer links to, once it is drawn."
+  (when buffer-file-name
+    (run-at-time 0 nil #'toy/org-preview-images-in (current-buffer))))
+
+(defun toy/org-preview-images-in (buffer)
+  (when (and (buffer-live-p buffer) (get-buffer-window buffer t))
+    (with-current-buffer buffer
+      (org-with-wide-buffer
+       (goto-char (point-min))
+       (while (re-search-forward "\\[\\[\\(?:file:\\|[./~]\\)[^]\n]+\\]\\]" nil t)
+         (when (string-match-p (image-file-name-regexp)
+                               (buffer-substring (match-beginning 0) (- (match-end 0) 2)))
+           ;; perf: queue each image on its own, since one takes ~70ms and input goes first
+           (let ((beg (copy-marker (match-beginning 0)))
+                 (end (copy-marker (match-end 0))))
+             (toy/deferred-add
+              (lambda ()
+                (when (and (buffer-live-p buffer)
+                           (or (display-graphic-p) (bound-and-true-p kitty-graphics-mode)))
+                  (with-current-buffer buffer
+                    (org-link-preview-region nil nil beg end))))
+              'queue))))))))
+
+(add-hook 'org-mode-hook #'toy/org-preview-images)
+#+END_SRC
+
 ** neotree
 
 #+BEGIN_SRC elisp
@@ -4603,8 +4648,14 @@ Add the followings to the org file header:
 #+BEGIN_SRC elisp
 (leaf org-fragtog
   :doc "combo with `org-latex-preview'"
+  :preface
+  ;; Preview LaTeX in GUI frames only: in a terminal it fails without dvipng, and an error in
+  ;; `org-mode-hook' leaves the buffer without highlighting
+  (defun toy/org-latex-preview-gui ()
+    (when (display-graphic-p)
+      (org-latex-preview)))
   :hook ((org-mode-hook . org-fragtog-mode)
-         (org-mode-hook . org-latex-preview)))
+         (org-mode-hook . toy/org-latex-preview-gui)))
 #+END_SRC
 
 ** org-superstar

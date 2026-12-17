@@ -1,4 +1,25 @@
 {
+    "emacs-kitty-graphics": {
+        "cargoLock": null,
+        "date": "2026-11-08",
+        "extract": null,
+        "name": "emacs-kitty-graphics",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "cashmeredev",
+            "repo": "kitty-graphics.el",
+            "rev": "7f3a3a187d01e464920248651bccd6094bdd8bf5",
+            "sha256": "sha256-coi/HAZ6GGzf1W2vsmW/X5m3iSXylZ9FHD2zScdnwug=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "7f3a3a187d01e464920248651bccd6094bdd8bf5"
+    },
     "emacs-koka": {
         "cargoLock": null,
         "date": "2026-12-09",

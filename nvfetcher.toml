@@ -13,6 +13,11 @@ src.git = "https://github.com/cxa/lsp-biome"
 src.branch = "main"
 fetch.github = "cxa/lsp-biome"
 
+[emacs-kitty-graphics]
+src.git = "https://github.com/cashmeredev/kitty-graphics.el"
+src.branch = "master"
+fetch.github = "cashmeredev/kitty-graphics.el"
+
 [emacs-koka]
 src.git = "https://github.com/koka-lang/koka"
 src.branch = "dev"

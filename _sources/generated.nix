@@ -6,6 +6,18 @@
   dockerTools,
 }:
 {
+  emacs-kitty-graphics = {
+    pname = "emacs-kitty-graphics";
+    version = "7f3a3a187d01e464920248651bccd6094bdd8bf5";
+    src = fetchFromGitHub {
+      owner = "cashmeredev";
+      repo = "kitty-graphics.el";
+      rev = "7f3a3a187d01e464920248651bccd6094bdd8bf5";
+      fetchSubmodules = false;
+      sha256 = "sha256-coi/HAZ6GGzf1W2vsmW/X5m3iSXylZ9FHD2zScdnwug=";
+    };
+    date = "2026-11-08";
+  };
   emacs-koka = {
     pname = "emacs-koka";
     version = "6ae33558b7e2d92d7f2799b02a5c0f6daa84f616";
