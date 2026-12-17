@@ -12,7 +12,8 @@
 ;;   at them for when package.el resolves the dependencies of a package it installs.
 ;;
 ;; Packages with data files or subdirectories keep their own dir, since they look for those
-;; next to their own files. So do packages whose file names clash, and packages that replace
+;; next to their own files, unless no code of theirs asks where it is: then these are tests,
+;; pictures of the manual and the like. So do packages whose file names clash, and packages that replace
 ;; a builtin library: init.org puts those in front of the builtin dirs (`toy-bundle-front').
 ;;
 ;; Like package.el, the bundle leaves out a package that Emacs has built in unless another
@@ -27,6 +28,29 @@
   (rx (or (seq "." (or "el" "elc" "info" "md" "org" "texi" "license") eos)
           (seq bos (or "dir" "news" "NEWS" "AUTHORS.md" "ChangeLog" "UNLICENSE") eos)
           (seq bos (or "README" "LICENSE" "COPYING")))))
+
+(defconst toy-bundle-own-dir
+  (rx (or "load-file-name" "load-true-file-name" "buffer-file-name" "macroexp-file-name"
+          "locate-library" "locate-file" "find-library" "symbol-file" "load-path" "load-history"
+          "package-desc-dir" "package-user-dir" "package-directory-list"))
+  "What code uses to find the files next to it.")
+
+(defun toy-bundle--unused-files-p (pkg)
+  "Whether PKG, a dir and its files, has no use for its files other than Lisp.
+A subdirectory with Lisp may hold a library, named like \"lib/foo\", unless it has the tests."
+  (cl-every (lambda (f)
+              (let ((path (expand-file-name f (car pkg))))
+                (cond
+                 ((file-directory-p path)
+                  (or (member f '("test" "tests"))
+                      (null (directory-files-recursively path "\\.elc?\\'"))))
+                 ((string-suffix-p "-autoloads.el" f))
+                 ((string-suffix-p ".el" f)
+                  (with-temp-buffer
+                    (insert-file-contents path)
+                    (not (re-search-forward toy-bundle-own-dir nil t))))
+                 (t))))
+            (cdr pkg)))
 
 (defconst toy-bundle-load-path-form
   '(add-to-list 'load-path
@@ -115,12 +139,15 @@ any of the suffixes; links to subdirs keep names like \"semantic/db\" loadable."
       (cond
        ((assq (toy-bundle--name (car pkg)) package--builtins)
         (push (car pkg) front))
-       ((cl-every (lambda (f)
-                      (and (string-match-p toy-bundle-allowed f)
-                           (not (file-directory-p (expand-file-name f (car pkg))))
-                           (or (not (toy-bundle--lisp-p f))
-                               (null (cdr (gethash (file-name-sans-extension f) owners))))))
-                  (cdr pkg))
+       ((and (cl-every (lambda (f)
+                         (or (not (toy-bundle--lisp-p f))
+                             (null (cdr (gethash (file-name-sans-extension f) owners)))))
+                       (cdr pkg))
+             (or (cl-every (lambda (f)
+                             (and (string-match-p toy-bundle-allowed f)
+                                  (not (file-directory-p (expand-file-name f (car pkg))))))
+                           (cdr pkg))
+                 (toy-bundle--unused-files-p pkg)))
         (push pkg flat))
        (t (push (car pkg) kept))))
     (setq flat (nreverse flat) kept (nreverse kept) front (nreverse front))
