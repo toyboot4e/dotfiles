@@ -1,0 +1,101 @@
+kitty-graphics: keep the screen row of point when scrolling over images
+
+scroll-preserve-screen-position loses the screen row of point over images, which show several
+rows of a display string: put point back on its row after a scroll command, and on its
+column on a line of text. Run it, and the forgetting of the start a window had at another
+size, from a post-command-hook of the buffers that show images, with the state the last
+command left, and give back such a start only to a window that shows images.
+
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -4862,6 +4862,7 @@
+     ;; Don't set evaporate — zero-width overlays (beg==end) would be
+     ;; deleted immediately if evaporate is set.
+     (add-hook 'change-major-mode-hook #'kitty-graphics--remove-buffer-graphics nil t)
++    (add-hook 'post-command-hook #'kitty-graphics--after-command nil t)
+     (push ov kitty-graphics--overlays)
+     (kitty-graphics--log "make-overlay: id=%d pid=%d cols=%d rows=%d beg=%d end=%d buf=%s (total=%d)"
+                      image-id pid cols rows beg end (buffer-name) (length kitty-graphics--overlays))
+@@ -5164,7 +5165,8 @@
+     (kitty-graphics--org-remove-heading-sizes)
+     (kitty-graphics--heading-restore-modes))
+   (when kitty-graphics--overlays
+-    (kitty-graphics-remove-images)))
++    (kitty-graphics-remove-images))
++  (remove-hook 'post-command-hook #'kitty-graphics--after-command t))
+ 
+ (defun kitty-graphics-clear-all ()
+   "Remove all images from all buffers and the terminal."
+@@ -5428,17 +5430,38 @@
+     (cancel-timer kitty-graphics--transmit-drain-timer)
+     (setq kitty-graphics--transmit-drain-timer nil)))
+ 
+-(defvar kitty-graphics--command-start nil
+-  "The selected window and its start at the end of the last command.")
++(defvar kitty-graphics--last-command-state nil
++  "The selected window, its buffer, start and point at the end of the last command there.")
+ 
+-(defun kitty-graphics--forget-scrolled-start ()
+-  "Forget the starts the selected window had at other sizes if the command scrolled it.
+-Before the command, the window started where the last command left it."
+-  (when (and (eq (car kitty-graphics--command-start) (selected-window))
+-             (not (eql (cdr kitty-graphics--command-start) (window-start))))
+-    (set-window-parameter nil 'kitty-graphics-starts nil))
+-  (setq kitty-graphics--command-start (cons (selected-window) (window-start))))
++(defun kitty-graphics--after-command ()
++  "Run after each command in a buffer with images, with the state the last one left.
++Forget the starts the selected window had at other sizes if the command scrolled it, and keep
++point on its screen row after a scroll command."
++  (pcase kitty-graphics--last-command-state
++    (`(,win ,buffer ,start ,pos)
++     (when (and (eq win (selected-window)) (eq buffer (current-buffer)))
++       (unless (eql start (window-start))
++         (set-window-parameter nil 'kitty-graphics-starts nil))
++       (kitty-graphics--keep-scroll-row start pos))))
++  (setq kitty-graphics--last-command-state
++        (list (selected-window) (current-buffer) (window-start) (point))))
+ 
++(defun kitty-graphics--keep-scroll-row (start pos)
++  "Put point back on the screen row that POS had in the window starting at START.
++`scroll-preserve-screen-position' loses that row over images, which show several rows of a
++display string: after a scroll command, put point back there, and on its column on a line
++of text. Not by `this-command', which evil sets to `next-line' when it keeps the column."
++  (when (and (get real-this-command 'scroll-command) scroll-preserve-screen-position)
++    (let ((row (count-screen-lines start (save-excursion (goto-char pos) (vertical-motion 0) (point))))
++          (column (save-excursion (goto-char pos) (current-column))))
++      (unless (eql row (when-let* ((posn (posn-at-point))) (cdr (posn-col-row posn))))
++        (move-to-window-line row)
++        (let ((display (get-char-property (point) 'display)))
++          ;; A column of a line that an image replaces is another row of it
++          (unless (or (and (stringp display) (string-search "\n" display))
++                      (eq (car-safe display) 'image))
++            (move-to-column column)))))))
++
+ (defun kitty-graphics--keep-window-starts (frame)
+   "Give the windows of FRAME back their starts when they change size.
+ 
+@@ -5462,7 +5485,7 @@
+                (seen (window-parameter win 'kitty-graphics-starts))
+                (back (cdr (assoc size seen)))
+                (target (cond
+-                        ((and back (equal (cdr back) state)) (car back))
++                        ((and back kitty-graphics--overlays (equal (cdr back) state)) (car back))
+                         ((and kitty-graphics--overlays
+                               (> start (point-min))
+                               (/= (char-before start) ?\n))
+@@ -5490,7 +5513,6 @@
+   (add-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
+   (add-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
+   (add-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)
+-  (add-hook 'post-command-hook #'kitty-graphics--forget-scrolled-start)
+   (add-hook 'window-buffer-change-functions #'kitty-graphics--on-buffer-change)
+   (add-hook 'post-command-hook #'kitty-graphics--on-redisplay)
+   (add-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)
+@@ -5504,7 +5526,6 @@
+   (remove-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
+   (remove-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
+   (remove-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)
+-  (remove-hook 'post-command-hook #'kitty-graphics--forget-scrolled-start)
+   (remove-hook 'window-buffer-change-functions #'kitty-graphics--on-buffer-change)
+   (remove-hook 'post-command-hook #'kitty-graphics--on-redisplay)
+   (remove-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)

@@ -50,6 +50,7 @@ in
       ./patches/kitty-graphics-latex-embolden.patch
       ./patches/kitty-graphics-place-on-resend.patch
       ./patches/kitty-graphics-keep-window-start-across-zoom.patch
+      ./patches/kitty-graphics-scroll-over-images.patch
     ];
   })
   (fromSource {

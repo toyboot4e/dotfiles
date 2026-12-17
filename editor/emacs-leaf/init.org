@@ -687,36 +687,6 @@ Delete the border characers
         scroll-margin 3)
 #+END_SRC
 
-=scroll-preserve-screen-position= loses the screen row of point over images, which are display strings of several rows: put point back on its row after each scroll command, and on its column on a text line.
-
-#+BEGIN_SRC elisp
-(defvar toy/scroll-last nil
-  "The selected window, its start and point at the end of the last command.")
-
-(defun toy/scroll-keep-row ()
-  "Put point back on the screen row it had before a scroll command, and on its column on a
-text line. Before the command, it was where the last command left it."
-  (pcase toy/scroll-last
-    (`(,win ,start ,pos)
-     ;; Not `this-command', which evil sets to `next-line' when it keeps the column
-     (when (and (get real-this-command 'scroll-command)
-                scroll-preserve-screen-position
-                (eq win (selected-window))
-                (eq (window-buffer win) (current-buffer)))
-       (let ((row (count-screen-lines start (save-excursion (goto-char pos) (vertical-motion 0) (point))))
-             (column (save-excursion (goto-char pos) (current-column))))
-         (unless (eql row (when-let* ((posn (posn-at-point))) (cdr (posn-col-row posn))))
-           (move-to-window-line row)
-           (let ((display (get-char-property (point) 'display)))
-             ;; A column of a line that an image replaces is another row of it
-             (unless (or (and (stringp display) (string-search "\n" display))
-                         (eq (car-safe display) 'image))
-               (move-to-column column))))))))
-  (setq toy/scroll-last (list (selected-window) (window-start) (point))))
-
-(add-hook 'post-command-hook #'toy/scroll-keep-row)
-#+END_SRC
-
 ** Builtin packages
 
 *** Save command history
