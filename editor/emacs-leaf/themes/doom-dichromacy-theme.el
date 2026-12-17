@@ -141,7 +141,7 @@ Can be an integer to determine the exact padding."
    ;;;; lsp-mode
    (lsp-ui-doc-background :background base0)
    ;;;; forge
-   (forge-pullreq-draft :foreground fg-alt :slant 'italic)
+   (forge-pullreq-draft :background (doom-blend blue bg 0.35))
 
    ;;;; magit
    (magit-blame-heading               :foreground orange :background bg-alt)
