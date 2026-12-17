@@ -4985,7 +4985,20 @@ Add the followings to the org file header:
   :custom
   (org-appear-autolinks . t)
   (org-appear-inside-latex . t)
-  (org-hide-emphasis-markers . t))
+  (org-hide-emphasis-markers . t)
+  :config
+  ;; Toggle the markup around the element too: the cursor in the code of [[url][=code=]] is on an
+  ;; element of its own, which left the link closed
+  (defun toy/org-appear-around (elem)
+    (seq-filter (lambda (outer) (memq (org-element-type outer) org-appear-elements))
+                (org-element-lineage elem)))
+  (define-advice org-appear--show-invisible (:around (fn elem) toy/around)
+    (dolist (outer (toy/org-appear-around elem))
+      (font-lock-ensure (org-element-property :begin outer) (org-element-property :end outer))
+      (funcall fn outer))
+    (funcall fn elem))
+  (define-advice org-appear--hide-invisible (:around (fn elem) toy/around)
+    (mapc fn (cons elem (toy/org-appear-around elem)))))
 #+END_SRC
 
 *** org-fragtog
