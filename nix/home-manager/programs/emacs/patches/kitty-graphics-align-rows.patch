@@ -1,0 +1,46 @@
+kitty-graphics: start all rows of an image at the same column
+
+Only the first row of an image followed the text before it, such as the spaces that center an
+image file: the others started at the edge of the window.
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -4848,16 +4848,27 @@
+     (overlay-put ov 'kitty-graphics-native slices)
+     (kitty-graphics--draw-native-cells
+      ov image-id rows (min cols (or (kitty-graphics--columns-at beg) cols)))))
++
++(defun kitty-graphics--image-column (ov)
++  "Return the column that all rows of OV's image start at: that of the text it follows."
++  (if (overlay-get ov 'kitty-graphics-inline)
++      0
++    (save-excursion
++      (goto-char (overlay-start ov))
++      (current-column))))
+ 
+ (defun kitty-graphics--draw-native-cells (ov image-id rows shown)
+   "Put the first SHOWN columns of the ROWS rows of IMAGE-ID in the slices of OV."
+   (overlay-put ov 'kitty-graphics-shown-cols shown)
+-  (let* ((badge (overlay-get ov 'kitty-graphics-badge))
++  (overlay-put ov 'kitty-graphics-column (kitty-graphics--image-column ov))
++  (let* ((indent (make-string (overlay-get ov 'kitty-graphics-column) ?\s))
++         (badge (overlay-get ov 'kitty-graphics-badge))
+          (free (- shown (string-width (or badge "")))))
+     (dolist (slice (overlay-get ov 'kitty-graphics-native))
+       (overlay-put slice 'display
+                    (mapconcat (lambda (row)
+                                 (concat
++                                 (if (= row 0) "" indent)
+                                  ;; At the end of the row: a cell after it would have to name
+                                  ;; its column
+                                  (if (and badge (= row 0) (> free 3))
+@@ -4924,7 +4935,9 @@
+         (when (and (overlay-buffer ov) (overlay-get ov 'kitty-graphics-native))
+           (let ((shown (min (overlay-get ov 'kitty-graphics-cols)
+                             (kitty-graphics--columns-at (overlay-start ov)))))
+-            (unless (eql shown (overlay-get ov 'kitty-graphics-shown-cols))
++            (unless (and (eql shown (overlay-get ov 'kitty-graphics-shown-cols))
++                         (eql (kitty-graphics--image-column ov)
++                              (overlay-get ov 'kitty-graphics-column)))
+               (kitty-graphics--draw-native-cells
+                ov (overlay-get ov 'kitty-graphics-id) (overlay-get ov 'kitty-graphics-rows)
+                shown))))))))

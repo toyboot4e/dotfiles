@@ -57,6 +57,7 @@ in
       ./patches/kitty-graphics-crop-at-window-edge.patch
       ./patches/kitty-graphics-org-video.patch
       ./patches/kitty-graphics-tmux-video.patch
+      ./patches/kitty-graphics-align-rows.patch
     ];
   })
   (fromSource {
