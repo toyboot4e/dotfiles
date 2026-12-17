@@ -3139,7 +3139,9 @@ A known repository is listed from the database right away and pulled in the back
   (let ((dir (or (magit-toplevel) (user-error "Not inside a Git repository"))))
     (cl-flet ((show (repo)
                 (let ((default-directory dir))
-                  (forge-topics-setup-buffer repo nil :type type))))
+                  (dlet ((magit-display-buffer-function
+                          (lambda (buffer) (display-buffer buffer '(magit--display-buffer-fullframe)))))
+                    (forge-topics-setup-buffer repo nil :type type)))))
       (if-let* ((repo (forge-get-repository :tracked?)))
           (with-current-buffer (show repo)
             (forge--pull repo))
