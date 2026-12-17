@@ -3069,7 +3069,7 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
 
 *** Mermaid
 
-Show the =mermaid= blocks of Markdown files as the images that =mmdc= renders, in the terminal too, and the code of the block that the cursor enters, as =org-fragtog= does for LaTeX. Saving renders the new blocks.
+Show the =mermaid= blocks of Markdown and org files as the images that =mmdc= renders, in the terminal too, and the code of the block that the cursor enters, as =org-fragtog= does for LaTeX. Saving renders the new blocks. An org block with =:file= is left to =ob-mermaid=, whose result shows as an image.
 
 #+BEGIN_SRC elisp
 (declare-function kitty-graphics-display-image "kitty-graphics")
@@ -3077,13 +3077,19 @@ Show the =mermaid= blocks of Markdown files as the images that =mmdc= renders, i
 (defvar kitty-graphics-markdown-image-fit-width)
 (defvar kitty-graphics-markdown-image-fit-height)
 
-(defconst toy/mermaid-block-regexp
-  "^\\([`~]\\{3,\\}\\)[ \t]*mermaid[ \t]*\n\\(\\(?:.*\n\\)*?\\)\\1[ \t]*$")
+(defconst toy/mermaid-markdown-regexp
+  "^\\([`~]\\{3,\\}\\)[ \t]*mermaid[ \t]*\n\\(?2:\\(?:.*\n\\)*?\\)\\1[ \t]*$")
+
+(defconst toy/mermaid-org-regexp
+  "^[ \t]*#\\+begin_src[ \t]+mermaid\\(?3:[ \t].*\\)?\n\\(?2:\\(?:.*\n\\)*?\\)[ \t]*#\\+end_src[ \t]*$")
 
 (defvar toy/mermaid-dir (locate-user-emacs-file "var/mermaid/"))
 
-;; Nix's mmdc comes without a browser on macOS
-(defvar toy/mermaid-chrome "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+;; Nix's mmdc comes without a browser on macOS. In the environment, ob-mermaid's finds it too
+(toy/defer
+ (let ((chrome "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"))
+   (when (and (not (getenv "PUPPETEER_EXECUTABLE_PATH")) (file-executable-p chrome))
+     (setenv "PUPPETEER_EXECUTABLE_PATH" chrome))))
 
 (defvar-local toy/mermaid--revealed nil
   "The start of the block whose code is shown while the cursor is in it.")
@@ -3097,11 +3103,7 @@ Show the =mermaid= blocks of Markdown files as the images that =mmdc= renders, i
         (funcall callback png)
       (make-directory toy/mermaid-dir t)
       (with-temp-file (concat base ".mmd") (insert code))
-      (let ((errors (generate-new-buffer " *mmdc*"))
-            (process-environment
-             (if (or (getenv "PUPPETEER_EXECUTABLE_PATH") (not (file-executable-p toy/mermaid-chrome)))
-                 process-environment
-               (cons (concat "PUPPETEER_EXECUTABLE_PATH=" toy/mermaid-chrome) process-environment))))
+      (let ((errors (generate-new-buffer " *mmdc*")))
         (make-process
          :name "mmdc" :buffer errors :noquery t :connection-type 'pipe
          ;; Rendered at twice the size, as terminals count the cells of HiDPI screens in pixels
@@ -3139,23 +3141,33 @@ Show the =mermaid= blocks of Markdown files as the images that =mmdc= renders, i
       (when (overlay-get ov 'kitty-graphics)
         (overlay-put ov 'toy/mermaid t)))))
 
+(defun toy/mermaid--regexp ()
+  (if (derived-mode-p 'org-mode) toy/mermaid-org-regexp toy/mermaid-markdown-regexp))
+
+(defun toy/mermaid--matched ()
+  "The end and the code of the block that the last search matched, unless babel renders it."
+  (unless (and (match-beginning 3) (string-match-p ":file\\_>" (match-string 3)))
+    (cons (match-end 0) (match-string-no-properties 2))))
+
 (defun toy/mermaid--block-at (beg)
   "The end and the code of the block that starts at BEG."
   (save-excursion
     (goto-char beg)
-    (and (looking-at toy/mermaid-block-regexp)
-         (cons (match-end 0) (match-string-no-properties 2)))))
+    (let ((case-fold-search t))
+      (and (looking-at (toy/mermaid--regexp)) (toy/mermaid--matched)))))
 
 (defun toy/mermaid-preview (&optional from to)
   "Show the blocks that start between FROM and TO as images, but the one at point."
   (let ((buffer (current-buffer))
+        (regexp (toy/mermaid--regexp))
+        (case-fold-search t)
         blocks)
     (save-excursion
       (goto-char (or from (point-min)))
-      (while (and (re-search-forward toy/mermaid-block-regexp nil t)
+      (while (and (re-search-forward regexp nil t)
                   (or (null to) (< (match-beginning 0) to)))
-        (push (list (copy-marker (match-beginning 0)) (match-end 0) (match-string-no-properties 2))
-              blocks)))
+        (when-let* ((block (toy/mermaid--matched)))
+          (push (list (copy-marker (match-beginning 0)) (car block) (cdr block)) blocks))))
     (pcase-dolist (`(,beg ,end ,code) blocks)
       (unless (toy/mermaid--overlays beg end)
         (toy/mermaid-render
@@ -3206,6 +3218,7 @@ Show the =mermaid= blocks of Markdown files as the images that =mmdc= renders, i
        'queue))))
 
 (add-hook 'markdown-mode-hook #'toy/mermaid-maybe)
+(add-hook 'org-mode-hook #'toy/mermaid-maybe)
 #+END_SRC
 
 ** RON
@@ -4869,6 +4882,8 @@ Add the followings to the org file header:
 
 #+BEGIN_SRC elisp
 (leaf ob-mermaid
+  :after ob
+  :require t
   :config
   (with-eval-after-load 'org-src
     (add-to-list 'org-src-lang-modes '("mermaid" . mermaid))))
