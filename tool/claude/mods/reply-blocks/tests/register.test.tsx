@@ -57,7 +57,8 @@ test('a reply is drawn in pieces, and its table copies as markdown', async ($, o
   })
 
   const ui = await $.ui.mount(reply(`> [!NOTE]\n> Hello\n\n${TABLE}\n\nEnd`))
-  expect(pieces).toEqual([[TABLE, false], ['End', false]])
+  expect(pieces).toEqual([['End', false]])
+  expect((await ui.findAll({ type: 'Markdown' })).map(one => one.props.text)).toEqual(['Hello', TABLE])
   expect((await ui.find({ type: 'Text', text: /⏺/ }))?.text).toBe('⏺')
   expect((await ui.find({ type: 'Text', text: /Note/ }))?.text).toBe('ⓘ Note')
   await ui.press({ key: 'copy:b1' })

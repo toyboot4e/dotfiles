@@ -14,22 +14,43 @@ const ALERT_LOOK: Record<Alert, { color: ThemeKey; title: string }> = {
   caution: { color: 'error', title: '⊘ Caution' },
 }
 
-/** The block with a copy button at its right, on the empty line above it. */
-function withCopy($: EngineInterface, { Box, Button }: Elements, key: string, block: RenderElement, source: string, top: number): RenderElement {
+function copyButton($: EngineInterface, { Button }: Elements, key: string, source: string): RenderElement {
   return (
-    <Box key={key} flexDirection="column">
+    <Button
+      key={`copy:${key}`}
+      label="⧉ copy"
+      plain
+      dimColor
+      onPress={async press => {
+        const { isCopied } = await $.ui.copy({ text: source, surface: press.surface })
+        $.ui.toast(isCopied ? 'Copied' : 'Could not copy')
+      }}
+    />
+  )
+}
+
+/** The block with a copy button at its right edge, on the empty line at its top. */
+function withCopyAbove($: EngineInterface, elements: Elements, key: string, block: RenderElement, source: string): RenderElement {
+  const { Box } = elements
+  return (
+    // As wide as the block, not the reply, so the button stays by a narrow one.
+    <Box key={key} flexDirection="column" alignSelf="flex-start">
       {block}
-      <Box position="absolute" top={top} right={0}>
-        <Button
-          key={`copy:${key}`}
-          label="⧉ copy"
-          plain
-          dimColor
-          onPress={async press => {
-            const { isCopied } = await $.ui.copy({ text: source, surface: press.surface })
-            $.ui.toast(isCopied ? 'Copied' : 'Could not copy')
-          }}
-        />
+      <Box position="absolute" top={0} right={0}>
+        {copyButton($, elements, key, source)}
+      </Box>
+    </Box>
+  )
+}
+
+/** The block with a copy button beside its first line, as prose may sit right above it. */
+function withCopyBeside($: EngineInterface, elements: Elements, key: string, block: RenderElement, source: string): RenderElement {
+  const { Box } = elements
+  return (
+    <Box key={key} alignItems="flex-start">
+      {block}
+      <Box marginLeft={2} flexShrink={0}>
+        {copyButton($, elements, key, source)}
       </Box>
     </Box>
   )
@@ -50,7 +71,7 @@ function drawAlert({ Box, Markdown, Text }: Elements, alert: Alert, text: string
 export const register: Register = on => {
   on('ui.render', { component: 'CodeBlock' }, async ($, e, next) => {
     const block = await next(e)
-    return e.props.isClosed ? withCopy($, $.ui.resolve(e), 'code', block, e.props.source, -1) : block
+    return e.props.isClosed ? withCopyBeside($, $.ui.resolve(e), 'code', block, e.props.source) : block
   })
 
   on('ui.render', { component: 'AssistantMessage', surface: 'terminal' }, async ($, e, next) => {
@@ -58,27 +79,32 @@ export const register: Register = on => {
     if (blocks.every(block => block.kind === 'prose')) return next(e)
 
     const elements = $.ui.resolve(e)
-    const { Box, Text } = elements
+    const { Box, Markdown, Text } = elements
     const bullet = (await $.env.get('HOME'))?.startsWith('/Users/') ? '⏺' : '●'
     const drawn: RenderElement[] = []
     for (const [i, block] of blocks.entries()) {
       const isFirstOfReply = e.props.isFirstOfReply && i === 0
-      if (block.kind === 'alert') {
-        drawn.push(
+      if (block.kind !== 'prose') {
+        const bulleted = (
           <Box key={`b${i}`} marginTop={1}>
             <Box width={INDENT} flexShrink={0}>
               <Text>{isFirstOfReply ? bullet : ' '}</Text>
             </Box>
-            {drawAlert(elements, block.alert, block.text)}
-          </Box>,
+            {block.kind === 'alert' ? drawAlert(elements, block.alert, block.text) : <Markdown text={block.text} />}
+          </Box>
         )
+        // A table drawn by `next` spans the reply, which would put its button at the far right.
+        drawn.push(block.kind === 'table' ? withCopyAbove($, elements, `b${i}`, bulleted, block.text) : bulleted)
         continue
       }
       // Claude Code draws each piece as a reply of its own, so its fences still reach `CodeBlock`.
       const piece = await next({ ...e, props: { ...e.props, text: block.text, isFirstOfReply } })
       // The first piece has the bullet there.
-      const indented = <Box marginLeft={isFirstOfReply ? 0 : INDENT}>{piece}</Box>
-      drawn.push(block.kind === 'table' ? withCopy($, elements, `b${i}`, indented, block.text, isFirstOfReply ? -1 : 0) : <Box key={`b${i}`}>{indented}</Box>)
+      drawn.push(
+        <Box key={`b${i}`} marginLeft={isFirstOfReply ? 0 : INDENT}>
+          {piece}
+        </Box>,
+      )
     }
     return <Box flexDirection="column">{drawn}</Box>
   })
