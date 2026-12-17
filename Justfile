@@ -46,10 +46,11 @@ tangle:
 [private]
 alias t := tangle
 
-# checks Emacs startup in a terminal: its performance ideas, behavior and time
+# checks Emacs startup in a terminal (its performance ideas, behavior and time) and its images in tmux
 emacs-check:
     bun editor/emacs-leaf/test/check-startup.ts
     bun editor/emacs-leaf/test/check-bundle.ts
+    bun editor/emacs-leaf/test/check-images.ts
     bun editor/emacs-leaf/test/bench-init.ts
 
 [private]

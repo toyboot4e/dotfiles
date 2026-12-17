@@ -30,6 +30,25 @@ export class Screen {
     return Array.from({ length: rows }, (_, i) => buffer.getLine(i)?.translateToString(true) ?? "");
   }
 
+  // Each row that starts with a Kitty image placeholder cell: the image id that its color
+  // encodes, and its combining marks
+  placeholderRows(): { row: number; id: number; marks: number[] }[] {
+    const buffer = this.#term.buffer.active;
+    const found = [];
+    for (let row = 0; row < rows; row++) {
+      const line = buffer.getLine(row);
+      for (let x = 0; line && x < cols; x++) {
+        const cell = line.getCell(x);
+        const chars = [...(cell?.getChars() ?? "")].map((c) => c.codePointAt(0)!);
+        if (cell && chars[0] === 0x10eeee) {
+          found.push({ row, id: cell.isFgRGB() ? cell.getFgColor() : -1, marks: chars.slice(1) });
+          break;
+        }
+      }
+    }
+    return found;
+  }
+
   shows(text: string): boolean {
     return this.lines().some((line) => line.includes(text));
   }
