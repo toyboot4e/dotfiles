@@ -140,6 +140,9 @@ Can be an integer to determine the exact padding."
    (helm-candidate-number :background blue :foreground bg)
    ;;;; lsp-mode
    (lsp-ui-doc-background :background base0)
+   ;;;; forge
+   (forge-pullreq-draft :foreground fg-alt :slant 'italic)
+
    ;;;; magit
    (magit-blame-heading               :foreground orange :background bg-alt)
    (magit-header-line                 :background (doom-blend blue bg 0.1) :foreground fg :weight 'bold)
