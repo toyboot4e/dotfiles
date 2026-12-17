@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 // Checks that diff-hl's indicator in the terminal sits next to the text: in the last column of
 // the left margin, which olivetti widens to center the text, and at the far left without it.
+// And that it spans the rows that a changed line wraps to, and those of an image.
 // Run after `just tangle`.
 
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -14,7 +15,8 @@ await useCurrentBundle();
 const repo = join(tmp, "repo");
 mkdirSync(repo);
 const file = join(repo, "notes.txt");
-const text = (changed: boolean) => `${Array.from({ length: 10 }, (_, i) => (changed && i === 3 ? "changed line" : `line ${i}`)).join("\n")}\n`;
+const changes: Record<number, string> = { 3: "changed line", 5: "word ".repeat(60).trim(), 7: "image" };
+const text = (changed: boolean) => `${Array.from({ length: 10 }, (_, i) => (changed && changes[i]) || `line ${i}`).join("\n")}\n`;
 writeFileSync(file, text(false));
 for (const args of [["init", "-q"], ["add", "."], ["-c", "user.email=t@e", "-c", "user.name=t", "commit", "-qm", "init"]]) Bun.spawnSync(["git", ...args], { cwd: repo });
 writeFileSync(file, text(true));
@@ -44,13 +46,24 @@ const where = async () => {
   await parsed;
   const line = screen.lines().find((l) => l.includes("changed line")) ?? "";
   const margin = Number(evaluate(`(or (car (window-margins (get-buffer-window "notes.txt"))) 0)`));
-  return { column: line.search(/\S/), margin, line };
+  const rows = (text: RegExp) => screen.lines().filter((l) => text.test(l)).map((l) => l.search(/\S/));
+  return { column: line.search(/\S/), margin, line, wrapped: rows(/word/), image: rows(/row[abc]/), plain: rows(/line [0-24689]/) };
 };
 
+evaluate(`(with-current-buffer "notes.txt" (save-excursion (goto-char (point-min)) (search-forward "image") (overlay-put (make-overlay (match-beginning 0) (point)) 'display "rowa\\nrowb\\nrowc")))`);
+type Where = Awaited<ReturnType<typeof where>>;
+const spans = (name: string, at: Where) => {
+  const column = Math.max(at.margin - 1, 0);
+  check(`${name}, it spans the rows of a wrapped line`, at.wrapped.length > 1 && at.wrapped.every((c) => c === column), JSON.stringify(at));
+  check(`${name}, it spans the rows of an image`, at.image.length === 3 && at.image.every((c) => c === column), JSON.stringify(at));
+  check(`${name}, unchanged lines have none`, at.plain.length > 0 && at.plain.every((c) => c > column), JSON.stringify(at));
+};
 const plain = await where();
+spans("without olivetti", plain);
 check("without olivetti, the indicator is at the far left", plain.column === 0, JSON.stringify(plain));
 evaluate(`(with-current-buffer "notes.txt" (setq-local olivetti-body-width 40) (olivetti-mode 1))`);
 const centered = await where();
+spans("with olivetti", centered);
 check("with olivetti, the indicator is in the last column of the margin", centered.margin > 1 && centered.column === centered.margin - 1, JSON.stringify(centered));
 evaluate(`(with-current-buffer "notes.txt" (setq-local olivetti-body-width 60) (olivetti-set-window (get-buffer-window)))`);
 const narrower = await where();

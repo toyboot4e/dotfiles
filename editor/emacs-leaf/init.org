@@ -1517,17 +1517,35 @@ Easy motion style jump.
   ;; olivetti centers the text by widening the left margin, at whose far left diff-hl draws:
   ;; move each indicator to the last column of the margin, next to the text
   (defun toy/diff-hl-margin-pad (ovl)
-    (let* ((spec (or (overlay-get ovl 'toy/diff-hl-spec)
+    (let* ((hunk (overlay-get ovl 'diff-hl-hunk))
+           (spec (or (overlay-get ovl 'toy/diff-hl-spec)
                      (overlay-put ovl 'toy/diff-hl-spec (overlay-get ovl 'before-string))))
            (display (and (stringp spec) (get-text-property 0 'display spec)))
            (win (get-buffer-window (overlay-buffer ovl)))
            (pad (1- (or (and win (car (window-margins win))) 1))))
       (when (and display (equal (car display) '(margin left-margin)))
-        (overlay-put ovl 'before-string
-                     (if (<= pad 0)
-                         spec
-                       (propertize " " 'display (list (car display)
-                                                      (concat (make-string pad ?\s) (cadr display)))))))))
+        (let ((mark (if (<= pad 0)
+                        display
+                      (list (car display) (concat (make-string pad ?\s) (cadr display))))))
+          (if hunk
+              ;; A zero-width space, as kitty-graphics crops images by the width of the prefix
+              (let ((prefix (propertize "\u200b" 'display mark)))
+                (overlay-put ovl 'wrap-prefix prefix)
+                (overlay-put ovl 'line-prefix prefix))
+            (overlay-put ovl 'before-string (propertize " " 'display mark)))))))
+  ;; diff-hl marks the first row of a line: mark the rows that it wraps to and those of an image
+  ;; with the prefixes of the hunk. Deleted lines are above the line, so its first row has the mark
+  (define-advice diff-hl--update-overlays (:after (&rest _) toy/mark-visual-lines)
+    (when (eq diff-hl-highlight-function #'toy/diff-hl-highlight-on-margin)
+      (save-restriction
+        (widen)
+        (dolist (ovl (overlays-in (point-min) (point-max)))
+          (when-let* ((type (overlay-get ovl 'diff-hl-hunk-type))
+                      ((not (eq type 'delete)))
+                      ((not (overlay-get ovl 'wrap-prefix))))
+            (overlay-put ovl 'toy/diff-hl-spec
+                         (cdr (assoc (cons type diff-hl-side) (diff-hl-margin-spec-cache))))
+            (toy/diff-hl-margin-pad ovl))))))
   (defun toy/diff-hl-highlight-on-margin (ovl type shape)
     (diff-hl-highlight-on-margin ovl type shape)
     (overlay-put ovl 'toy/diff-hl-spec nil)
