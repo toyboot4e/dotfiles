@@ -10,7 +10,12 @@ export const repo = resolve(dir, "../..");
 export const tmp = mkdtempSync(join(tmpdir(), "emacs-test-"));
 export const emacs = ["emacs", "-nw", "--init-directory", dir];
 
-process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
+process.on("exit", () => {
+  // The server of a test outlives its terminal, and is out of reach without its socket
+  const socket = join(tmp, "tmux");
+  if (existsSync(socket)) Bun.spawnSync(["tmux", "-S", socket, "kill-server"]);
+  rmSync(tmp, { recursive: true, force: true });
+});
 
 export function requireCompiledInit() {
   const elc = join(dir, "init.elc");
