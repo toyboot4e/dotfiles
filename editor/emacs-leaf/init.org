@@ -1524,16 +1524,20 @@ Easy motion style jump.
   ;; diff-hl marks the first row of a line: mark the rows that it wraps to and those of an image
   ;; with the prefixes of the hunk. Deleted lines are above the line, so its first row has the mark
   (define-advice diff-hl--update-overlays (:after (&rest _) toy/mark-visual-lines)
-    (when (eq diff-hl-highlight-function #'toy/diff-hl-highlight-on-margin)
+    (when (memq diff-hl-highlight-function
+                '(toy/diff-hl-highlight-on-margin diff-hl-highlight-on-fringe))
       (save-restriction
         (widen)
         (dolist (ovl (overlays-in (point-min) (point-max)))
           (when-let* ((type (overlay-get ovl 'diff-hl-hunk-type))
                       ((not (eq type 'delete)))
                       ((not (overlay-get ovl 'wrap-prefix))))
-            (overlay-put ovl 'toy/diff-hl-spec
-                         (cdr (assoc (cons type diff-hl-side) (diff-hl-margin-spec-cache))))
-            (toy/diff-hl-margin-pad ovl))))))
+            (if (eq diff-hl-highlight-function 'diff-hl-highlight-on-fringe)
+                (when (display-graphic-p)
+                  (overlay-put ovl 'wrap-prefix (diff-hl-fringe-spec type 'middle diff-hl-side)))
+              (overlay-put ovl 'toy/diff-hl-spec
+                           (cdr (assoc (cons type diff-hl-side) (diff-hl-margin-spec-cache))))
+              (toy/diff-hl-margin-pad ovl)))))))
   (defun toy/diff-hl-highlight-on-margin (ovl type shape)
     (diff-hl-highlight-on-margin ovl type shape)
     (overlay-put ovl 'toy/diff-hl-spec nil)
