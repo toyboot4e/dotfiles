@@ -1,0 +1,55 @@
+kitty-graphics: keep the window start within an image when a window changes size
+
+After a window changes size, Emacs looks for a window start within a line again, row by row
+from the start of the line, and stops at the first two rows that show one character. An image
+taller than its link shows several rows on each of its characters, so a window that started
+within it scrolled back to its top whenever a tmux pane zoomed or a pane got switched to.
+Remember such starts before a resize, and put them back once Emacs has looked.
+
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -5396,11 +5396,36 @@
+              kitty-graphics--transmit-drain-timer)
+     (cancel-timer kitty-graphics--transmit-drain-timer)
+     (setq kitty-graphics--transmit-drain-timer nil)))
++
++(defun kitty-graphics--keep-window-starts (frame)
++  "Give the windows of FRAME back the starts within a line that they had before a resize.
++Emacs looks for such a start again after a window changes size, row by row from the start
++of the line, and stops at the first two rows that show one character: a window that started
++within an image showing several rows on each character scrolled back to its top whenever a
++tmux pane zoomed. This runs before that, and puts the start back once it has happened."
++  (let (starts)
++    (dolist (win (window-list frame 'nomini))
++      (with-current-buffer (window-buffer win)
++        (let ((start (window-start win)))
++          (when (and kitty-graphics--overlays
++                     (> start (point-min))
++                     (/= (char-before start) ?\n))
++            (push (cons win start) starts)))))
++    (when starts
++      (run-at-time
++       0 nil
++       (lambda ()
++         (pcase-dolist (`(,win . ,start) starts)
++           (when (and (window-live-p win) (/= (window-start win) start))
++             ;; Selected, so that setting it does not make Emacs look for the start again
++             (with-selected-window win
++               (set-window-start win start t)))))))))
+ 
+ (defun kitty-graphics--install-hooks ()
+   "Install redisplay hooks for image refresh."
+   (add-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
+   (add-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
++  (add-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)
+   (add-hook 'window-buffer-change-functions #'kitty-graphics--on-buffer-change)
+   (add-hook 'post-command-hook #'kitty-graphics--on-redisplay)
+   (add-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)
+@@ -5413,6 +5438,7 @@
+   "Remove redisplay hooks."
+   (remove-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
+   (remove-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
++  (remove-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)
+   (remove-hook 'window-buffer-change-functions #'kitty-graphics--on-buffer-change)
+   (remove-hook 'post-command-hook #'kitty-graphics--on-redisplay)
+   (remove-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)
