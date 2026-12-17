@@ -51,6 +51,7 @@ in
       ./patches/kitty-graphics-place-on-resend.patch
       ./patches/kitty-graphics-keep-window-start-across-zoom.patch
       ./patches/kitty-graphics-scroll-over-images.patch
+      ./patches/kitty-graphics-org-attr-width.patch
     ];
   })
   (fromSource {

@@ -1,0 +1,75 @@
+kitty-graphics: size an org image in the terminal by the :width of its #+ATTR_ lines
+
+A graphical frame gives an image the :width of its #+ATTR_ORG line, or of its first #+ATTR_
+line with one, when org-image-actual-width is nil or a list, larger or smaller than the
+image; the terminal fitted every image to the window instead. Read the width as org does: X%
+and a fraction up to 2 are that part of the window width, and pixels are those of a browser,
+whose 16px text is the size of the terminal font, 9.6 to a cell.
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -5777,12 +5777,64 @@
+             (kitty-graphics--log "video-thumbnail: status=%s file=%s out=%s"
+                             status file out)
+             (when (and (eql status 0) (file-exists-p out)) out))))))))
++
++(defun kitty-graphics--org-attr-columns (pos)
++  "Return the columns that the :width of the image link at POS asks for, or nil.
++As org reads it when `org-image-actual-width' is nil or a list: from #+ATTR_ORG, else from
++the first #+ATTR_ line with a width. X% and a fraction up to 2 are that part of the window
++width, and pixels are those of a browser, whose 16px text is the size of the terminal font:
++9.6 to a cell, which is 0.6 of that font wide."
++  (let ((actual (org-property-or-variable-value 'org-image-actual-width)))
++    (when (listp actual)
++      (require 'ox)
++      (let* ((paragraph (save-excursion (goto-char pos) (org-element-at-point)))
++             (attrs (let (attrs)
++                      (org-element-properties-mapc
++                       (lambda (prop _)
++                         (when (string-prefix-p ":attr_" (symbol-name prop))
++                           (push prop attrs)))
++                       paragraph)
++                      (cons :attr_org (nreverse (delq :attr_org attrs)))))
++             (width (seq-some (lambda (prop)
++                                (let ((width (org-export-read-attribute prop paragraph :width)))
++                                  (and (stringp width)
++                                       (string-match-p "\\`[+]?\\(?:[0-9]+\\(?:px\\)?\\'\\|[0-9.]+%\\|[0-9]*\\.[0-9]+\\)"
++                                                       width)
++                                       width)))
++                              attrs))
++             (window (get-buffer-window (current-buffer)))
++             (window-columns (if (window-live-p window) (window-body-width window) kitty-graphics-max-width)))
++        (cond
++         ((null width) (and (numberp (car actual)) (round (car actual) 9.6)))
++         ((string-suffix-p "%" width) (round (* window-columns (/ (string-to-number width) 100.0))))
++         ((string-match-p "\\." width)
++          (let ((part (string-to-number width)))
++            (and (<= part 2) (round (* window-columns part)))))
++         (t (max 1 (round (string-to-number width) 9.6))))))))
+ 
+ (defun kitty-graphics--org-display-image (file start end)
+   "Display org inline image FILE honoring `kitty-graphics-org-image-scale'.
+ Mirrors `kitty-graphics--shr-display-image': `fit' scales into a
+ window-relative box, a number scales by that factor, nil uses the full
+-`kitty-graphics-max-width'/`kitty-graphics-max-height' caps."
++`kitty-graphics-max-width'/`kitty-graphics-max-height' caps.
++A :width of the link's #+ATTR_ lines sets the width instead, larger or smaller, as it does in
++a graphical frame."
++  (let* ((columns (and (derived-mode-p 'org-mode) (kitty-graphics--org-attr-columns start)))
++         (px (and columns (kitty-graphics--image-pixel-size file)))
++         (cell (and px (kitty-graphics--cell-pixel-size)))
++         (rows (and cell (max 1 (round (* columns (car cell) (cdr px)) (* (cdr cell) (car px))))))
++         (kitty-graphics--dims
++          (and rows
++               (if (> rows kitty-graphics-max-height)
++                   (cons (max 1 (round (* columns kitty-graphics-max-height) rows))
++                         kitty-graphics-max-height)
++                 (cons columns rows)))))
++    (if kitty-graphics--dims
++        (kitty-graphics-display-image file start end)
++      (kitty-graphics--org-display-image-scaled file start end))))
++
++(defun kitty-graphics--org-display-image-scaled (file start end)
++  "Display org inline image FILE honoring `kitty-graphics-org-image-scale'."
+   (pcase kitty-graphics-org-image-scale
+     ('fit
+      (let ((box (kitty-graphics--fit-box (get-buffer-window (current-buffer))
