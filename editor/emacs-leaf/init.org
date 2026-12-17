@@ -4821,8 +4821,23 @@ Add the followings to the org file header:
   (define-advice org-clear-latex-preview (:before (&optional beg end) toy/kitty-graphics)
     (when (bound-and-true-p kitty-graphics-mode)
       (kitty-graphics--org-clear-latex-preview beg end)))
+  ;; Emacs puts point on the nearer edge of a preview, so a vertical motion from below left it
+  ;; after the fragment, which kept its image
+  (defun toy/org-latex-enter-preview ()
+    (when (and (memq this-command '(next-line previous-line evil-next-line evil-previous-line
+                                    evil-next-visual-line evil-previous-visual-line))
+               (> (point) (point-min)))
+      (when-let* ((ov (seq-find (lambda (ov)
+                                  (and (eq (overlay-get ov 'org-overlay-type) 'org-latex-overlay)
+                                       (= (overlay-end ov) (point))))
+                                (overlays-in (1- (point)) (point)))))
+        (goto-char (overlay-start ov)))))
+  (defun toy/org-latex-enter-preview-setup ()
+    ;; Before `org-fragtog' looks for the fragment at point
+    (add-hook 'post-command-hook #'toy/org-latex-enter-preview -50 t))
   :hook ((org-mode-hook . org-fragtog-mode)
-         (org-mode-hook . toy/org-latex-preview)))
+         (org-mode-hook . toy/org-latex-preview)
+         (org-mode-hook . toy/org-latex-enter-preview-setup)))
 #+END_SRC
 
 ** org-superstar
