@@ -1754,9 +1754,15 @@ window can only start at a character. The rows are higher when the text is too s
          (beg (overlay-start ov))
          (end (overlay-end ov))
          (line (default-font-height))
+         (size (image-size image t))
          ;; Whole lines, as a row lower than one would leave a gap above it
-         (height (* line (/ (cdr (image-size image t)) line)))
-         (rows (min (/ height line) (/ (1+ (- end beg)) 2)))
+         (lines (round (cdr size) (float line)))
+         (lines (if (> (* (car size) (/ (* lines line) (float (cdr size))))
+                       (window-body-width (get-buffer-window nil t) t))
+                    (/ (cdr size) line)
+                  lines))
+         (height (* line lines))
+         (rows (min lines (/ (1+ (- end beg)) 2)))
          (newline (propertize "\n" 'line-height t 'face 'default))
          (column (save-excursion (goto-char beg) (current-column)))
          (indent (cond
@@ -1810,8 +1816,18 @@ in the scroll margin, that undoes the scroll."
     (when (get-char-property (point) 'toy/slice-newline)
       (forward-char))))
 
+(defun toy/image-scale ()
+  "The scale that gives a pixel of an image one of the screen, as on the terminal.
+Emacs gives it a point, which is two pixels wide and high on a Retina display."
+  (/ 1.0 (frame-scale-factor)))
+
 (define-advice org-link-preview-file (:after (ov &rest _) toy/slice)
-  (when (and (display-graphic-p) (imagep (overlay-get ov 'display)))
+  (when-let* (((display-graphic-p))
+              (image (overlay-get ov 'display))
+              ((imagep image)))
+    ;; The width that an #+ATTR_ line sets is in points, like the pixels of a browser
+    (unless (image-property image :width)
+      (setf (image-property image :scale) (toy/image-scale)))
     (toy/slice-image ov)))
 (define-advice org-link-preview-clear (:before (&optional beg end) toy/unslice)
   (mapc #'toy/unslice-image (overlays-in (or beg (point-min)) (or end (point-max)))))
@@ -3310,12 +3326,13 @@ Not set once and for all: an em daemon takes the environment of the terminal it 
 (declare-function kitty-graphics--cell-pixel-size "kitty-graphics")
 
 (defun toy/mermaid-scale ()
-  "The scale that gives Mermaid's 16px font the size of the text.
-A terminal counts the cells of a HiDPI screen in pixels, of which a monospace cell is 0.6 em
-wide."
-  (if (and (not (display-graphic-p)) (fboundp 'kitty-graphics--cell-pixel-size))
-      (/ (round (* 100 (/ (car (kitty-graphics--cell-pixel-size)) 9.6))) 100.0)
-    2))
+  "The scale that gives Mermaid's 16px font the size of the text, in pixels of the screen.
+A monospace cell is 0.6 em wide."
+  (let ((cell (cond
+               ((display-graphic-p) (* (frame-char-width) (frame-scale-factor)))
+               ((fboundp 'kitty-graphics--cell-pixel-size)
+                (car (kitty-graphics--cell-pixel-size))))))
+    (if cell (/ (round (* 100 (/ cell 9.6))) 100.0) 2)))
 
 (defvar-local toy/mermaid--revealed nil
   "The start of the block whose code is shown while the cursor is in it.")
@@ -3359,7 +3376,8 @@ wide."
 (defun toy/mermaid--show (beg end png)
   (if (display-graphic-p)
       (let ((ov (make-overlay beg end)))
-        (overlay-put ov 'display (create-image png nil nil :max-width (window-body-width nil t)))
+        (overlay-put ov 'display (create-image png nil nil :scale (toy/image-scale)
+                                                :max-width (window-body-width nil t)))
         (overlay-put ov 'toy/mermaid t)
         (toy/slice-image ov))
     (let ((win (get-buffer-window nil t)))
