@@ -1837,16 +1837,20 @@ Emacs gives it a point, which is two pixels wide and high on a Retina display."
 ;; memory, a gigabyte for 300 frames of 1000x700
 (setq image-cache-eviction-delay 30)
 
+(defun toy/media-cache-file (file extension)
+  "Return the file with EXTENSION that caches a conversion of FILE, by its name and time."
+  (make-directory toy/animation-dir t)
+  (expand-file-name
+   (concat (secure-hash 'sha1 (format "%s %s" file (file-attribute-modification-time
+                                                    (file-attributes file))))
+           extension)
+   toy/animation-dir))
+
 (defun toy/gif-to-webp (file callback)
-  "Call CALLBACK with a WebP of the GIF FILE, cached by the name and the time of FILE."
-  (let ((webp (expand-file-name
-               (concat (secure-hash 'sha1 (format "%s %s" file (file-attribute-modification-time
-                                                                (file-attributes file))))
-                       ".webp")
-               toy/animation-dir)))
+  "Call CALLBACK with a WebP of the GIF FILE."
+  (let ((webp (toy/media-cache-file file ".webp")))
     (if (file-exists-p webp)
         (funcall callback webp)
-      (make-directory toy/animation-dir t)
       (let ((temp (make-temp-file (expand-file-name "new" toy/animation-dir) nil ".webp")))
         (make-process
          :name "gif-to-webp" :noquery t :connection-type 'pipe
@@ -1860,6 +1864,18 @@ Emacs gives it a point, which is two pixels wide and high on a Retina display."
                                   (funcall callback webp))
                          (delete-file temp)
                          (message "magick: cannot convert %s" file)))))))))
+
+(defun toy/video-still (file)
+  "Return a PNG of the first frame of the video FILE, or nil."
+  (let ((png (toy/media-cache-file file ".png")))
+    (if (file-exists-p png)
+        png
+      (let ((temp (make-temp-file (expand-file-name "new" toy/animation-dir) nil ".png")))
+        (if (and (executable-find "ffmpeg")
+                 (eql 0 (call-process "ffmpeg" nil nil nil "-nostdin" "-loglevel" "error" "-y"
+                                      "-i" file "-frames:v" "1" "-update" "1" temp)))
+            (progn (rename-file temp png t) png)
+          (ignore (delete-file temp)))))))
 
 (defun toy/loop-image (ov image frame)
   "Loop the animation IMAGE that OV displays, from FRAME on, while it is in sight.
@@ -1884,16 +1900,104 @@ Emacs gives it a point, which is two pixels wide and high on a Retina display."
         (run-at-time (max 0.02 (- (or delay image-default-frame-delay) (- (float-time) start)))
                      nil #'toy/loop-image ov image (mod (1+ frame) count)))))))
 
-(define-advice org-link-preview-file (:after (ov &rest _) toy/slice)
-  (when-let* (((display-graphic-p))
-              (image (overlay-get ov 'display))
-              ((imagep image)))
-    ;; The width that an #+ATTR_ line sets is in points, like the pixels of a browser
-    (unless (image-property image :width)
-      (setf (image-property image :scale) (toy/image-scale)))
-    (toy/slice-image ov)
-    (when (image-multi-frame-p image)
-      (toy/loop-image ov image 0))))
+(defun toy/org-preview-video (ov path link)
+  "Show the first frame of the video at PATH in OV, as `org-link-preview-file' does an image."
+  (when-let* ((file (substitute-in-file-name (expand-file-name path)))
+              ((string-match-p toy/video-regexp file))
+              ((file-exists-p file))
+              (still (toy/video-still file))
+              (image (org--create-inline-image still (org-display-inline-image--width link))))
+    (overlay-put ov 'display image)
+    (overlay-put ov 'face 'default)
+    (overlay-put ov 'toy/video file)
+    t))
+
+(define-advice org-link-preview-file (:around (fn ov path link) toy/gui)
+  "Preview videos too, and slice and loop the images of a GUI frame."
+  (when (if (display-graphic-p)
+            (or (toy/org-preview-video ov path link) (funcall fn ov path link))
+          (funcall fn ov path link))
+    (when-let* (((display-graphic-p))
+                (image (overlay-get ov 'display))
+                ((imagep image)))
+      ;; The width that an #+ATTR_ line sets is in points, like the pixels of a browser
+      (unless (image-property image :width)
+        (setf (image-property image :scale) (toy/image-scale)))
+      (toy/slice-image ov)
+      (when-let* ((file (overlay-get ov 'toy/video)))
+        ;; At the end of the first row, as it is on the terminal
+        (overlay-put (or (car (last (overlay-get ov 'toy/slices))) ov) 'after-string
+                     (propertize (format " ► %s " (downcase (file-name-extension file)))
+                                 'face '(:inherit default :inverse-video t))))
+      (when (image-multi-frame-p image)
+        (toy/loop-image ov image 0)))
+    t))
+(defun toy/video-link-at-point ()
+  "Return the video file that the org link at point names, and the start and end of the link."
+  (when-let* ((link (seq-find #'toy/org-on-link-p
+                              (save-match-data
+                                (toy/org-image-links (line-beginning-position)
+                                                     (line-end-position)))))
+              (element (save-excursion (goto-char (car link)) (org-element-context)))
+              ((org-element-type-p element 'link))
+              (file (expand-file-name (org-element-property :path element)))
+              ((string-match-p toy/video-regexp file)))
+    (list file (marker-position (car link)) (marker-position (cdr link)))))
+
+(defun toy/video-player-page (file)
+  "Return a page that plays the video FILE, with its state in the title.
+WebKit plays a file that a page links to, not one that it opens itself."
+  (let ((page (toy/media-cache-file file ".html")))
+    (with-temp-file page
+      (insert "<!DOCTYPE html><html><body style=\"margin:0;background:#000\">"
+              "<video id=v autoplay controls style=\"width:100vw;height:100vh;object-fit:contain\">"
+              "</video><script>var v=document.getElementById('v');v.src="
+              (json-encode (url-encode-url (concat "file://" file)))
+              ";setInterval(function(){document.title=v.ended?'ended':v.paused?'paused':'playing'},"
+              "300)</script></body></html>"))
+    page))
+
+(defun toy/play-video-in-gui (file beg end)
+  "Play the video FILE over the text from BEG to END, or pause or resume it if it plays there."
+  (if-let* ((player (seq-find (lambda (ov) (overlay-get ov 'toy/video-player))
+                              (overlays-in beg end))))
+      (xwidget-webkit-execute-script (overlay-get player 'toy/video-player)
+                                     "v.paused ? v.play() : v.pause()")
+    (let* ((size (image-size (create-image (or (toy/video-still file)
+                                               (user-error "No frame of %s" file))
+                                           nil nil :scale (toy/image-scale)
+                                           :max-width (window-body-width nil t))
+                             t))
+           (xwidget (make-xwidget 'webkit "video" (car size) (cdr size) nil (current-buffer)))
+           (player (make-overlay beg end nil t nil)))
+      (set-xwidget-query-on-exit-flag xwidget nil)
+      (overlay-put player 'display (list 'xwidget :xwidget xwidget))
+      (overlay-put player 'toy/video-player xwidget)
+      (overlay-put player 'priority 10)
+      (overlay-put player 'evaporate t)
+      (xwidget-webkit-goto-uri xwidget (concat "file://" (toy/video-player-page file)))
+      (toy/watch-video-player player))))
+
+(defun toy/watch-video-player (player)
+  "Remove PLAYER once its video has ended, its text is gone, or its buffer."
+  (let ((xwidget (overlay-get player 'toy/video-player)))
+    (if (and (overlay-buffer player) (xwidget-live-p xwidget)
+             (not (equal (xwidget-webkit-title xwidget) "ended")))
+        (run-at-time 0.5 nil #'toy/watch-video-player player)
+      (delete-overlay player)
+      (when (xwidget-live-p xwidget)
+        (kill-xwidget xwidget)))))
+
+(define-advice kitty-graphics-play-video (:around (fn &rest args) toy/gui)
+  "Play the video in a WebKit view of a GUI frame, where mpv cannot draw."
+  (interactive (lambda (spec)
+                 (if (display-graphic-p)
+                     (or (toy/video-link-at-point) (user-error "No video link at point"))
+                   (advice-eval-interactive-spec spec))))
+  (if (and (display-graphic-p) (nth 1 args))
+      (apply #'toy/play-video-in-gui args)
+    (apply fn args)))
+
 (define-advice org-link-preview-clear (:before (&optional beg end) toy/unslice)
   (mapc #'toy/unslice-image (overlays-in (or beg (point-min)) (or end (point-max)))))
 (define-advice org-link-preview--remove-overlay (:before (ov after &rest _) toy/unslice)
