@@ -1959,12 +1959,18 @@ WebKit plays a file that a page links to, not one that it opens itself."
               "<video id=v autoplay controls style=\"width:100vw;height:100vh;object-fit:contain\">"
               "</video><script>var v=document.getElementById('v');v.src="
               (json-encode (url-encode-url (concat "file://" file)))
-              ";setInterval(function(){document.title=v.ended?'ended':v.paused?'paused':'playing'},"
-              "300)</script></body></html>"))
+              ;; The time to start at follows # in the address of the page
+              "+(location.hash?'#t='+location.hash.slice(1):'');"
+              "setInterval(function(){document.title=(v.ended?'ended':v.paused?'paused':'playing')"
+              "+' '+v.currentTime.toFixed(2)},300)</script></body></html>"))
     page))
 
+(defvar-local toy/video-times nil
+  "The times that the videos of the buffer stopped at to scroll, by file.")
+
 (defun toy/play-video-in-gui (file beg end)
-  "Play the video FILE over the text from BEG to END, or pause or resume it if it plays there."
+  "Play the video FILE over the text from BEG to END, or pause or resume it if it plays there.
+It goes on from where a scroll stopped it."
   (if-let* ((player (seq-find (lambda (ov) (overlay-get ov 'toy/video-player))
                               (overlays-in beg end))))
       (xwidget-webkit-execute-script (overlay-get player 'toy/video-player)
@@ -1981,18 +1987,44 @@ WebKit plays a file that a page links to, not one that it opens itself."
       (overlay-put player 'toy/video-player xwidget)
       (overlay-put player 'priority 10)
       (overlay-put player 'evaporate t)
-      (xwidget-webkit-goto-uri xwidget (concat "file://" (toy/video-player-page file)))
+      (overlay-put player 'toy/video file)
+      (xwidget-webkit-goto-uri xwidget (concat "file://" (toy/video-player-page file)
+                                               (when-let* ((time (alist-get file toy/video-times
+                                                                            nil nil #'equal)))
+                                                 (format "#%s" time))))
+      (setf (alist-get file toy/video-times nil t #'equal) nil)
+      (add-hook 'pre-command-hook #'toy/stop-video-to-scroll nil t)
       (toy/watch-video-player player))))
+
+(defun toy/stop-video-to-scroll ()
+  "Stop a video at the top edge of the window before a scroll, for its still to scroll by rows.
+Emacs can only scroll over a player whole."
+  (when (toy/scrolling-p)
+    (let* ((top (save-excursion (goto-char (window-start)) (line-beginning-position)))
+           (above (save-excursion (goto-char top) (line-beginning-position 0))))
+      (dolist (player (overlays-in above (save-excursion (goto-char top) (line-end-position))))
+        (when-let* ((xwidget (overlay-get player 'toy/video-player)))
+          (let ((title (split-string (or (xwidget-webkit-title xwidget) ""))))
+            (unless (member (car title) '(nil "ended"))
+              (setf (alist-get (overlay-get player 'toy/video) toy/video-times nil nil #'equal)
+                    (cadr title))))
+          (delete-overlay player)
+          (toy/kill-xwidget xwidget))))))
+
+(defun toy/kill-xwidget (xwidget)
+  "Kill XWIDGET unless it is dead already.
+On macOS `xwidget-live-p' holds after a kill, and a second one crashes Emacs."
+  (when (memq xwidget xwidget-list)
+    (kill-xwidget xwidget)))
 
 (defun toy/watch-video-player (player)
   "Remove PLAYER once its video has ended, its text is gone, or its buffer."
   (let ((xwidget (overlay-get player 'toy/video-player)))
-    (if (and (overlay-buffer player) (xwidget-live-p xwidget)
-             (not (equal (xwidget-webkit-title xwidget) "ended")))
+    (if (and (overlay-buffer player) (memq xwidget xwidget-list)
+             (not (string-prefix-p "ended" (xwidget-webkit-title xwidget))))
         (run-at-time 0.5 nil #'toy/watch-video-player player)
       (delete-overlay player)
-      (when (xwidget-live-p xwidget)
-        (kill-xwidget xwidget)))))
+      (toy/kill-xwidget xwidget))))
 
 (define-advice kitty-graphics-play-video (:around (fn &rest args) toy/gui)
   "Play the video in a WebKit view of a GUI frame, where mpv cannot draw."
