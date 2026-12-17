@@ -1,0 +1,89 @@
+kitty-graphics: crop an image at the edge of its window instead of wrapping its rows
+
+The rows of an image are text to Emacs, which wrapped them in a window narrower than the image,
+as after a split, and so tore the image apart; truncate-lines would stop that for all lines of
+the buffer. Draw only the columns that fit the narrowest window showing the image, as a
+graphical frame does, and draw them again when a window changes size or buffer.
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -4838,15 +4838,56 @@
+          slices)
+     (dotimes (i count)
+       (let ((slice (make-overlay (+ beg i) (if (= i (1- count)) end (+ beg i 1)) nil t nil)))
+-        (overlay-put slice 'display
+-                     (mapconcat (lambda (row)
+-                                  (concat (kitty-graphics--native-row image-id row cols)
+-                                          (if (= row (1- rows)) (kitty-graphics--line-end ov) "\n")))
+-                                (number-sequence (* i per) (1- (min rows (* (1+ i) per)))) ""))
++        (overlay-put slice 'kitty-graphics-slice-rows
++                     (number-sequence (* i per) (1- (min rows (* (1+ i) per)))))
+         (overlay-put slice 'face 'default)
+         (push slice slices)))
+-    (overlay-put ov 'kitty-graphics-native slices)))
++    (overlay-put ov 'kitty-graphics-native slices)
++    (kitty-graphics--draw-native-cells
++     ov image-id rows (min cols (or (kitty-graphics--columns-at beg) cols)))))
++
++(defun kitty-graphics--draw-native-cells (ov image-id rows shown)
++  "Put the first SHOWN columns of the ROWS rows of IMAGE-ID in the slices of OV."
++  (overlay-put ov 'kitty-graphics-shown-cols shown)
++  (dolist (slice (overlay-get ov 'kitty-graphics-native))
++    (overlay-put slice 'display
++                 (mapconcat (lambda (row)
++                              (concat (kitty-graphics--native-row image-id row shown)
++                                      (if (= row (1- rows)) (kitty-graphics--line-end ov) "\n")))
++                            (overlay-get slice 'kitty-graphics-slice-rows) ""))))
+ 
++(defun kitty-graphics--columns-at (pos)
++  "Return the columns from POS to the edge of the narrowest window of the current buffer.
++Nil when no window shows the buffer."
++  (when-let* ((windows (get-buffer-window-list nil nil 'visible)))
++    (let ((before (save-excursion
++                    (goto-char pos)
++                    (+ (current-column)
++                       (apply #'max (mapcar (lambda (prop)
++                                              (let ((prefix (get-char-property pos prop)))
++                                                (if (stringp prefix) (string-width prefix) 0)))
++                                            '(line-prefix wrap-prefix)))
++                       ;; Room for the number of the last line: the column of the numbers may
++                       ;; widen as the window scrolls. Emacs pads it by 2
++                       (if display-line-numbers
++                           (+ 2 (max (or display-line-numbers-width 0)
++                                     (length (number-to-string (line-number-at-pos (point-max) t)))))
++                         0)))))
++      (max 1 (- (apply #'min (mapcar #'window-max-chars-per-line windows)) before)))))
++
++(defun kitty-graphics--crop-native-images (frame)
++  "Crop the images on FRAME at the edge of their window, where Emacs would wrap their rows."
++  (dolist (buf (delete-dups (mapcar #'window-buffer (window-list frame 'nomini))))
++    (with-current-buffer buf
++      (dolist (ov kitty-graphics--overlays)
++        (when (and (overlay-buffer ov) (overlay-get ov 'kitty-graphics-native))
++          (let ((shown (min (overlay-get ov 'kitty-graphics-cols)
++                            (kitty-graphics--columns-at (overlay-start ov)))))
++            (unless (eql shown (overlay-get ov 'kitty-graphics-shown-cols))
++              (kitty-graphics--draw-native-cells
++               ov (overlay-get ov 'kitty-graphics-id) (overlay-get ov 'kitty-graphics-rows)
++               shown))))))))
++
+ (defun kitty-graphics--make-overlay (beg end image-id cols rows file &optional reuse-pid)
+   "Create overlay from BEG to END for image IMAGE-ID (COLS x ROWS).
+ FILE is the source file path (needed by some backends for re-encoding).
+@@ -5537,6 +5578,8 @@
+   (add-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
+   (add-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
+   (add-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)
++  (add-hook 'window-size-change-functions #'kitty-graphics--crop-native-images)
++  (add-hook 'window-buffer-change-functions #'kitty-graphics--crop-native-images)
+   (add-hook 'window-buffer-change-functions #'kitty-graphics--on-buffer-change)
+   (add-hook 'post-command-hook #'kitty-graphics--on-redisplay)
+   (add-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)
+@@ -5550,6 +5593,8 @@
+   (remove-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
+   (remove-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
+   (remove-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)
++  (remove-hook 'window-size-change-functions #'kitty-graphics--crop-native-images)
++  (remove-hook 'window-buffer-change-functions #'kitty-graphics--crop-native-images)
+   (remove-hook 'window-buffer-change-functions #'kitty-graphics--on-buffer-change)
+   (remove-hook 'post-command-hook #'kitty-graphics--on-redisplay)
+   (remove-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)
