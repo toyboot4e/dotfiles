@@ -1723,32 +1723,75 @@ Images in the terminal: =org-mode=, =image-mode=, =doc-view=, =dirvish= and =eww
     (toy/defer (kitty-graphics-setup))))
 #+END_SRC
 
-Preview the images of an org file when it opens:
+Preview the images of an org file when it opens, and those of the links inserted later:
 
 #+BEGIN_SRC elisp
 (defun toy/org-preview-images ()
-  "Preview the images that the current buffer links to, once it is drawn."
+  "Preview the images that the current buffer links to, once it is drawn, and as links come."
   (when buffer-file-name
+    (add-hook 'after-change-functions #'toy/org-preview-after-change nil t)
     (run-at-time 0 nil #'toy/org-preview-images-in (current-buffer))))
 
 (defun toy/org-preview-images-in (buffer)
   (when (and (buffer-live-p buffer) (get-buffer-window buffer t))
     (with-current-buffer buffer
       (org-with-wide-buffer
-       (goto-char (point-min))
-       (while (re-search-forward "\\[\\[\\(?:file:\\|[./~]\\)[^]\n]+\\]\\]" nil t)
-         (when (string-match-p (image-file-name-regexp)
-                               (buffer-substring (match-beginning 0) (- (match-end 0) 2)))
-           ;; perf: queue each image on its own, since one takes ~70ms and input goes first
-           (let ((beg (copy-marker (match-beginning 0)))
-                 (end (copy-marker (match-end 0))))
-             (toy/deferred-add
-              (lambda ()
-                (when (and (buffer-live-p buffer)
-                           (or (display-graphic-p) (bound-and-true-p kitty-graphics-mode)))
-                  (with-current-buffer buffer
-                    (org-link-preview-region nil nil beg end))))
-              'queue))))))))
+       (dolist (link (toy/org-image-links (point-min) (point-max)))
+         (toy/org-preview-image-link link))))))
+
+(defun toy/org-image-links (beg end)
+  "Return the links to images between BEG and END, each as a pair of markers."
+  (save-excursion
+    (goto-char beg)
+    (let (links)
+      (while (re-search-forward "\\[\\[\\(?:file:\\|[./~]\\)[^]\n]+\\]\\]" end t)
+        (let ((link (cons (copy-marker (match-beginning 0)) (copy-marker (match-end 0)))))
+          (when (string-match-p (image-file-name-regexp)
+                                (buffer-substring (car link) (- (cdr link) 2)))
+            (push link links))))
+      (nreverse links))))
+
+(defun toy/org-preview-image-link (link)
+  "Preview the image of LINK, a pair of markers, once Emacs has no input to handle."
+  ;; perf: queue each image on its own, since one takes ~70ms and input goes first
+  (toy/deferred-add
+   (lambda ()
+     (when-let* ((buffer (marker-buffer (car link))))
+       (when (or (display-graphic-p) (bound-and-true-p kitty-graphics-mode))
+         (with-current-buffer buffer
+           (org-link-preview-region nil nil (car link) (cdr link))))))
+   'queue))
+
+(defvar-local toy/org-inserted-links nil
+  "The inserted links to images that wait for their preview, each as a pair of markers.")
+
+(declare-function kitty-graphics--remove-overlay "kitty-graphics")
+(defun toy/org-preview-after-change (beg end _length)
+  "Have the image links that the text inserted from BEG to END is part of previewed."
+  (save-match-data
+    ;; The preview of a deleted link stays as an empty overlay, and would pass for the preview
+    ;; of a link inserted there
+    (dolist (ov (overlays-in beg end))
+      (when (and (overlay-get ov 'kitty-graphics) (= (overlay-start ov) (overlay-end ov)))
+        (kitty-graphics--remove-overlay ov)))
+    (when (< beg end)
+      (dolist (link (toy/org-image-links (save-excursion (goto-char beg) (line-beginning-position))
+                                         (save-excursion (goto-char end) (line-end-position))))
+        (when (and (< (car link) end) (> (cdr link) beg)
+                   (not (seq-some (lambda (other) (= (car other) (car link)))
+                                  toy/org-inserted-links)))
+          (push link toy/org-inserted-links)
+          (add-hook 'post-command-hook #'toy/org-preview-inserted-links nil t))))))
+
+(defun toy/org-preview-inserted-links ()
+  "Preview the inserted links, but for one that is still being typed."
+  (setq toy/org-inserted-links
+        (seq-filter (lambda (link)
+                      (or (and (evil-insert-state-p) (<= (car link) (point)) (< (point) (cdr link)))
+                          (ignore (toy/org-preview-image-link link))))
+                    toy/org-inserted-links))
+  (unless toy/org-inserted-links
+    (remove-hook 'post-command-hook #'toy/org-preview-inserted-links t)))
 
 (add-hook 'org-mode-hook #'toy/org-preview-images)
 #+END_SRC

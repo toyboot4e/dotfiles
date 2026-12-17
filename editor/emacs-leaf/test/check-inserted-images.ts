@@ -1,0 +1,90 @@
+#!/usr/bin/env bun
+// Checks that an image link put into an org buffer shows its image: pasted, typed once the cursor
+// is off it, and back at the place it was deleted from. Run after `just tangle`.
+
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { deflateSync } from "node:zlib";
+import { emacs, requireCompiledInit, runInTerminal, tmp, useCurrentBundle } from "./lib/emacs";
+import { report } from "./lib/moments";
+
+requireCompiledInit();
+await useCurrentBundle();
+delete process.env.TMUX;
+delete process.env.TMUX_PANE;
+
+function png(width: number, height: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(Bun.hash.crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const pixels = Buffer.alloc((width * 3 + 1) * height);
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return Buffer.concat([signature, chunk("IHDR", header), chunk("IDAT", deflateSync(pixels)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+writeFileSync(join(tmp, "img.png"), png(160, 80));
+const org = join(tmp, "notes.org");
+writeFileSync(org, "first\n\nlast\n");
+const conf = join(tmp, "tmux.conf");
+writeFileSync(conf, "set -g default-terminal tmux-256color\nset -as terminal-features \",xterm-256color:RGB\"\nset -g allow-passthrough all\nset -sg escape-time 20\nset -g status off\n");
+const tmux = ["tmux", "-S", join(tmp, "tmux"), "-f", conf];
+const server = join(tmp, "server");
+const proc = runInTerminal([...tmux, "new-session", ...emacs, "--eval", `(progn (setq server-name ${JSON.stringify(server)}) (server-start))`, org], {
+  cwd: tmp,
+  env: { COLORTERM: "truecolor", KITTY_WINDOW_ID: "1" },
+  timeout: 120_000,
+});
+process.on("exit", () => {
+  Bun.spawnSync([...tmux, "kill-server"]);
+  proc.kill();
+});
+const evaluate = (form: string) =>
+  Bun.spawnSync(["emacsclient", "-s", server, "--eval", form], { stdio: ["ignore", "pipe", "ignore"], timeout: 10_000 }).stdout.toString().trim();
+const keys = async (...names: string[]) => {
+  for (const name of names) {
+    Bun.spawnSync([...tmux, "send-keys", ...(name.length > 1 && !/^(Escape|Enter|Left|Right)$/.test(name) ? ["-l", name] : [name])]);
+    await Bun.sleep(300);
+  }
+};
+// The text under each preview
+const previews = () =>
+  evaluate(`(with-current-buffer "notes.org" (mapconcat (lambda (o) (string-trim (buffer-substring-no-properties (overlay-start o) (overlay-end o)))) (seq-filter (lambda (o) (overlay-get o 'kitty-graphics)) (overlays-in (point-min) (point-max))) "|"))`).replace(/^"|"$/g, "");
+const link = "[[./img.png]]";
+const shows = async (expected: string) => {
+  for (let i = 0; i < 25 && previews() !== expected; i++) await Bun.sleep(200);
+  return previews() === expected;
+};
+for (let i = 0; i < 150 && evaluate("(bound-and-true-p kitty-graphics-mode)") !== "t"; i++) await Bun.sleep(200);
+await Bun.sleep(1_000);
+
+const lines: string[] = [];
+const check = (name: string, ok: boolean) => lines.push(ok ? `PASS ${name}` : `FAIL ${name}: previews ${JSON.stringify(previews())} in ${evaluate('(with-current-buffer "notes.org" (buffer-substring-no-properties (point-min) (point-max)))')}`);
+evaluate(`(kill-new "${link}")`);
+await keys("g", "g", "j", "p");
+check("a pasted link shows its image", await shows(link));
+await keys("d", "d");
+check("a deleted link takes its preview along", await shows(""));
+await keys("P");
+check("a link pasted where one was deleted shows its image", await shows(link));
+await keys("d", "d", "u");
+check("a link that undo brings back shows its image", await shows(link));
+await keys("d", "d", "G", "o", link, "Left", "Left");
+// Typed to its end, the link was shown at once
+check("a typed link shows its image", await shows(link));
+await keys("Escape", "d", "d", "o", "[[./img.pn]]", "Left", "Left", "g");
+await Bun.sleep(1_000);
+check("a link being typed stays text", previews() === "");
+await keys("Escape");
+check("it shows its image after that", await shows(link));
+const errors = evaluate(`(with-current-buffer "*Messages*" (string-join (seq-filter (lambda (l) (string-match-p "Error\\|signaled" l)) (string-lines (buffer-string))) "; "))`);
+lines.push(errors === '""' ? "PASS no error" : `FAIL no error: ${errors}`);
+report(lines);
