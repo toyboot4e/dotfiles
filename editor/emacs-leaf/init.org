@@ -4823,7 +4823,9 @@ Add the followings to the org file header:
     (let ((dvipng (alist-get 'dvipng org-preview-latex-process-alist)))
       (plist-put dvipng :image-converter '("dvipng --gamma 3 -D %D -T tight -o %O %f"))
       (plist-put dvipng :transparent-image-converter
-                 '("dvipng --gamma 3 -D %D -T tight -bg Transparent -o %O %f"))))
+                 '("dvipng --gamma 3 -D %D -T tight -bg Transparent -o %O %f")))
+    ;; STIX Two reads better on screen than Computer Modern. Export has its own preamble
+    (setq org-format-latex-header (concat org-format-latex-header "\n\\usepackage{stix2}")))
   (declare-function kitty-graphics--org-clear-latex-preview "kitty-graphics")
   ;; `kitty-graphics' draws a preview with overlays besides the one that org deletes
   (define-advice org-clear-latex-preview (:before (&optional beg end) toy/kitty-graphics)

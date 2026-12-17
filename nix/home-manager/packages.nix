@@ -139,7 +139,10 @@
     # --------------------------------------------------------------------------------
 
     # Tex
-    (texliveSmall.withPackages (ps: [ ps.dvipng ]))
+    (texliveSmall.withPackages (ps: [
+      ps.dvipng
+      ps.stix2-type1
+    ]))
     minify
     # mdbook
 
