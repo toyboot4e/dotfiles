@@ -3067,6 +3067,147 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
   (toy/evil-bind-outline-levels 'markdown-mode 'markdown-mode-map))
 #+END_SRC
 
+*** Mermaid
+
+Show the =mermaid= blocks of Markdown files as the images that =mmdc= renders, in the terminal too, and the code of the block that the cursor enters, as =org-fragtog= does for LaTeX. Saving renders the new blocks.
+
+#+BEGIN_SRC elisp
+(declare-function kitty-graphics-display-image "kitty-graphics")
+(declare-function kitty-graphics-remove-images "kitty-graphics")
+(defvar kitty-graphics-markdown-image-fit-width)
+(defvar kitty-graphics-markdown-image-fit-height)
+
+(defconst toy/mermaid-block-regexp
+  "^\\([`~]\\{3,\\}\\)[ \t]*mermaid[ \t]*\n\\(\\(?:.*\n\\)*?\\)\\1[ \t]*$")
+
+(defvar toy/mermaid-dir (locate-user-emacs-file "var/mermaid/"))
+
+;; Nix's mmdc comes without a browser on macOS
+(defvar toy/mermaid-chrome "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+
+(defvar-local toy/mermaid--revealed nil
+  "The start of the block whose code is shown while the cursor is in it.")
+
+(defun toy/mermaid-render (code callback)
+  "Call CALLBACK with the PNG that `mmdc' renders CODE to, cached by CODE and the theme."
+  (let* ((theme (if (eq (frame-parameter nil 'background-mode) 'dark) "dark" "default"))
+         (base (expand-file-name (secure-hash 'sha1 (concat theme "\n" code)) toy/mermaid-dir))
+         (png (concat base ".png")))
+    (if (file-exists-p png)
+        (funcall callback png)
+      (make-directory toy/mermaid-dir t)
+      (with-temp-file (concat base ".mmd") (insert code))
+      (let ((errors (generate-new-buffer " *mmdc*"))
+            (process-environment
+             (if (or (getenv "PUPPETEER_EXECUTABLE_PATH") (not (file-executable-p toy/mermaid-chrome)))
+                 process-environment
+               (cons (concat "PUPPETEER_EXECUTABLE_PATH=" toy/mermaid-chrome) process-environment))))
+        (make-process
+         :name "mmdc" :buffer errors :noquery t :connection-type 'pipe
+         ;; Rendered at twice the size, as terminals count the cells of HiDPI screens in pixels
+         :command (list "mmdc" "--quiet" "-i" (concat base ".mmd") "-o" (concat base ".tmp.png")
+                        "-t" theme "-b" "transparent" "-s" "2")
+         :sentinel
+         (lambda (proc _event)
+           (unless (process-live-p proc)
+             (if (and (zerop (process-exit-status proc)) (file-exists-p (concat base ".tmp.png")))
+                 (progn (rename-file (concat base ".tmp.png") png t)
+                        (funcall callback png))
+               (message "mmdc: %s" (with-current-buffer errors
+                                     (car (string-lines (string-trim (buffer-string)) t)))))
+             (kill-buffer errors))))))))
+
+(defun toy/mermaid--overlays (beg end)
+  (seq-filter (lambda (ov) (overlay-get ov 'toy/mermaid)) (overlays-in beg end)))
+
+(defun toy/mermaid--remove (ov)
+  (if (overlay-get ov 'kitty-graphics)
+      (kitty-graphics-remove-images (overlay-start ov) (overlay-end ov))
+    (delete-overlay ov)))
+
+(defun toy/mermaid--show (beg end png)
+  (if (display-graphic-p)
+      (let ((ov (make-overlay beg end)))
+        (overlay-put ov 'display (create-image png nil nil :max-width (window-body-width nil t)))
+        (overlay-put ov 'toy/mermaid t))
+    (let ((win (get-buffer-window nil t)))
+      (kitty-graphics-display-image
+       png beg end
+       (floor (* kitty-graphics-markdown-image-fit-width (if win (window-body-width win) 80)))
+       kitty-graphics-markdown-image-fit-height))
+    (dolist (ov (overlays-in beg end))
+      (when (overlay-get ov 'kitty-graphics)
+        (overlay-put ov 'toy/mermaid t)))))
+
+(defun toy/mermaid--block-at (beg)
+  "The end and the code of the block that starts at BEG."
+  (save-excursion
+    (goto-char beg)
+    (and (looking-at toy/mermaid-block-regexp)
+         (cons (match-end 0) (match-string-no-properties 2)))))
+
+(defun toy/mermaid-preview (&optional from to)
+  "Show the blocks that start between FROM and TO as images, but the one at point."
+  (let ((buffer (current-buffer))
+        blocks)
+    (save-excursion
+      (goto-char (or from (point-min)))
+      (while (and (re-search-forward toy/mermaid-block-regexp nil t)
+                  (or (null to) (< (match-beginning 0) to)))
+        (push (list (copy-marker (match-beginning 0)) (match-end 0) (match-string-no-properties 2))
+              blocks)))
+    (pcase-dolist (`(,beg ,end ,code) blocks)
+      (unless (toy/mermaid--overlays beg end)
+        (toy/mermaid-render
+         code
+         (lambda (png)
+           (when (buffer-live-p buffer)
+             (with-current-buffer buffer
+               (pcase (toy/mermaid--block-at beg)
+                 ((and `(,end . ,(pred (equal code)))
+                       (guard (and toy/mermaid-mode (null (toy/mermaid--overlays beg end)))))
+                  (if (<= beg (point) end)
+                      (setq toy/mermaid--revealed beg)
+                    (toy/mermaid--show beg end png))))))))))))
+
+(defun toy/mermaid--post-command ()
+  (when-let* ((beg toy/mermaid--revealed)
+              ((not (when-let* ((end (car (toy/mermaid--block-at beg))))
+                      (<= beg (point) end)))))
+    (setq toy/mermaid--revealed nil)
+    (toy/mermaid-preview beg (1+ beg)))
+  (dolist (ov (toy/mermaid--overlays (line-beginning-position) (1+ (line-end-position))))
+    (when (<= (overlay-start ov) (point) (overlay-end ov))
+      (setq toy/mermaid--revealed (copy-marker (overlay-start ov)))
+      (toy/mermaid--remove ov))))
+
+(define-minor-mode toy/mermaid-mode
+  "Show the Mermaid blocks of the buffer as images, but the one at point."
+  :lighter nil
+  (if toy/mermaid-mode
+      (progn
+        (add-hook 'post-command-hook #'toy/mermaid--post-command nil t)
+        (add-hook 'after-save-hook #'toy/mermaid-preview nil t)
+        (toy/mermaid-preview))
+    (remove-hook 'post-command-hook #'toy/mermaid--post-command t)
+    (remove-hook 'after-save-hook #'toy/mermaid-preview t)
+    (setq toy/mermaid--revealed nil)
+    (mapc #'toy/mermaid--remove (toy/mermaid--overlays (point-min) (point-max)))))
+
+(defun toy/mermaid-maybe ()
+  "Turn on `toy/mermaid-mode' once the frame can show images."
+  (when buffer-file-name
+    (let ((buffer (current-buffer)))
+      (toy/deferred-add
+       (lambda ()
+         (when (and (buffer-live-p buffer)
+                    (or (display-graphic-p) (bound-and-true-p kitty-graphics-mode)))
+           (with-current-buffer buffer (toy/mermaid-mode 1))))
+       'queue))))
+
+(add-hook 'markdown-mode-hook #'toy/mermaid-maybe)
+#+END_SRC
+
 ** RON
 
 #+BEGIN_SRC elisp
