@@ -3091,11 +3091,15 @@ Show the =mermaid= blocks of Markdown and org files as the images that =mmdc= re
 
 (defvar toy/mermaid-dir (locate-user-emacs-file "var/mermaid/"))
 
-;; Nix's mmdc comes without a browser on macOS. In the environment, ob-mermaid's finds it too
-(toy/defer
- (let ((chrome "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"))
-   (when (and (not (getenv "PUPPETEER_EXECUTABLE_PATH")) (file-executable-p chrome))
-     (setenv "PUPPETEER_EXECUTABLE_PATH" chrome))))
+;; Nix's mmdc comes without a browser on macOS
+(defvar toy/mermaid-chrome "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+
+(defun toy/mermaid-environment ()
+  "`process-environment' with a browser for mmdc.
+Not set once and for all: an em daemon takes the environment of the terminal it adopts."
+  (if (or (getenv "PUPPETEER_EXECUTABLE_PATH") (not (file-executable-p toy/mermaid-chrome)))
+      process-environment
+    (cons (concat "PUPPETEER_EXECUTABLE_PATH=" toy/mermaid-chrome) process-environment)))
 
 (declare-function kitty-graphics--cell-pixel-size "kitty-graphics")
 
@@ -3121,7 +3125,8 @@ wide."
         (funcall callback png)
       (make-directory toy/mermaid-dir t)
       (with-temp-file (concat base ".mmd") (insert code))
-      (let ((errors (generate-new-buffer " *mmdc*")))
+      (let ((errors (generate-new-buffer " *mmdc*"))
+            (process-environment (toy/mermaid-environment)))
         (make-process
          :name "mmdc" :buffer errors :noquery t :connection-type 'pipe
          :command (list "mmdc" "--quiet" "-i" (concat base ".mmd") "-o" (concat base ".tmp.png")
@@ -4926,7 +4931,10 @@ Add the followings to the org file header:
 (leaf ob-mermaid
   :config
   (with-eval-after-load 'org-src
-    (add-to-list 'org-src-lang-modes '("mermaid" . mermaid))))
+    (add-to-list 'org-src-lang-modes '("mermaid" . mermaid)))
+  (define-advice org-babel-execute:mermaid (:around (fn &rest args) toy/environment)
+    (let ((process-environment (toy/mermaid-environment)))
+      (apply fn args))))
 
 ;; perf: on the first use of a block rather than with org (~65ms), before reading its header
 ;; arguments, which have defaults in the language libraries
