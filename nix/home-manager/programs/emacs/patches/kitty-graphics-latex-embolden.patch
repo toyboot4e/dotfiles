@@ -1,0 +1,92 @@
+kitty-graphics: thicken the strokes of terminal LaTeX previews
+
+A regular weight looked thin beside a terminal font that the terminal thickens, and \boldmath
+too heavy. Add kitty-graphics-latex-embolden, which dilates the strokes of the image by some
+pixels at twice its size, before the terminal halves it.
+
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -5998,6 +5998,12 @@
+   :type 'string
+   :group 'kitty-graphics)
+ 
++(defcustom kitty-graphics-latex-embolden 0
++  "By how many pixels LaTeX previews in the terminal thicken their strokes, at twice their size.
++1 lies between the regular and the bold weight of a font."
++  :type 'natnum
++  :group 'kitty-graphics)
++
+ (defcustom kitty-graphics-latex-baseline 0.8
+   "Where the baseline of the terminal font is in a cell, as a fraction of its height from the top.
+ A LaTeX preview within a line puts its baseline there."
+@@ -6017,24 +6023,34 @@
+                (zerop (call-process "kpsewhich" nil nil nil "preview.sty")))))
+   kitty-graphics--latex-preview-sty)
+ 
+-(defun kitty-graphics--latex-process-alist ()
+-  "Return `org-preview-latex-process-alist' with dvipng padding an image to one cell.
++(defun kitty-graphics--latex-process-alist (pad)
++  "Return `org-preview-latex-process-alist' with dvipng thickening strokes, and padding an
++image to one cell when PAD is non-nil.
+ Its baseline is then where the text has it, rather than where centering the image cropped to
+-its ink put it. Needs preview.sty, for dvipng to report the baseline."
++its ink put it. Padding needs preview.sty, for dvipng to report the baseline."
+   (let* ((alist (copy-tree org-preview-latex-process-alist))
+          (dvipng (alist-get 'dvipng alist))
+          (command (car (plist-get dvipng :transparent-image-converter)))
+          (height (* kitty-graphics--latex-supersample (cdr (kitty-graphics--cell-pixel-size))))
+-         (above (round (* kitty-graphics-latex-baseline height))))
++         (above (round (* kitty-graphics-latex-baseline height)))
++         (embolden (if (> kitty-graphics-latex-embolden 0)
++                       (format "-channel A -morphology Dilate Disk:%s +channel "
++                               kitty-graphics-latex-embolden)
++                     "")))
+     (when (and command (string-prefix-p "dvipng " command) (executable-find "magick"))
+-      (plist-put dvipng :transparent-image-converter
+-                 (list (format (concat "out=$(%s --depth --height) || exit 1; "
+-                                       "h=$(echo \"$out\" | sed -n 's/.*height=\\([0-9]*\\).*/\\1/p'); "
+-                                       "d=$(echo \"$out\" | sed -n 's/.*depth=\\(-*[0-9]*\\).*/\\1/p'); "
+-                                       "t=$((%d - h)); b=$((%d - d)); "
+-                                       "magick %%O -background none -gravity north -splice 0x$((t > 0 ? t : 0)) "
+-                                       "-gravity south -splice 0x$((b > 0 ? b : 0)) %%O || true")
+-                               command above (- height above)))))
++      (cond
++       (pad
++        (plist-put dvipng :transparent-image-converter
++                   (list (format (concat "out=$(%s --depth --height) || exit 1; "
++                                         "h=$(echo \"$out\" | sed -n 's/.*height=\\([0-9]*\\).*/\\1/p'); "
++                                         "d=$(echo \"$out\" | sed -n 's/.*depth=\\(-*[0-9]*\\).*/\\1/p'); "
++                                         "t=$((%d - h)); b=$((%d - d)); "
++                                         "magick %%O %s-background none -gravity north -splice 0x$((t > 0 ? t : 0)) "
++                                         "-gravity south -splice 0x$((b > 0 ? b : 0)) %%O || true")
++                                 command above (- height above) embolden))))
++       ((not (string-empty-p embolden))
++        (plist-put dvipng :transparent-image-converter
++                   (list command (format "magick %%O %s%%O || true" embolden))))))
+     alist))
+ 
+ (defun kitty-graphics--latex-dims (file inline)
+@@ -6192,7 +6208,8 @@
+                         ;; Org names an image after these options, not after the command
+                         :kitty-graphics-cell (list (kitty-graphics--cell-pixel-size)
+                                                    kitty-graphics--latex-supersample
+-                                                   kitty-graphics-latex-baseline))))
++                                                   kitty-graphics-latex-baseline
++                                                   kitty-graphics-latex-embolden))))
+                 (org-format-latex-header (concat org-format-latex-header "\n"
+                                                  kitty-graphics-latex-preamble)))
+             ;; Suppress clear-image-cache which requires a GUI frame.
+@@ -6206,9 +6223,11 @@
+                                      (concat org-format-latex-header
+                                              "\n\\usepackage[active,tightpage,textmath]{preview}"))
+                                     (org-preview-latex-process-alist
+-                                     (kitty-graphics--latex-process-alist)))
++                                     (kitty-graphics--latex-process-alist t)))
+                                 (apply #'kitty-graphics--latex-queue create string args))
+-                            (apply #'kitty-graphics--latex-queue create string args))))
++                            (let ((org-preview-latex-process-alist
++                                   (kitty-graphics--latex-process-alist nil)))
++                              (apply #'kitty-graphics--latex-queue create string args)))))
+                        (kitty-graphics--latex-batch (list nil)))
+               (org--latex-preview-region start stop)
+               (when (car kitty-graphics--latex-batch)

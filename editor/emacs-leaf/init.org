@@ -1684,7 +1684,7 @@ Images in the terminal: =org-mode=, =image-mode=, =doc-view=, =dirvish= and =eww
   (kitty-graphics-latex-baseline . 0.79)
   ;; The digits and strokes of IntoneMono, which Ghostty thickens
   (kitty-graphics-latex-scale . 1.15)
-  (kitty-graphics-latex-preamble . "\\AtBeginDocument{\\boldmath}")
+  (kitty-graphics-latex-embolden . 1)
   :config
   ;; `image-mode' gives up on a terminal unless the setup runs before the file is visited
   (if (seq-some (lambda (file) (string-match-p (image-file-name-regexp) file)) toy/visited-args)
