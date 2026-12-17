@@ -49,6 +49,7 @@ in
       ./patches/kitty-graphics-png-size.patch
       ./patches/kitty-graphics-latex-embolden.patch
       ./patches/kitty-graphics-place-on-resend.patch
+      ./patches/kitty-graphics-keep-window-start-across-zoom.patch
     ];
   })
   (fromSource {

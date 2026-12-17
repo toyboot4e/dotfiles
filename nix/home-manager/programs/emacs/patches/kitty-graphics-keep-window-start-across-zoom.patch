@@ -1,0 +1,60 @@
+kitty-graphics: give a window back its start when it gets back its size
+
+A tmux pane that zooms out of view and back shrinks meanwhile, which scrolled point into view
+and left the window scrolled when it grew again. Remember the start a window had at its last
+size, and give it back when the window gets that size back with point and text as they were.
+Set the start before redisplay too, rather than only after it, which showed a frame scrolled.
+
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -5428,19 +5428,40 @@
+     (setq kitty-graphics--transmit-drain-timer nil)))
+ 
+ (defun kitty-graphics--keep-window-starts (frame)
+-  "Give the windows of FRAME back the starts within a line that they had before a resize.
+-Emacs looks for such a start again after a window changes size, row by row from the start
+-of the line, and stops at the first two rows that show one character: a window that started
+-within an image showing several rows on each character scrolled back to its top whenever a
+-tmux pane zoomed. This runs before that, and puts the start back once it has happened."
++  "Give the windows of FRAME back their starts when they change size.
++
++A window that gets back a size it had, with its point and text as they were, gets back the
++start it had then: a tmux pane that zooms out of view and back shrinks meanwhile, which
++scrolled point into view for good.
++
++A window that starts within a line keeps that start. Emacs looks for such a start again
++after a window changes size, row by row from the start of the line, and stops at the first
++two rows that show one character: a window that started within an image showing several rows
++on each character scrolled back to its top whenever a tmux pane zoomed. This runs before
++that, and puts the start back once it has happened."
+   (let (starts)
+     (dolist (win (window-list frame 'nomini))
+       (with-current-buffer (window-buffer win)
+-        (let ((start (window-start win)))
+-          (when (and kitty-graphics--overlays
+-                     (> start (point-min))
+-                     (/= (char-before start) ?\n))
+-            (push (cons win start) starts)))))
++        (let* ((start (window-start win))
++               (size (cons (window-body-width win) (window-body-height win)))
++               (old-size (window-parameter win 'kitty-graphics-size))
++               (state (list (current-buffer) (window-point win) (buffer-chars-modified-tick)))
++               (seen (window-parameter win 'kitty-graphics-starts))
++               (back (cdr (assoc size seen)))
++               (target (cond
++                        ((and back (equal (cdr back) state)) (car back))
++                        ((and kitty-graphics--overlays
++                              (> start (point-min))
++                              (/= (char-before start) ?\n))
++                         start))))
++          (set-window-parameter win 'kitty-graphics-size size)
++          (when (and old-size (not (equal old-size size)))
++            (set-window-parameter win 'kitty-graphics-starts
++                                  (list (cons old-size (cons start state)))))
++          (when target
++            ;; Before redisplay, which then keeps it unless Emacs looks for it again
++            (set-window-start win target t)
++            (push (cons win target) starts)))))
+     (when starts
+       (run-at-time
+        0 nil
