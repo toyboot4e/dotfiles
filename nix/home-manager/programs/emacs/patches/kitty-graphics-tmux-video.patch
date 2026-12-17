@@ -1,0 +1,384 @@
+kitty-graphics: play videos inside tmux
+
+mpv places its frames on the screen, which tmux does not know of, so videos were off there. Make
+each frame the data of an image that Emacs draws as placeholder cells instead. Play the org link
+at point over its still, rather than over lines inserted into the file.
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -93,6 +93,8 @@
+ (declare-function org-get-heading "org" (&optional no-tags no-todo no-priority no-comment))
+ (declare-function org-link-display-format "ol" (s))
+ (declare-function org-current-level "org" ())
++(declare-function org-in-regexp "org-macs" (regexp &optional nlines visually))
++(defvar org-link-any-re)
+ (declare-function org-get-todo-state "org" ())
+ (declare-function org-get-tags "org" (&optional pos local))
+ (declare-function org-get-todo-face "org" (kwd))
+@@ -1773,6 +1775,7 @@
+     nil)
+    ((not (and (eq kitty-graphics--active-backend 'kitty) file image-id)) t)
+    ((kitty-graphics--transmitted-p image-id) t)
++   ((kitty-graphics--video-redraw image-id) t)
+    (t
+     (kitty-graphics--transmit-enqueue
+      (or kitty-graphics--target-terminal (frame-terminal))
+@@ -5093,6 +5096,9 @@
+          (placement-id-backend (memq kitty-graphics--active-backend '(kitty)))
+          (must-delete (or (not keep-placement)
+                           (not placement-id-backend))))
++    (when (and (overlay-get ov 'kitty-graphics-playing) (overlay-buffer ov))
++      (with-current-buffer (overlay-buffer ov)
++        (kitty-graphics--mpv-cleanup)))
+     (when (and keep-placement placement-id-backend)
+       ;; Kitty: drop the per-window placement records so the next
+       ;; placement starts fresh with the reused PID.  Sixel needs the
+@@ -7831,13 +7837,14 @@
+ (defun kitty-graphics--mpv-available-p ()
+   "Return non-nil if mpv video playback is available.
+ Available on the Kitty backend, and on the Sixel backend when mpv was
+-built with libsixel.  Unavailable inside tmux: mpv's raw frame stream
+-is forwarded verbatim and bypasses the tmux passthrough wrapper, so
+-tmux would eat every frame."
++built with libsixel.  Inside tmux, only where Emacs draws images as
++placeholder cells: mpv places its frames on the screen, which tmux does
++not know of."
+   (and kitty-graphics-enable-video
+        kitty-graphics-mode
+        (not (display-graphic-p))
+-       (not (kitty-graphics--frame-getenv "TMUX"))
++       (or (not (kitty-graphics--frame-getenv "TMUX"))
++           (kitty-graphics--native-cells-p))
+        (executable-find "mpv")
+        (kitty-graphics--mpv-backend-vo)
+        t))
+@@ -7852,8 +7859,9 @@
+     "kitty-graphics-mode is disabled")
+    ((display-graphic-p)
+     "running in GUI Emacs (inline mpv is a terminal feature)")
+-   ((kitty-graphics--frame-getenv "TMUX")
+-    "running inside tmux (mpv's raw frame stream bypasses the tmux passthrough wrapper)")
++   ((and (kitty-graphics--frame-getenv "TMUX")
++         (not (kitty-graphics--native-cells-p)))
++    "running inside tmux without placeholder cells, which take true color and the Kitty backend")
+    ((not (memq (kitty-graphics--mpv-backend) '(kitty sixel)))
+     "no Kitty or Sixel backend active")
+    ((not (executable-find "mpv"))
+@@ -8033,7 +8041,7 @@
+              (list "set_property" "pause" :false)))
+           (let ((pos (kitty-graphics--mpv-overlay-position win))
+                 (ov kitty-graphics--mpv-overlay))
+-            (when pos
++            (when (and pos (not (overlay-get ov 'kitty-graphics-playing)))
+               (let* ((row (car pos))
+                      (col (cdr pos))
+                      (record (kitty-graphics--image-placement ov win))
+@@ -8069,7 +8077,169 @@
+       (with-current-buffer b
+         (when (eq kitty-graphics--mpv-process proc)
+           (kitty-graphics--mpv-cleanup))))))
++
++;; Where Emacs draws images as placeholder cells, a video is an image whose data each frame
++;; replaces. mpv only says where a frame is in shared memory, as it would to a terminal
++
++(defun kitty-graphics--video-link-at-point ()
++  "Return (FILE BEG END) for the org link to a video or a GIF at point, or nil."
++  (when (derived-mode-p 'org-mode)
++    (save-excursion
++      (when-let* ((bounds (org-in-regexp org-link-any-re))
++                  (link (progn (goto-char (car bounds)) (org-element-link-parser)))
++                  (type (org-element-property :type link))
++                  (dir (pcase type
++                         ("file" (if buffer-file-name
++                                     (file-name-directory buffer-file-name)
++                                   default-directory))
++                         ("attachment" (ignore-errors (require 'org-attach) (org-attach-dir)))))
++                  (file (expand-file-name (org-element-property :path link) dir))
++                  ((kitty-graphics--mpv-playable-extension-p file)))
++        (list file (org-element-property :begin link) (org-element-property :end link))))))
++
++(defun kitty-graphics--video-still (file beg end)
++  "Return the overlay that shows a still of FILE over the text from BEG to END.
++Without BEG, show it over lines inserted at point."
++  (let ((ov (and beg (seq-find (lambda (ov)
++                                 (and (overlay-get ov 'kitty-graphics-native)
++                                      (= (overlay-start ov) beg)
++                                      (= (overlay-end ov) end)))
++                               (overlays-in beg end)))))
++    (unless ov
++      (let* ((still (or (kitty-graphics--video-thumbnail file)
++                        (user-error "kitty-graphics: no frame to show of %s" file)))
++             (kitty-graphics--video file))
++        (if beg
++            (setq ov (kitty-graphics--org-display-image still beg end))
++          (let* ((px (kitty-graphics--image-pixel-size still))
++                 (box (nthcdr 4 (kitty-graphics--mpv-compute-geometry)))
++                 (kitty-graphics--dims (kitty-graphics--compute-cell-dims
++                                        (car px) (cdr px) (car box) (cadr box)))
++                 (inhibit-read-only t)
++                 (start (point)))
++            (insert (make-string (cdr kitty-graphics--dims) ?\n))
++            (setq ov (kitty-graphics-display-image still start (point)))
++            (goto-char start)
++            (when ov
++              (overlay-put ov 'keymap kitty-graphics-video-overlay-map))))))
++    (unless ov
++      (user-error "kitty-graphics: cannot show %s" file))
++    (overlay-put ov 'kitty-graphics-playing (if beg 'over-text 'inserted))
++    (overlay-put ov 'kitty-graphics-still (cons (overlay-get ov 'kitty-graphics-id)
++                                                (overlay-get ov 'kitty-graphics-badge)))
++    ov))
+ 
++(defun kitty-graphics--video-geometry (ov file)
++  "Return the geometry of FILE on OV, as `kitty-graphics--mpv-compute-geometry' does.
++The frames keep the proportions of FILE and are no larger than its still: the terminal scales
++them to the cells."
++  (let* ((px (kitty-graphics--image-pixel-size
++              (or (kitty-graphics--video-thumbnail file)
++                  (user-error "kitty-graphics: no frame to show of %s" file))))
++         (cell (kitty-graphics--cell-pixel-size))
++         (cols (overlay-get ov 'kitty-graphics-cols))
++         (rows (overlay-get ov 'kitty-graphics-rows))
++         (scale (min 1.0
++                     (/ (* cols (car cell)) (float (car px)))
++                     (/ (* rows (cdr cell)) (float (cdr px))))))
++    (list 1 1
++          (max 1 (round (* scale (car px)))) (max 1 (round (* scale (cdr px))))
++          cols rows)))
++
++(defun kitty-graphics--video-show (ov id badge)
++  "Show the image ID on OV, with BADGE."
++  (overlay-put ov 'kitty-graphics-id id)
++  (overlay-put ov 'kitty-graphics-badge badge)
++  (kitty-graphics--draw-native-cells ov id (overlay-get ov 'kitty-graphics-rows)
++                                     (overlay-get ov 'kitty-graphics-shown-cols)))
++
++(defun kitty-graphics--video-send-frame (id keys name cols rows)
++  "Make the frame that mpv sent with KEYS the image ID, on COLS x ROWS cells.
++NAME is that of the shared memory, which the terminal deletes once it has read it."
++  (let ((max (length kitty-graphics--diacritics))
++        (dims (or (kitty-graphics--tparam 'kitty-graphics-virtual-dims)
++                  (kitty-graphics--set-tparam 'kitty-graphics-virtual-dims (make-hash-table)))))
++    (setq cols (min max cols)
++          rows (min max rows))
++    (puthash id (cons cols rows) dims)
++    (kitty-graphics--mark-transmitted id)
++    ;; At once, as new data drops the placement
++    (kitty-graphics--terminal-send
++     (format "\e_Ga=t,%s,i=%d,q=2;%s\e\\\e_Ga=p,U=1,i=%d,p=1,c=%d,r=%d,q=2\e\\"
++             ;; Not `m', which mpv sets though a frame in shared memory has no more chunks
++             (mapconcat #'identity
++                        (seq-filter (lambda (key) (string-match-p "\\`[fsvt]=" key))
++                                    (split-string keys ","))
++                        ",")
++             id name id cols rows))))
++
++(defun kitty-graphics--video-filter (proc chunk)
++  "Show the last frame in CHUNK, the output of the mpv process PROC.
++Drop the rest, which moves the cursor, sets the mouse mode and deletes all images."
++  (let ((out (concat (process-get proc 'kitty-graphics-output) chunk))
++        (ov (process-get proc 'kitty-graphics-overlay))
++        (id (process-get proc 'kitty-graphics-image))
++        (term (process-get proc 'kitty-graphics-terminal))
++        (start 0)
++        keys name)
++    (while (string-match "\e_G\\([^;\e]*\\);\\([^\e]*\\)\e\\\\" out start)
++      (setq start (match-end 0))
++      (when (string-prefix-p "a=T," (match-string 1 out))
++        (setq keys (match-string 1 out)
++              name (match-string 2 out))))
++    (process-put proc 'kitty-graphics-output (substring out (max start (- (length out) 4096))))
++    (when (and keys (overlay-buffer ov) (terminal-live-p term))
++      (with-current-buffer (overlay-buffer ov)
++        (when (eq proc kitty-graphics--mpv-process)
++          (kitty-graphics--with-terminal term
++            (kitty-graphics--video-send-frame id keys name
++                                              (overlay-get ov 'kitty-graphics-cols)
++                                              (overlay-get ov 'kitty-graphics-rows)))
++          ;; The still stays until there is a frame to show
++          (unless (eql id (overlay-get ov 'kitty-graphics-id))
++            (kitty-graphics--video-show
++             ov id (and kitty-graphics--mpv-paused
++                        (cdr (overlay-get ov 'kitty-graphics-still))))))))))
++
++(defun kitty-graphics--video-redraw (id)
++  "Return non-nil if ID is a video on the target terminal, which lost it.
++The next frame brings it back. A paused mpv has none, so make it draw the current one again."
++  (when-let* ((term (or kitty-graphics--target-terminal (frame-terminal)))
++              (proc (seq-find (lambda (proc)
++                                (and (eql id (process-get proc 'kitty-graphics-image))
++                                     (eq term (process-get proc 'kitty-graphics-terminal))))
++                              (process-list)))
++              (buf (overlay-buffer (process-get proc 'kitty-graphics-overlay))))
++    (kitty-graphics--mark-transmitted id)
++    (with-current-buffer buf
++      (when kitty-graphics--mpv-paused
++        (kitty-graphics--mpv-ipc-send (list "seek" 0 "relative+exact"))))
++    t))
++
++(defun kitty-graphics--video-stop (ov term)
++  "Show the still on OV again after the video that played on TERM, or remove what it added."
++  (let ((id (overlay-get ov 'kitty-graphics-id))
++        (still (overlay-get ov 'kitty-graphics-still))
++        (inserted (eq (overlay-get ov 'kitty-graphics-playing) 'inserted)))
++    (overlay-put ov 'kitty-graphics-playing nil)
++    (cond
++     ((not (overlay-buffer ov)))
++     (inserted
++      (let ((beg (overlay-start ov))
++            (end (overlay-end ov))
++            (inhibit-read-only t))
++        (kitty-graphics--remove-overlay ov)
++        (delete-region beg end)))
++     (t
++      (kitty-graphics--video-show ov (car still) (cdr still))
++      (kitty-graphics--schedule-refresh t)))
++    (when (and (not (eql id (car still))) (terminal-live-p term))
++      (kitty-graphics--with-terminal term
++        (kitty-graphics--delete-by-id id))
++      (kitty-graphics--terminal-unmark-transmitted term id)
++      (when-let* ((dims (terminal-parameter term 'kitty-graphics-virtual-dims)))
++        (remhash id dims)))))
++
+ (defun kitty-graphics--mpv-cleanup ()
+   "Clean up mpv state in the current buffer."
+   (when kitty-graphics--mpv-ipc-timer
+@@ -8097,6 +8267,16 @@
+            (kitty-graphics--blank-rect-string
+             kitty-graphics--mpv-last-row kitty-graphics--mpv-last-col cols rows)
+            kitty-graphics--mpv-terminal)))))
++  (if (and kitty-graphics--mpv-overlay
++           (overlay-get kitty-graphics--mpv-overlay 'kitty-graphics-playing))
++      (let ((ov kitty-graphics--mpv-overlay)
++            (term kitty-graphics--mpv-terminal))
++        (setq kitty-graphics--mpv-overlay nil
++              kitty-graphics--mpv-terminal nil
++              kitty-graphics--mpv-paused nil
++              kitty-graphics--mpv-auto-paused nil
++              kitty-graphics--mpv-vo nil)
++        (kitty-graphics--video-stop ov term))
+   (when kitty-graphics--mpv-overlay
+     ;; Drop the per-window placement records before deleting the
+     ;; overlay, mirroring image-overlay cleanup.
+@@ -8128,7 +8308,7 @@
+   (ignore-errors (send-string-to-terminal "\e[?25h" kitty-graphics--mpv-terminal))
+   (setq kitty-graphics--mpv-terminal nil)
+   (force-mode-line-update t)
+-  (when (fboundp 'redraw-display) (redraw-display)))
++  (when (fboundp 'redraw-display) (redraw-display))))
+ 
+ (defun kitty-graphics--mpv-vo-args (vo col row width-px height-px video-cols video-rows)
+   "Return the mpv argument list selecting and configuring video output VO.
+@@ -8171,22 +8351,35 @@
+               (format "--vo-sixel-reqcolors=%d" kitty-graphics-sixel-colors)))))))
+ 
+ ;;;###autoload
+-(defun kitty-graphics-play-video (file)
++(defun kitty-graphics-play-video (file &optional beg end)
+   "Play video FILE inline in the current buffer via mpv.
++Play it over the text from BEG to END, or else over lines inserted at point.
++Interactively, play the org link at point, or pause or resume it if it plays already.
+ Requires `kitty-graphics-enable-video' to be non-nil and mpv installed.
+ Plays through vo_kitty on the Kitty backend and vo_sixel on the
+ Sixel backend (mpv built with libsixel)."
+-  (interactive "fVideo file: ")
++  (interactive (or (kitty-graphics--video-link-at-point)
++                   (list (read-file-name "Video file: " nil nil t))))
++  (if (and beg kitty-graphics--mpv-overlay
++           (eql beg (overlay-start kitty-graphics--mpv-overlay)))
++      (kitty-graphics-toggle-video)
+   (unless kitty-graphics-enable-video
+     (user-error "Video playback disabled; set kitty-graphics-enable-video to t"))
+   (when-let* ((reason (kitty-graphics--mpv-unavailable-reason)))
+     (user-error "kitty-graphics: cannot play video: %s" reason))
+-  ;; Stop any existing video in this buffer
+-  (when kitty-graphics--mpv-process
+-    (kitty-graphics--mpv-cleanup))
++  (when (and beg (not (kitty-graphics--native-cells-p)))
++    (user-error "kitty-graphics: cannot play over text without placeholder cells"))
++  ;; Stop any existing video
++  (when-let* ((buf (kitty-graphics--mpv-buffer)))
++    (with-current-buffer buf
++      (kitty-graphics--mpv-cleanup)))
+   (let* ((file (expand-file-name file))
+          (vo (kitty-graphics--mpv-backend-vo))
+-         (geom (kitty-graphics--mpv-compute-geometry))
++         (still (and (kitty-graphics--native-cells-p)
++                     (kitty-graphics--video-still file beg end)))
++         (geom (if still
++                   (kitty-graphics--video-geometry still file)
++                 (kitty-graphics--mpv-compute-geometry)))
+          (col (nth 0 geom))
+          (row (nth 1 geom))
+          (width-px (nth 2 geom))
+@@ -8195,6 +8388,8 @@
+          (video-rows (nth 5 geom))
+          (socket (make-temp-name (expand-file-name "kitty-graphics-mpv-" temporary-file-directory)))
+          (socket-path (concat socket ".sock")))
++    (if still
++        (setq kitty-graphics--mpv-overlay still)
+     ;; Create overlay to reserve space
+     (let* ((start (point))
+            (inhibit-read-only t))
+@@ -8226,7 +8421,7 @@
+         (kitty-graphics--record-image-placement
+          kitty-graphics--mpv-overlay win row col 0 0 0)
+         (setq kitty-graphics--mpv-last-row row
+-              kitty-graphics--mpv-last-col col)))
++              kitty-graphics--mpv-last-col col))))
+     ;; Store socket path
+     (setq kitty-graphics--mpv-ipc-socket socket-path)
+     ;; Spawn mpv on a pty so its VO escape stream can be captured.
+@@ -8266,12 +8461,21 @@
+                          "--hwdec=auto-safe")
+                    (kitty-graphics--mpv-vo-args vo col row width-px height-px
+                                            video-cols video-rows)
++                   (when (equal (downcase (or (file-name-extension file) "")) "gif")
++                     (list "--loop-file=inf"))
++                   ;; mpv draws a frame ahead, over the one in shared memory, which takes a
++                   ;; few milliseconds to reach the terminal
++                   (when still
++                     (list "--video-timing-offset=0"))
+                    (list "--really-quiet"
+                          "--no-input-terminal"
+                          (format "--input-ipc-server=%s" socket-path)
+                          file))
+-                  :filter #'kitty-graphics--mpv-filter
++                  :filter (if still #'kitty-graphics--video-filter #'kitty-graphics--mpv-filter)
+                   :sentinel #'kitty-graphics--mpv-process-sentinel)))
++      (when still
++        (process-put proc 'kitty-graphics-overlay still)
++        (process-put proc 'kitty-graphics-image (kitty-graphics--alloc-id)))
+       (setq kitty-graphics--mpv-process proc)
+       (setq kitty-graphics--mpv-vo vo)
+       ;; Bind playback to the launching terminal: the filter forwards mpv's
+@@ -8280,7 +8484,7 @@
+       (process-put proc 'kitty-graphics-terminal kitty-graphics--mpv-terminal)
+       (kitty-graphics--log "mpv: started pid=%s file=%s" (process-id proc) file)
+       ;; Connect IPC after mpv creates the socket
+-      (kitty-graphics--mpv-ipc-connect socket-path (current-buffer)))))
++      (kitty-graphics--mpv-ipc-connect socket-path (current-buffer))))))
+ 
+ (define-obsolete-function-alias 'kitty-gfx-play-video 'kitty-graphics-play-video "1.3.0")
+ 
+@@ -8346,12 +8550,19 @@
+ 
+ (defun kitty-graphics--mpv-set-paused-mark (paused)
+   "Set the visible pause indicator on the mpv overlay.
+-PAUSED non-nil shows \" \\u23F8\" as a `before-string'; nil clears."
++PAUSED non-nil shows \" \\u23F8\" as a `before-string'; nil clears.
++Placeholder cells would move to the side of it: they get the badge of the still."
++  (if (and kitty-graphics--mpv-overlay
++           (overlay-get kitty-graphics--mpv-overlay 'kitty-graphics-playing))
++      (let* ((ov kitty-graphics--mpv-overlay)
++             (still (overlay-get ov 'kitty-graphics-still))
++             (id (overlay-get ov 'kitty-graphics-id)))
++        (kitty-graphics--video-show ov id (and (or paused (eql id (car still))) (cdr still))))
+   (when kitty-graphics--mpv-overlay
+     (overlay-put kitty-graphics--mpv-overlay
+                  'before-string
+                  (when paused
+-                   (propertize " \u23F8 " 'face 'mode-line-emphasis)))))
++                   (propertize " \u23F8 " 'face 'mode-line-emphasis))))))
+ 
+ (defun kitty-graphics-toggle-video ()
+   "Toggle pause/resume of inline video playback.

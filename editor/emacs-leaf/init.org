@@ -1731,6 +1731,7 @@ Images in the terminal: =org-mode=, =image-mode=, =doc-view=, =dirvish= and =eww
   (kitty-graphics-latex-embolden . 1)
   ;; The first frame
   (kitty-graphics-video-thumbnail-seek . "0")
+  (kitty-graphics-enable-video . t)
   :config
   ;; `image-mode' gives up on a terminal unless the setup runs before the file is visited
   (if (seq-some (lambda (file) (string-match-p (image-file-name-regexp) file)) toy/visited-args)
@@ -2005,7 +2006,7 @@ WebKit plays a file that a page links to, not one that it opens itself."
     (toy/unslice-image ov)))
 #+END_SRC
 
-Preview the images of an org file when it opens, and those of the links inserted later. The link that the cursor is on shows as text, as =org-appear= does for other links, unless a scroll brought the cursor there:
+Preview the images of an org file when it opens, and those of the links inserted later. The link that the cursor is on shows as text, as =org-appear= does for other links, unless a scroll brought the cursor there or its video plays:
 
 #+BEGIN_SRC elisp
 (defun toy/org-preview-images ()
@@ -2093,7 +2094,8 @@ Text in place of an image moves the lines below it."
                       toy/org-text-links)))
   (unless (toy/scrolling-p)
     (when-let* ((ov (seq-find (lambda (ov)
-                                (or (overlay-get ov 'kitty-graphics)
+                                (or (and (overlay-get ov 'kitty-graphics)
+                                         (not (overlay-get ov 'kitty-graphics-playing)))
                                     (overlay-get ov 'org-image-overlay)))
                               (overlays-at (point))))
                 (link (save-match-data
@@ -5428,7 +5430,11 @@ Add the followings to the org file header:
     "zR" #'org-fold-show-all
     ;; close/open
     "zC" #'org-fold-hide-sublevels
-    "zO" #'org-fold-show-subtree))
+    "zO" #'org-fold-show-subtree)
+
+  ;; play or pause the video at point
+  (evil-define-key 'normal org-mode-map
+    " op" #'kitty-graphics-play-video))
 
 (toy/evil-bind-outline-levels 'org 'org-mode-map)
 #+END_SRC
