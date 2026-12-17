@@ -25,7 +25,7 @@ first 24 bytes, so read it there and ask ImageMagick for other formats only.
  (defun kitty-graphics--image-pixel-size (file)
    "Return (WIDTH . HEIGHT) in pixels for image FILE, or nil."
 +  ;; perf: magick takes ~50ms to start, which each image placed waited for
-+  (or (kitty-graphics--png-pixel-size file)
++  (or (kitty-graphics--png-pixel-size (or (kitty-graphics--png-cache-get file) file))
 +      (kitty-graphics--identify-pixel-size file)))
 +
 +(defun kitty-graphics--identify-pixel-size (file)

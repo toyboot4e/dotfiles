@@ -38,7 +38,8 @@ function png(width: number, height: number): Buffer {
 
 writeFileSync(join(tmp, "img.png"), png(160, 96));
 const org = join(tmp, "notes.org");
-writeFileSync(org, `[[./img.png]]\n${Array.from({ length: 60 }, (_, i) => `line ${i}`).join("\n")}\n`);
+// The cursor starts on the first line, and an image that it is on shows as text
+writeFileSync(org, `first\n[[./img.png]]\n${Array.from({ length: 60 }, (_, i) => `line ${i}`).join("\n")}\n`);
 
 // Unicode placeholders encode the image id in the color, which tmux must pass on as it is
 const conf = join(tmp, "tmux.conf");
@@ -151,9 +152,9 @@ check(
   JSON.stringify(rows.map((r) => [r.row, rowOf(r.marks[0])])),
 );
 
-inWindow("(progn (set-window-start nil (point-min)) (goto-char (point-min)) (scroll-up 1) (redisplay t))");
-// The image starts the window, below the tab line
-const top = rows[0]?.row;
+inWindow("(progn (goto-char (point-min)) (forward-line 1) (set-window-start nil (point)) (scroll-up 1) (redisplay t))");
+// The image starts the window, below the tab line, where the first line was
+const top = rows[0]?.row - 1;
 const scrolled = await until(() => {
   const now = imageRows();
   return now && now[0].row === top && rowOf(now[0].marks[0]) === 1 ? now : undefined;

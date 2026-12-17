@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
-// Checks that an image link put into an org buffer shows its image: pasted, typed once the cursor
-// is off it, and back at the place it was deleted from. Run after `just tangle`.
+// Checks that an image link put into an org buffer shows its image once the cursor is off it:
+// pasted, typed, and back at the place it was deleted from; and that the cursor turns the image
+// back into text, but for a scroll. Run after `just tangle`.
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -68,22 +69,35 @@ await Bun.sleep(1_000);
 
 const lines: string[] = [];
 const check = (name: string, ok: boolean) => lines.push(ok ? `PASS ${name}` : `FAIL ${name}: previews ${JSON.stringify(previews())} in ${evaluate('(with-current-buffer "notes.org" (buffer-substring-no-properties (point-min) (point-max)))')}`);
+const text = async () => (await Bun.sleep(1_000), previews() === "");
+// Keep off the clipboard of whoever runs this
+evaluate("(setq interprogram-cut-function nil interprogram-paste-function nil)");
 evaluate(`(kill-new "${link}")`);
 await keys("g", "g", "j", "p");
-check("a pasted link shows its image", await shows(link));
-await keys("d", "d");
-check("a deleted link takes its preview along", await shows(""));
-await keys("P");
+check("a pasted link is text under the cursor", await text());
+await keys("k");
+check("a pasted link shows its image once the cursor is off it", await shows(link));
+await keys("j");
+check("an image turns into text when the cursor enters it", await text());
+await keys("j");
+check("it turns back into an image when the cursor leaves it", await shows(link));
+await keys("k", "d", "d");
+check("a deleted link takes its preview along", await text());
+await keys("P", "j");
 check("a link pasted where one was deleted shows its image", await shows(link));
-await keys("d", "d", "u");
+await keys("k", "d", "d", "u", "G");
 check("a link that undo brings back shows its image", await shows(link));
+// A motion that passes for a scroll command, as the buffer is too short to scroll
+evaluate("(progn (setq scroll-preserve-screen-position nil) (put 'evil-goto-line 'scroll-command t) t)");
+await keys("2", "G");
+evaluate("(put 'evil-goto-line 'scroll-command nil)");
+await Bun.sleep(500);
+check("a scroll onto an image leaves it", await shows(link));
+await keys("l");
+check("the next command on it shows the text", await text());
 await keys("d", "d", "G", "o", link, "Left", "Left");
-// Typed to its end, the link was shown at once
-check("a typed link shows its image", await shows(link));
-await keys("Escape", "d", "d", "o", "[[./img.pn]]", "Left", "Left", "g");
-await Bun.sleep(1_000);
-check("a link being typed stays text", previews() === "");
-await keys("Escape");
+check("a link being typed stays text", await text());
+await keys("Escape", "k");
 check("it shows its image after that", await shows(link));
 const errors = evaluate(`(with-current-buffer "*Messages*" (string-join (seq-filter (lambda (l) (string-match-p "Error\\|signaled" l)) (string-lines (buffer-string))) "; "))`);
 lines.push(errors === '""' ? "PASS no error" : `FAIL no error: ${errors}`);

@@ -1723,13 +1723,14 @@ Images in the terminal: =org-mode=, =image-mode=, =doc-view=, =dirvish= and =eww
     (toy/defer (kitty-graphics-setup))))
 #+END_SRC
 
-Preview the images of an org file when it opens, and those of the links inserted later:
+Preview the images of an org file when it opens, and those of the links inserted later. The link that the cursor is on shows as text, as =org-appear= does for other links, unless a scroll brought the cursor there:
 
 #+BEGIN_SRC elisp
 (defun toy/org-preview-images ()
   "Preview the images that the current buffer links to, once it is drawn, and as links come."
   (when buffer-file-name
     (add-hook 'after-change-functions #'toy/org-preview-after-change nil t)
+    (add-hook 'post-command-hook #'toy/org-preview-post-command nil t)
     (run-at-time 0 nil #'toy/org-preview-images-in (current-buffer))))
 
 (defun toy/org-preview-images-in (buffer)
@@ -1751,6 +1752,17 @@ Preview the images of an org file when it opens, and those of the links inserted
             (push link links))))
       (nreverse links))))
 
+(defvar-local toy/org-text-links nil
+  "The links to images that show as text until the cursor is off them, as pairs of markers.")
+
+(defun toy/org-on-link-p (link)
+  (and (<= (car link) (point)) (< (point) (cdr link))))
+
+(defun toy/org-keep-link-text (link)
+  "Show LINK, a pair of markers, as text until the cursor is off it."
+  (unless (seq-some (lambda (other) (= (car other) (car link))) toy/org-text-links)
+    (push link toy/org-text-links)))
+
 (defun toy/org-preview-image-link (link)
   "Preview the image of LINK, a pair of markers, once Emacs has no input to handle."
   ;; perf: queue each image on its own, since one takes ~70ms and input goes first
@@ -1759,11 +1771,10 @@ Preview the images of an org file when it opens, and those of the links inserted
      (when-let* ((buffer (marker-buffer (car link))))
        (when (or (display-graphic-p) (bound-and-true-p kitty-graphics-mode))
          (with-current-buffer buffer
-           (org-link-preview-region nil nil (car link) (cdr link))))))
+           (if (toy/org-on-link-p link)
+               (toy/org-keep-link-text link)
+             (org-link-preview-region nil nil (car link) (cdr link)))))))
    'queue))
-
-(defvar-local toy/org-inserted-links nil
-  "The inserted links to images that wait for their preview, each as a pair of markers.")
 
 (declare-function kitty-graphics--remove-overlay "kitty-graphics")
 (defun toy/org-preview-after-change (beg end _length)
@@ -1777,21 +1788,33 @@ Preview the images of an org file when it opens, and those of the links inserted
     (when (< beg end)
       (dolist (link (toy/org-image-links (save-excursion (goto-char beg) (line-beginning-position))
                                          (save-excursion (goto-char end) (line-end-position))))
-        (when (and (< (car link) end) (> (cdr link) beg)
-                   (not (seq-some (lambda (other) (= (car other) (car link)))
-                                  toy/org-inserted-links)))
-          (push link toy/org-inserted-links)
-          (add-hook 'post-command-hook #'toy/org-preview-inserted-links nil t))))))
+        (when (and (< (car link) end) (> (cdr link) beg))
+          (toy/org-keep-link-text link))))))
 
-(defun toy/org-preview-inserted-links ()
-  "Preview the inserted links, but for one that is still being typed."
-  (setq toy/org-inserted-links
-        (seq-filter (lambda (link)
-                      (or (and (evil-insert-state-p) (<= (car link) (point)) (< (point) (cdr link)))
-                          (ignore (toy/org-preview-image-link link))))
-                    toy/org-inserted-links))
-  (unless toy/org-inserted-links
-    (remove-hook 'post-command-hook #'toy/org-preview-inserted-links t)))
+(defun toy/org-preview-post-command ()
+  "Show the link to an image at point as text, and the image of one that point left."
+  (when toy/org-text-links
+    (setq toy/org-text-links
+          (seq-filter (lambda (link)
+                        (or (toy/org-on-link-p link)
+                            (ignore (toy/org-preview-image-link link))))
+                      toy/org-text-links)))
+  ;; Text in place of an image moves the lines below it: not while scrolling past
+  (unless (and (symbolp real-this-command) (get real-this-command 'scroll-command))
+    (when-let* ((ov (seq-find (lambda (ov)
+                                (or (overlay-get ov 'kitty-graphics)
+                                    (overlay-get ov 'org-image-overlay)))
+                              (overlays-at (point))))
+                (link (save-match-data
+                        (car (toy/org-image-links (overlay-start ov) (overlay-end ov)))))
+                ((toy/org-on-link-p link)))
+      (if (overlay-get ov 'kitty-graphics)
+          (kitty-graphics-remove-images (car link) (cdr link))
+        (org-link-preview-clear (car link) (cdr link)))
+      ;; A window may start at any row of the image
+      (when (< (car link) (window-start) (cdr link))
+        (set-window-start nil (save-excursion (goto-char (car link)) (line-beginning-position)) t))
+      (toy/org-keep-link-text link))))
 
 (add-hook 'org-mode-hook #'toy/org-preview-images)
 #+END_SRC
