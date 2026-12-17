@@ -3065,13 +3065,6 @@ is centered, under a titled rule and above a blank line."
   (toy/magit-frame))
 #+END_SRC
 
-*** Forge
-
-#+BEGIN_SRC elisp
-(leaf forge
-  :doc "Use GitHub on Emacs")
-#+END_SRC
-
 *** Difftastic
 
 FIXME: Not working under Evil
@@ -3097,6 +3090,78 @@ FIXME: Not working under Evil
 
 #+BEGIN_SRC elisp
 (leaf ghq)
+#+END_SRC
+
+** Forge
+
+GitHub issues and pull requests, cached in a local database and pulled incrementally.
+
+The database and unsent drafts live under =$XDG_DATA_HOME/forge/=, not in no-littering's =var/=, so that cleaning this repository (=git clean -x=) or wiping =var/= doesn't lose them.
+
+#+BEGIN_SRC elisp
+(leaf forge
+  :doc "Use GitHub on Emacs"
+  :defer-config
+  (require 'xdg)
+  (setopt forge-database-file (expand-file-name "forge/database.sqlite" (xdg-data-home))
+          forge-post-directory (expand-file-name "forge/posts/" (xdg-data-home))))
+#+END_SRC
+
+*** Token from =gh=
+
+Ghub, Forge's API client, reads its token from auth-source. When there is none, it takes the one =gh= is logged in with.
+
+#+BEGIN_SRC elisp
+(defvar toy/gh-tokens (make-hash-table :test #'equal))
+
+(define-advice ghub--token (:around (fn host username package &optional nocreate forge) toy/gh)
+  (or (funcall fn host username package t forge)
+      (and (memq forge '(nil github))
+           (with-memoization (gethash host toy/gh-tokens)
+             (with-temp-buffer
+               (and (eq 0 (call-process "gh" nil '(t nil) nil "auth" "token" "--hostname"
+                                        (string-remove-prefix "api." host)))
+                    (string-trim (buffer-string))))))
+      (funcall fn host username package nocreate forge)))
+#+END_SRC
+
+*** Topics of the current repository
+
+=SPC g i= and =SPC g p= list the issues and pull requests of the repository at hand, with no prompt. A repository new to Forge is added first, pulling only recent topics: pulling all topics of a big repository takes about a minute.
+
+#+BEGIN_SRC elisp
+(defvar toy/forge-initial-pull-days 90)
+
+(defun toy/forge-list (type)
+  "List the current repository's topics of TYPE, adding the repository to Forge first.
+A known repository is listed from the database right away and pulled in the background."
+  (require 'forge)
+  (let ((dir (or (magit-toplevel) (user-error "Not inside a Git repository"))))
+    (cl-flet ((show (repo)
+                (let ((default-directory dir))
+                  (forge-topics-setup-buffer repo nil :type type))))
+      (if-let* ((repo (forge-get-repository :tracked?)))
+          (with-current-buffer (show repo)
+            (forge--pull repo))
+        (let* ((repo (or (forge-get-repository :valid?)
+                         (user-error "No forge repository for %s" dir)))
+               (repo (forge-get-repository repo nil :insert!)))
+          (forge--pull repo #'show
+                       (format-time-string
+                        "%F" (time-subtract nil (days-to-time toy/forge-initial-pull-days)))))))))
+
+(defun toy/forge-issues ()
+  (interactive)
+  (toy/forge-list 'issue))
+
+(defun toy/forge-pullreqs ()
+  (interactive)
+  (toy/forge-list 'pullreq))
+
+(with-eval-after-load 'evil
+  (evil-define-key 'normal 'toy/global-mode-map
+    " gi" #'toy/forge-issues
+    " gp" #'toy/forge-pullreqs))
 #+END_SRC
 
 ** lsp-mode
