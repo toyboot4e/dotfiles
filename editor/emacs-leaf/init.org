@@ -3176,7 +3176,7 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
 
 *** Mermaid
 
-Show the =mermaid= blocks of Markdown and org files as the images that =mmdc= renders, in the terminal too, and the code of the block that the cursor enters, as =org-fragtog= does for LaTeX. Saving renders the new blocks. An org block with =:file= is left to =ob-mermaid=, whose result shows as an image.
+Show the =mermaid= blocks of Markdown and org files as the images that =mmdc= renders, in the terminal too, and the code of the block that the cursor enters, as =org-fragtog= does for LaTeX. A new or edited block renders once the cursor is off it. An org block with =:file= is left to =ob-mermaid=, whose result shows as an image.
 
 #+BEGIN_SRC elisp
 (declare-function kitty-graphics-display-image "kitty-graphics")
@@ -3305,7 +3305,49 @@ wide."
                       (setq toy/mermaid--revealed beg)
                     (toy/mermaid--show beg end png))))))))))))
 
+(defvar-local toy/mermaid--changed nil
+  "The text changed since the last command, as a pair of markers, or nil.")
+
+(defun toy/mermaid--after-change (beg end _length)
+  ;; The preview of a deleted block stays as an empty overlay, and would pass for the preview
+  ;; of a block inserted there
+  (dolist (ov (toy/mermaid--overlays beg end))
+    (when (= (overlay-start ov) (overlay-end ov))
+      (toy/mermaid--remove ov)))
+  (if toy/mermaid--changed
+      (progn
+        (set-marker (car toy/mermaid--changed) (min beg (car toy/mermaid--changed)))
+        (set-marker (cdr toy/mermaid--changed) (max end (cdr toy/mermaid--changed))))
+    (setq toy/mermaid--changed (cons (copy-marker beg) (copy-marker end)))))
+
+(defun toy/mermaid--preview-changed (beg end)
+  "Preview the blocks that the text between BEG and END is part of, but the one at point.
+That one waits until the cursor leaves it, so that mmdc does not run for each key."
+  (let ((here (point))
+        (case-fold-search t))
+    (save-excursion
+      (goto-char beg)
+      (end-of-line)
+      ;; The block may start above. perf: find its first line by a word rather than by the regexp
+      (let ((above (save-excursion
+                     (and (search-backward "mermaid" nil t) (line-beginning-position)))))
+        (goto-char (if (and above (>= (or (car (toy/mermaid--block-at above)) 0) beg))
+                       above
+                     (line-beginning-position))))
+      (while (search-forward "mermaid" (save-excursion (goto-char end) (line-end-position)) t)
+        (let* ((start (line-beginning-position))
+               (stop (car (toy/mermaid--block-at start))))
+          (cond
+           ((null stop))
+           ((<= start here stop) (setq toy/mermaid--revealed (copy-marker start)))
+           (t (toy/mermaid-preview start (1+ start))))
+          (goto-char (max (point) (or stop 0))))))))
+
 (defun toy/mermaid--post-command ()
+  (when toy/mermaid--changed
+    (pcase-let ((`(,beg . ,end) toy/mermaid--changed))
+      (setq toy/mermaid--changed nil)
+      (save-match-data (toy/mermaid--preview-changed beg end))))
   (when-let* ((beg toy/mermaid--revealed)
               ((not (when-let* ((end (car (toy/mermaid--block-at beg))))
                       (<= beg (point) end)))))
@@ -3323,9 +3365,11 @@ wide."
   (if toy/mermaid-mode
       (progn
         (add-hook 'post-command-hook #'toy/mermaid--post-command nil t)
+        (add-hook 'after-change-functions #'toy/mermaid--after-change nil t)
         (add-hook 'after-save-hook #'toy/mermaid-preview nil t)
         (toy/mermaid-preview))
     (remove-hook 'post-command-hook #'toy/mermaid--post-command t)
+    (remove-hook 'after-change-functions #'toy/mermaid--after-change t)
     (remove-hook 'after-save-hook #'toy/mermaid-preview t)
     (setq toy/mermaid--revealed nil)
     (mapc #'toy/mermaid--remove (toy/mermaid--overlays (point-min) (point-max)))))

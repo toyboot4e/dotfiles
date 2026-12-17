@@ -105,6 +105,24 @@ evaluate("(put 'evil-goto-line 'scroll-command nil)");
 await keys("l");
 check("the next command on it shows the code", diagrams() === "0", `${diagrams()} images`);
 
+// New blocks: pasted below the first one, and typed
+const blocks = async (count: string) => (await until(() => (diagrams() === count ? true : undefined), 60_000)) === true;
+evaluate("(setq interprogram-cut-function nil interprogram-paste-function nil)");
+evaluate(`(kill-new "\\n\`\`\`mermaid\\ngraph LR\\n  P --> ${node}\\n\`\`\`\\n\\nend\\n")`);
+await keys("G", "p", "g", "g");
+check("a pasted block shows as an image", await blocks("2"), `${diagrams()} images`);
+await keys("u");
+check("undoing that takes the image along", await blocks("1"), `${diagrams()} images`);
+// Else Enter accepts a completion
+evaluate('(with-current-buffer "notes.md" (corfu-mode -1))');
+await keys("G", "o");
+for (const line of ["```mermaid", "graph LR", `T --> ${node}`, "```"]) {
+  Bun.spawnSync([...tmux, "send-keys", "-l", line]);
+  await keys("Enter");
+}
+check("a typed block shows as an image once the cursor is off it", await blocks("2"), `${diagrams()} images in ${evaluate('(with-current-buffer "notes.md" (buffer-substring-no-properties (point-min) (point-max)))')}`);
+await keys("Escape");
+
 const ran = evaluate(`(with-current-buffer (find-file-noselect ${JSON.stringify(join(cwd, "notes.org"))})
   (goto-char (point-min)) (search-forward "${node}")
   (let ((org-confirm-babel-evaluate nil))
