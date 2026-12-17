@@ -1738,6 +1738,88 @@ Images in the terminal: =org-mode=, =image-mode=, =doc-view=, =dirvish= and =eww
     (toy/defer (kitty-graphics-setup))))
 #+END_SRC
 
+Show a tall image of a GUI frame as rows, as =kitty-graphics= does on the terminal. Emacs scrolls by lines, so it jumps over an image that is a single one. The package =org-sliced-images= adds lines to the file for this, and hooks into functions that org 9.8 no longer uses:
+
+#+BEGIN_SRC elisp
+(defun toy/unslice-image (ov)
+  (mapc #'delete-overlay (overlay-get ov 'toy/slices))
+  (overlay-put ov 'toy/slices nil))
+
+(defun toy/slice-image (ov)
+  "Show the image that OV displays as rows of about the height of a line.
+Each row takes two characters of the text under it, its own and one for the newline, since a
+window can only start at a character. The rows are higher when the text is too short for that."
+  (toy/unslice-image ov)
+  (let* ((image (overlay-get ov 'display))
+         (beg (overlay-start ov))
+         (end (overlay-end ov))
+         (line (default-font-height))
+         ;; Whole lines, as a row lower than one would leave a gap above it
+         (height (* line (/ (cdr (image-size image t)) line)))
+         (rows (min (/ height line) (/ (1+ (- end beg)) 2)))
+         (newline (propertize "\n" 'line-height t 'face 'default))
+         (column (save-excursion (goto-char beg) (current-column)))
+         (indent (cond
+                  ;; Org aligns an image with it
+                  ((overlay-get ov 'before-string))
+                  ((> column 0)
+                   (propertize " " 'face 'default 'display `(space :align-to ,column)))))
+         slices)
+    (when (> rows 1)
+      (dolist (property '(:width :max-width :max-height))
+        (setf (image-property image property) nil))
+      (setf (image-property image :scale) 1
+            (image-property image :height) height
+            ;; Else the row is higher than the slice
+            (image-property image :ascent) 'center)
+      (dotimes (row rows)
+        (let* ((top (/ (* row height) rows))
+               (bottom (/ (* (1+ row) height) rows))
+               (pos (+ beg (* 2 row)))
+               (last (= row (1- rows)))
+               (slice (make-overlay pos (if last end (1+ pos)))))
+          (overlay-put slice 'display (list (list 'slice 0 top 1.0 (- bottom top)) image))
+          (when (> row 0)
+            (overlay-put slice 'before-string indent))
+          (push slice slices)
+          (unless last
+            (let ((slice (make-overlay (1+ pos) (+ 2 pos))))
+              (overlay-put slice 'display newline)
+              (overlay-put slice 'toy/slice-newline t)
+              (push slice slices)))))
+      (dolist (slice slices)
+        (overlay-put slice 'priority 1)
+        ;; Not that of a code block, which extends to the edge
+        (overlay-put slice 'face 'default)
+        (overlay-put slice 'evaporate t))
+      (overlay-put ov 'toy/slices slices)
+      (add-hook 'window-scroll-functions #'toy/skip-slice-newline nil t)
+      (add-hook 'post-command-hook #'toy/skip-slice-newline-at-point -60 t))))
+
+;; Emacs takes the newline that a row follows for the start of the row
+(defun toy/skip-slice-newline (window start)
+  "Start WINDOW at the row after START when that is a newline, which shows as an empty line."
+  (when (get-char-property start 'toy/slice-newline)
+    (set-window-start window (1+ start) t)))
+
+(defun toy/skip-slice-newline-at-point ()
+  "Put point on the row that a scroll brought it to, rather than at the end of the one before:
+in the scroll margin, that undoes the scroll."
+  (when (toy/scrolling-p)
+    (toy/skip-slice-newline nil (window-start))
+    (when (get-char-property (point) 'toy/slice-newline)
+      (forward-char))))
+
+(define-advice org-link-preview-file (:after (ov &rest _) toy/slice)
+  (when (and (display-graphic-p) (imagep (overlay-get ov 'display)))
+    (toy/slice-image ov)))
+(define-advice org-link-preview-clear (:before (&optional beg end) toy/unslice)
+  (mapc #'toy/unslice-image (overlays-in (or beg (point-min)) (or end (point-max)))))
+(define-advice org-link-preview--remove-overlay (:before (ov after &rest _) toy/unslice)
+  (when (and ov after)
+    (toy/unslice-image ov)))
+#+END_SRC
+
 Preview the images of an org file when it opens, and those of the links inserted later. The link that the cursor is on shows as text, as =org-appear= does for other links, unless a scroll brought the cursor there:
 
 #+BEGIN_SRC elisp
@@ -3271,13 +3353,15 @@ wide."
 (defun toy/mermaid--remove (ov)
   (if (overlay-get ov 'kitty-graphics)
       (kitty-graphics-remove-images (overlay-start ov) (overlay-end ov))
+    (toy/unslice-image ov)
     (delete-overlay ov)))
 
 (defun toy/mermaid--show (beg end png)
   (if (display-graphic-p)
       (let ((ov (make-overlay beg end)))
         (overlay-put ov 'display (create-image png nil nil :max-width (window-body-width nil t)))
-        (overlay-put ov 'toy/mermaid t))
+        (overlay-put ov 'toy/mermaid t)
+        (toy/slice-image ov))
     (let ((win (get-buffer-window nil t)))
       (kitty-graphics-display-image
        png beg end
@@ -5355,13 +5439,6 @@ Add the followings to the org file header:
   ;; :custom (org-ai-default-chat-model . "gpt-5")
   :defer-config
   (org-ai-global-mode))
-#+END_SRC
-
-** org-sliced-images
-
-#+BEGIN_SRC elisp
-(leaf org-sliced-images
-  :hook (org-mode-hook . org-sliced-images-mode))
 #+END_SRC
 
 ** Misc
