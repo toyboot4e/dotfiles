@@ -68,7 +68,7 @@ for (let i = 0; i < 150 && evaluate("(bound-and-true-p kitty-graphics-mode)") !=
 await Bun.sleep(1_000);
 
 const lines: string[] = [];
-const check = (name: string, ok: boolean) => lines.push(ok ? `PASS ${name}` : `FAIL ${name}: previews ${JSON.stringify(previews())} in ${evaluate('(with-current-buffer "notes.org" (buffer-substring-no-properties (point-min) (point-max)))')}`);
+const check = (name: string, ok: boolean, detail = "") => lines.push(ok ? `PASS ${name}` : `FAIL ${name}: ${detail} previews ${JSON.stringify(previews())} in ${evaluate('(with-current-buffer "notes.org" (buffer-substring-no-properties (point-min) (point-max)))')}`);
 const text = async () => (await Bun.sleep(1_000), previews() === "");
 // Keep off the clipboard of whoever runs this
 evaluate("(setq interprogram-cut-function nil interprogram-paste-function nil)");
@@ -112,6 +112,16 @@ await keys("d", "d");
 check("deleted LaTeX takes its previews along", await fragments(""));
 await keys("u", "G");
 check("the LaTeX that undo brings back shows as images", await fragments(latex));
+await keys("g", "g");
+evaluate(`(with-selected-window (get-buffer-window "notes.org" t) (goto-char (point-min)) (search-forward "an $") (beginning-of-line) (put 'evil-find-char 'scroll-command t))`);
+await keys("f", "$");
+evaluate("(put 'evil-find-char 'scroll-command nil)");
+await Bun.sleep(500);
+check("a scroll onto LaTeX leaves its image", await fragments(latex));
+await keys("l");
+check("the next command on it shows the LaTeX", await fragments("\\\\(y_1\\\\)"));
+const onLatex = evaluate(`(with-current-buffer "notes.org" (buffer-substring-no-properties (line-beginning-position) (point)))`);
+check("and leaves the cursor where it moved", onLatex.endsWith('an $"'), onLatex);
 const errors = evaluate(`(with-current-buffer "*Messages*" (string-join (seq-filter (lambda (l) (string-match-p "Error\\|signaled" l)) (string-lines (buffer-string))) "; "))`);
 lines.push(errors === '""' ? "PASS no error" : `FAIL no error: ${errors}`);
 report(lines);

@@ -90,6 +90,21 @@ const shown = await until(
 );
 check("the Mermaid block of a Markdown file shows as an image", shown !== undefined, messages());
 
+const keys = async (...names: string[]) => {
+  for (const name of names) {
+    Bun.spawnSync([...tmux, "send-keys", name]);
+    await Bun.sleep(500);
+  }
+};
+const diagrams = () => evaluate(`(with-current-buffer "notes.md" (length (seq-filter (lambda (o) (overlay-get o 'toy/mermaid)) (overlays-in (point-min) (point-max)))))`);
+// A motion that passes for a scroll command, as the buffer is too short to scroll
+evaluate("(progn (setq scroll-preserve-screen-position nil) (put 'evil-goto-line 'scroll-command t))");
+await keys("4", "G");
+check("a scroll onto a diagram leaves its image", diagrams() === "1", `${diagrams()} images`);
+evaluate("(put 'evil-goto-line 'scroll-command nil)");
+await keys("l");
+check("the next command on it shows the code", diagrams() === "0", `${diagrams()} images`);
+
 const ran = evaluate(`(with-current-buffer (find-file-noselect ${JSON.stringify(join(cwd, "notes.org"))})
   (goto-char (point-min)) (search-forward "${node}")
   (let ((org-confirm-babel-evaluate nil))

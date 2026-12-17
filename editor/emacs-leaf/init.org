@@ -1752,6 +1752,11 @@ Preview the images of an org file when it opens, and those of the links inserted
             (push link links))))
       (nreverse links))))
 
+(defun toy/scrolling-p ()
+  "Return non-nil after a scroll command, which leaves the image it brings the cursor to.
+Text in place of an image moves the lines below it."
+  (and (symbolp real-this-command) (get real-this-command 'scroll-command)))
+
 (defvar-local toy/org-text-links nil
   "The links to images that show as text until the cursor is off them, as pairs of markers.")
 
@@ -1799,8 +1804,7 @@ Preview the images of an org file when it opens, and those of the links inserted
                         (or (toy/org-on-link-p link)
                             (ignore (toy/org-preview-image-link link))))
                       toy/org-text-links)))
-  ;; Text in place of an image moves the lines below it: not while scrolling past
-  (unless (and (symbolp real-this-command) (get real-this-command 'scroll-command))
+  (unless (toy/scrolling-p)
     (when-let* ((ov (seq-find (lambda (ov)
                                 (or (overlay-get ov 'kitty-graphics)
                                     (overlay-get ov 'org-image-overlay)))
@@ -3307,10 +3311,11 @@ wide."
                       (<= beg (point) end)))))
     (setq toy/mermaid--revealed nil)
     (toy/mermaid-preview beg (1+ beg)))
-  (dolist (ov (toy/mermaid--overlays (line-beginning-position) (1+ (line-end-position))))
-    (when (<= (overlay-start ov) (point) (overlay-end ov))
-      (setq toy/mermaid--revealed (copy-marker (overlay-start ov)))
-      (toy/mermaid--remove ov))))
+  (unless (toy/scrolling-p)
+    (dolist (ov (toy/mermaid--overlays (line-beginning-position) (1+ (line-end-position))))
+      (when (<= (overlay-start ov) (point) (overlay-end ov))
+        (setq toy/mermaid--revealed (copy-marker (overlay-start ov)))
+        (toy/mermaid--remove ov)))))
 
 (define-minor-mode toy/mermaid-mode
   "Show the Mermaid blocks of the buffer as images, but the one at point."
@@ -4962,6 +4967,12 @@ Add the followings to the org file header:
                                        (= (overlay-end ov) (point))))
                                 (overlays-in (1- (point)) (point)))))
         (goto-char (overlay-start ov)))))
+  (defvar org-fragtog--prev-point)
+  (define-advice org-fragtog--post-cmd (:before-while () toy/not-scrolling)
+    (or (not (toy/scrolling-p))
+        ;; Else the next command would take the cursor for one that came from before the scroll,
+        ;; and move it to the nearer end of the fragment
+        (setq org-fragtog--prev-point nil)))
   ;; `org-fragtog' previews a fragment that the cursor leaves, so not those of pasted text
   (defvar-local toy/org-inserted-latex nil
     "The inserted texts whose LaTeX fragments wait for their preview, as pairs of markers.")
