@@ -1,0 +1,35 @@
+kitty-graphics: read the size of a PNG from its header
+
+Each image placed waited for ImageMagick to report its size, ~50ms to start magick: previewing
+a file with a few images held up input a quarter of a second. A PNG has its size in its
+first 24 bytes, so read it there and ask ImageMagick for other formats only.
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -4382,9 +4382,27 @@
+           (kitty-graphics--log "read-file-base64: done b64-len=%d" (length result))
+           (kitty-graphics--base64-cache-store file mtime result)
+           result)))))
++
++(defun kitty-graphics--png-pixel-size (file)
++  "Return (WIDTH . HEIGHT) of FILE from its PNG header, or nil when FILE is no PNG."
++  (with-temp-buffer
++    (set-buffer-multibyte nil)
++    (ignore-errors (insert-file-contents-literally file nil 0 24))
++    (when (and (= (buffer-size) 24)
++               (string= (buffer-substring 1 9) "\211PNG\r\n\032\n")
++               (string= (buffer-substring 13 17) "IHDR"))
++      (cl-flet ((u32 (at) (let ((n 0))
++                            (dotimes (i 4 n) (setq n (+ (* n 256) (char-after (+ at i))))))))
++        (cons (u32 17) (u32 21))))))
+ 
+ (defun kitty-graphics--image-pixel-size (file)
+   "Return (WIDTH . HEIGHT) in pixels for image FILE, or nil."
++  ;; perf: magick takes ~50ms to start, which each image placed waited for
++  (or (kitty-graphics--png-pixel-size file)
++      (kitty-graphics--identify-pixel-size file)))
++
++(defun kitty-graphics--identify-pixel-size (file)
++  "Return (WIDTH . HEIGHT) in pixels for image FILE by ImageMagick, or nil."
+   (let ((identify (or (executable-find "magick")
+                       (executable-find "identify"))))
+     (when identify
