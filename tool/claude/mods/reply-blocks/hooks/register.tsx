@@ -29,20 +29,6 @@ function copyButton($: EngineInterface, { Button }: Elements, key: string, sourc
   )
 }
 
-/** The block with a copy button at its right edge, on the empty line at its top. */
-function withCopyAbove($: EngineInterface, elements: Elements, key: string, block: RenderElement, source: string): RenderElement {
-  const { Box } = elements
-  return (
-    // As wide as the block, not the reply, so the button stays by a narrow one.
-    <Box key={key} flexDirection="column" alignSelf="flex-start">
-      {block}
-      <Box position="absolute" top={0} right={0}>
-        {copyButton($, elements, key, source)}
-      </Box>
-    </Box>
-  )
-}
-
 /** The block with a copy button beside its first line, as prose may sit right above it. */
 function withCopyBeside($: EngineInterface, elements: Elements, key: string, block: RenderElement, source: string): RenderElement {
   const { Box } = elements
@@ -85,16 +71,17 @@ export const register: Register = on => {
     for (const [i, block] of blocks.entries()) {
       const isFirstOfReply = e.props.isFirstOfReply && i === 0
       if (block.kind !== 'prose') {
-        const bulleted = (
+        drawn.push(
           <Box key={`b${i}`} marginTop={1}>
             <Box width={INDENT} flexShrink={0}>
               <Text>{isFirstOfReply ? bullet : ' '}</Text>
             </Box>
-            {block.kind === 'alert' ? drawAlert(elements, block.alert, block.text) : <Markdown text={block.text} />}
-          </Box>
+            {block.kind === 'alert'
+              ? drawAlert(elements, block.alert, block.text)
+              : // `next` would draw a table across the whole reply, leaving no room beside it.
+                withCopyBeside($, elements, `b${i}`, <Markdown text={block.text} />, block.text)}
+          </Box>,
         )
-        // A table drawn by `next` spans the reply, which would put its button at the far right.
-        drawn.push(block.kind === 'table' ? withCopyAbove($, elements, `b${i}`, bulleted, block.text) : bulleted)
         continue
       }
       // Claude Code draws each piece as a reply of its own, so its fences still reach `CodeBlock`.
