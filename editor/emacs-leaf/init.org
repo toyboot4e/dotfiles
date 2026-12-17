@@ -3086,7 +3086,10 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
 #+BEGIN_SRC elisp
 (leaf treesit
   :ensure nil
-  :custom (treesit-font-lock-level . 4)
+  :custom
+  (treesit-font-lock-level . 4)
+  ;; Nix has the grammars
+  (treesit-auto-install-grammar . 'never)
   :init
   ;; Leave out `rust-ts-mode', which `rust-mode' derives from, and `php-ts-mode', which skips
   ;; the `php-mode' setup
