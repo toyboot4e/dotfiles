@@ -3503,7 +3503,7 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
 
 *** Mermaid
 
-Show the =mermaid= blocks of Markdown and org files as the images that =mmdc= renders, in the terminal too, and the code of the block that the cursor enters, as =org-fragtog= does for LaTeX. A new or edited block renders once the cursor is off it. An org block with =:file= is left to =ob-mermaid=, whose result shows as an image.
+Show the =mermaid= blocks of Markdown and org files as the images that =merman= renders, in the terminal too, and the code of the block that the cursor enters, as =org-fragtog= does for LaTeX. A new or edited block renders once the cursor is off it. An org block with =:file= is left to =ob-mermaid=, whose result shows as an image.
 
 #+BEGIN_SRC elisp
 (declare-function kitty-graphics-display-image "kitty-graphics")
@@ -3518,16 +3518,6 @@ Show the =mermaid= blocks of Markdown and org files as the images that =mmdc= re
   "^[ \t]*#\\+begin_src[ \t]+mermaid\\(?3:[ \t].*\\)?\n\\(?2:\\(?:.*\n\\)*?\\)[ \t]*#\\+end_src[ \t]*$")
 
 (defvar toy/mermaid-dir (locate-user-emacs-file "var/mermaid/"))
-
-;; Nix's mmdc comes without a browser on macOS
-(defvar toy/mermaid-chrome "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-
-(defun toy/mermaid-environment ()
-  "`process-environment' with a browser for mmdc.
-Not set once and for all: an em daemon takes the environment of the terminal it adopts."
-  (if (or (getenv "PUPPETEER_EXECUTABLE_PATH") (not (file-executable-p toy/mermaid-chrome)))
-      process-environment
-    (cons (concat "PUPPETEER_EXECUTABLE_PATH=" toy/mermaid-chrome) process-environment)))
 
 (declare-function kitty-graphics--cell-pixel-size "kitty-graphics")
 
@@ -3544,7 +3534,7 @@ A monospace cell is 0.6 em wide."
   "The start of the block whose code is shown while the cursor is in it.")
 
 (defun toy/mermaid-render (code callback)
-  "Call CALLBACK with the PNG that `mmdc' renders CODE to, cached by CODE and the theme."
+  "Call CALLBACK with the PNG that merman renders CODE to, cached by CODE and the theme."
   (let* ((theme (if (eq (frame-parameter nil 'background-mode) 'dark) "dark" "default"))
          (scale (number-to-string (toy/mermaid-scale)))
          (base (expand-file-name (secure-hash 'sha1 (concat theme " " scale "\n" code))
@@ -3554,11 +3544,10 @@ A monospace cell is 0.6 em wide."
         (funcall callback png)
       (make-directory toy/mermaid-dir t)
       (with-temp-file (concat base ".mmd") (insert code))
-      (let ((errors (generate-new-buffer " *mmdc*"))
-            (process-environment (toy/mermaid-environment)))
+      (let ((errors (generate-new-buffer " *merman*")))
         (make-process
-         :name "mmdc" :buffer errors :noquery t :connection-type 'pipe
-         :command (list "mmdc" "--quiet" "-i" (concat base ".mmd") "-o" (concat base ".tmp.png")
+         :name "merman" :buffer errors :noquery t :connection-type 'pipe
+         :command (list "merman-cli" "mmdc" "--quiet" "-i" (concat base ".mmd") "-o" (concat base ".tmp.png")
                         "-t" theme "-b" "transparent" "-s" scale)
          :sentinel
          (lambda (proc _event)
@@ -3566,7 +3555,7 @@ A monospace cell is 0.6 em wide."
              (if (and (zerop (process-exit-status proc)) (file-exists-p (concat base ".tmp.png")))
                  (progn (rename-file (concat base ".tmp.png") png t)
                         (funcall callback png))
-               (message "mmdc: %s" (with-current-buffer errors
+               (message "merman: %s" (with-current-buffer errors
                                      (car (string-lines (string-trim (buffer-string)) t)))))
              (kill-buffer errors))))))))
 
@@ -3653,7 +3642,7 @@ A monospace cell is 0.6 em wide."
 
 (defun toy/mermaid--preview-changed (beg end)
   "Preview the blocks that the text between BEG and END is part of, but the one at point.
-That one waits until the cursor leaves it, so that mmdc does not run for each key."
+That one waits until the cursor leaves it, so that merman does not run for each key."
   (let ((here (point))
         (case-fold-search t))
     (save-excursion
@@ -5028,7 +5017,6 @@ FIXME
    (org-cycle-emulate-tab . nil)
    (org-ditaa-jar-path . "~/.nix-profile/lib/ditaa.jar")
    (org-plantuml-jar-path . "~/.nix-profile/lib/plantuml.jar")
-   ;; (ob-mermaid-cli-path .  "~/.nix-profile/bin/mmdc")
    ;; Do not count TODOs recursively
    (org-hierarchial-todo-statics . nil)
    ;; Do not indent source code
@@ -5477,12 +5465,24 @@ Add the followings to the org file header:
 ** Diagrams
 
 #+BEGIN_SRC elisp
+(defvar ob-mermaid-cli-path)
+
+(defun toy/mermaid-mmdc ()
+  "A script that runs merman with the arguments of mmdc.
+`ob-mermaid' runs one program, so it cannot name merman's mmdc subcommand itself."
+  (let ((script (expand-file-name "mmdc" toy/mermaid-dir)))
+    (unless (file-executable-p script)
+      (make-directory toy/mermaid-dir t)
+      (with-temp-file script (insert "#!/bin/sh\nexec merman-cli mmdc \"$@\"\n"))
+      (set-file-modes script #o755))
+    script))
+
 (leaf ob-mermaid
   :config
   (with-eval-after-load 'org-src
     (add-to-list 'org-src-lang-modes '("mermaid" . mermaid)))
-  (define-advice org-babel-execute:mermaid (:around (fn &rest args) toy/environment)
-    (let ((process-environment (toy/mermaid-environment)))
+  (define-advice org-babel-execute:mermaid (:around (fn &rest args) toy/merman)
+    (let ((ob-mermaid-cli-path (toy/mermaid-mmdc)))
       (apply fn args))))
 
 ;; perf: on the first use of a block rather than with org (~65ms), before reading its header

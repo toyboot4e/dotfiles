@@ -1,8 +1,7 @@
 #!/usr/bin/env bun
 // Checks that an em session renders diagrams: the Mermaid block of a Markdown file shows as an
-// image, and ob-mermaid runs. An em daemon takes the environment of the terminal it adopts, so
-// it starts as bin/em starts one, from a terminal whose environment names no browser for mmdc.
-// Run after `just tangle`.
+// image, and ob-mermaid runs through merman. An em daemon takes the environment of the terminal it
+// adopts, so it starts as bin/em starts one. Run after `just tangle`.
 
 import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,7 +12,6 @@ requireCompiledInit();
 await useCurrentBundle();
 delete process.env.TMUX;
 delete process.env.TMUX_PANE;
-delete process.env.PUPPETEER_EXECUTABLE_PATH;
 
 // Unix socket paths are short, and the test directory is deep
 const run = mkdtempSync("/tmp/emacs-diagrams-");
