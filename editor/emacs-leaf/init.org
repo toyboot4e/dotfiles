@@ -4882,29 +4882,27 @@ Add the followings to the org file header:
 
 #+BEGIN_SRC elisp
 (leaf ob-mermaid
-  :after ob
-  :require t
   :config
   (with-eval-after-load 'org-src
     (add-to-list 'org-src-lang-modes '("mermaid" . mermaid))))
 
-(with-eval-after-load 'org-babel
+;; perf: on the first use of a block rather than with org (~65ms), before reading its header
+;; arguments, which have defaults in the language libraries
+(define-advice org-babel-get-src-block-info (:before (&rest _) toy/load-languages)
+  (advice-remove 'org-babel-get-src-block-info #'org-babel-get-src-block-info@toy/load-languages)
   (setopt haskell-process-type 'cabal-script)
   (org-babel-do-load-languages
    'org-babel-load-languages
-   '((ditaa . t)
+   '((emacs-lisp . t)
+     (ditaa . t)
      (mermaid . t)
      (plantuml . t)
      (dot . t)
      (haskell . t)
      (shell . t)
-     (bash . t)
      (sql . t)
      (sqlite . t)
-     ;; FIXME: export yaml..
-     (yaml . t)
-     (python . t)
-     )))
+     (python . t))))
 #+END_SRC
 
 ** math-preview
