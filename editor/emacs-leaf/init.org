@@ -1514,6 +1514,37 @@ Easy motion style jump.
         (setq-local left-margin-width 1)))
     (add-hook 'find-file-hook #'toy/diff-hl-reserve-margin))
   :config
+  ;; olivetti centers the text by widening the left margin, at whose far left diff-hl draws:
+  ;; move each indicator to the last column of the margin, next to the text
+  (defun toy/diff-hl-margin-pad (ovl)
+    (let* ((spec (or (overlay-get ovl 'toy/diff-hl-spec)
+                     (overlay-put ovl 'toy/diff-hl-spec (overlay-get ovl 'before-string))))
+           (display (and (stringp spec) (get-text-property 0 'display spec)))
+           (win (get-buffer-window (overlay-buffer ovl)))
+           (pad (1- (or (and win (car (window-margins win))) 1))))
+      (when (and display (equal (car display) '(margin left-margin)))
+        (overlay-put ovl 'before-string
+                     (if (<= pad 0)
+                         spec
+                       (propertize " " 'display (list (car display)
+                                                      (concat (make-string pad ?\s) (cadr display)))))))))
+  (defun toy/diff-hl-highlight-on-margin (ovl type shape)
+    (diff-hl-highlight-on-margin ovl type shape)
+    (overlay-put ovl 'toy/diff-hl-spec nil)
+    (toy/diff-hl-margin-pad ovl))
+  (defun toy/diff-hl-margin-repad (&rest _)
+    (dolist (ovl (overlays-in (point-min) (point-max)))
+      (when (overlay-get ovl 'diff-hl)
+        (toy/diff-hl-margin-pad ovl))))
+  (defun toy/diff-hl-margin-setup ()
+    (if diff-hl-margin-local-mode
+        (progn
+          (setq-local diff-hl-highlight-function #'toy/diff-hl-highlight-on-margin)
+          ;; After olivetti's, which sets the margins
+          (add-hook 'window-size-change-functions #'toy/diff-hl-margin-repad 95 t))
+      (remove-hook 'window-size-change-functions #'toy/diff-hl-margin-repad t)))
+  (add-hook 'diff-hl-margin-local-mode-hook #'toy/diff-hl-margin-setup)
+  (add-hook 'olivetti-mode-hook #'toy/diff-hl-margin-repad)
   ;; perf: enable once, not from `diff-hl-mode-hook' on every file visit; both are global
   ;; modes that refresh every diff-hl buffer
   (unless (display-graphic-p) (diff-hl-margin-mode))
