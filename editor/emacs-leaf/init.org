@@ -4962,7 +4962,47 @@ Add the followings to the org file header:
                                        (= (overlay-end ov) (point))))
                                 (overlays-in (1- (point)) (point)))))
         (goto-char (overlay-start ov)))))
+  ;; `org-fragtog' previews a fragment that the cursor leaves, so not those of pasted text
+  (defvar-local toy/org-inserted-latex nil
+    "The inserted texts whose LaTeX fragments wait for their preview, as pairs of markers.")
+  (defconst toy/org-latex-regexp "\\$\\|\\\\[([]\\|^[ \t]*\\\\begin{[A-Za-z0-9*]+}")
+  (defun toy/org-latex-after-change (beg end _length)
+    ;; A typed character makes a fragment only at the cursor
+    (when (and (< (1+ beg) end)
+               (save-excursion
+                 (save-match-data
+                   (goto-char beg)
+                   (re-search-forward toy/org-latex-regexp end t))))
+      (push (cons (copy-marker beg) (copy-marker end)) toy/org-inserted-latex)))
+  (declare-function org-fragtog--cursor-frag "org-fragtog")
+  (declare-function org-fragtog--frag-end "org-fragtog")
+  (declare-function org-fragtog--frag-enabled "org-fragtog")
+  (declare-function org-fragtog--enable-frag "org-fragtog")
+  (defun toy/org-latex-preview-at (pos)
+    "Preview the LaTeX fragment at the marker POS, unless the cursor is on it."
+    (when-let* ((buffer (marker-buffer pos)))
+      (when (or (display-graphic-p) (bound-and-true-p kitty-graphics-mode))
+        (with-current-buffer buffer
+          (when-let* ((frag (save-excursion (goto-char pos) (org-fragtog--cursor-frag)))
+                      ((not (<= pos (point) (1- (org-fragtog--frag-end frag)))))
+                      ((not (org-fragtog--frag-enabled frag))))
+            (org-fragtog--enable-frag frag))))))
+  (defun toy/org-latex-preview-inserted ()
+    (when toy/org-inserted-latex
+      (let ((texts (nreverse toy/org-inserted-latex)))
+        (setq toy/org-inserted-latex nil)
+        (save-excursion
+          (pcase-dolist (`(,beg . ,end) texts)
+            (goto-char beg)
+            (while (re-search-forward toy/org-latex-regexp end t)
+              (let ((pos (copy-marker (match-beginning 0))))
+                (when-let* ((frag (save-excursion (goto-char pos) (org-fragtog--cursor-frag))))
+                  (goto-char (max (point) (org-fragtog--frag-end frag)))
+                  (toy/deferred-add (lambda () (toy/org-latex-preview-at pos)) 'queue)))))))))
   (defun toy/org-latex-enter-preview-setup ()
+    (when buffer-file-name
+      (add-hook 'after-change-functions #'toy/org-latex-after-change nil t)
+      (add-hook 'post-command-hook #'toy/org-latex-preview-inserted nil t))
     ;; Before `org-fragtog' looks for the fragment at point
     (add-hook 'post-command-hook #'toy/org-latex-enter-preview -50 t))
   :hook ((org-mode-hook . org-fragtog-mode)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Checks that an image link put into an org buffer shows its image once the cursor is off it:
 // pasted, typed, and back at the place it was deleted from; and that the cursor turns the image
-// back into text, but for a scroll. Run after `just tangle`.
+// back into text, but for a scroll. And that the LaTeX of pasted text shows as images. Run after `just tangle`.
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -99,6 +99,19 @@ await keys("d", "d", "G", "o", link, "Left", "Left");
 check("a link being typed stays text", await text());
 await keys("Escape", "k");
 check("it shows its image after that", await shows(link));
+// LaTeX, which org-fragtog previews only once the cursor leaves it
+evaluate(String.raw`(kill-new "an $x^2$ and \\(y_1\\) in text")`);
+await keys("g", "g", "j", "p");
+const latex = "$x^2$|\\\\(y_1\\\\)";
+const fragments = async (expected: string) => {
+  for (let i = 0; i < 75 && previews().replace(`${link}`, "").replace(/^\||\|$/g, "") !== expected; i++) await Bun.sleep(200);
+  return previews().replace(`${link}`, "").replace(/^\||\|$/g, "") === expected;
+};
+check("the LaTeX of pasted text shows as images", await fragments(latex));
+await keys("d", "d");
+check("deleted LaTeX takes its previews along", await fragments(""));
+await keys("u", "G");
+check("the LaTeX that undo brings back shows as images", await fragments(latex));
 const errors = evaluate(`(with-current-buffer "*Messages*" (string-join (seq-filter (lambda (l) (string-match-p "Error\\|signaled" l)) (string-lines (buffer-string))) "; "))`);
 lines.push(errors === '""' ? "PASS no error" : `FAIL no error: ${errors}`);
 report(lines);
