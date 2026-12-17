@@ -8,6 +8,8 @@ sleep 1
 
 monitors=$(aerospace list-monitors --format '%{monitor-is-main}|%{monitor-appkit-nsscreen-screens-id}') || exit
 
+~/.config/aerospace/reload.sh
+
 primary=$(printf '%s\n' "$monitors" | awk -F'|' '$1 == "true" { print $2; exit }')
 secondary=$(printf '%s\n' "$monitors" | awk -F'|' -v p="$primary" '$2 != p { print $2; exit }')
 

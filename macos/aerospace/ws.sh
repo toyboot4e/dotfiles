@@ -1,6 +1,6 @@
 #!/bin/sh
 # usage: ws.sh focus|move N
-# The main monitor owns workspaces 1..9 and the other one s1..s9 (see aerospace.toml),
+# The main monitor owns workspaces 1..9 and the other one s1..s9 (see aerospace.base.toml),
 # so N resolves within the focused monitor's group.
 
 if [ "$(aerospace list-monitors --focused --format '%{monitor-is-main}')" = true ]; then

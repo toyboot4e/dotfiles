@@ -1,11 +1,13 @@
-# ~/.config/aerospace/aerospace.toml
+# reload.sh generates ~/.config/aerospace/aerospace.toml from this file
 #
 # https://nikitabobko.github.io/AeroSpace/guide
 
 config-version = 2
 
 start-at-login = false # use launchd agent in nix-darwin
+after-startup-command = ['exec-and-forget ~/.config/aerospace/reload.sh']
 
+# reload.sh matches the s1..s9 lines, so keep one per line
 persistent-workspaces = [
   '1',
   '2',
@@ -86,7 +88,7 @@ run = 'layout floating'
 
 [mode.main.binding]
 # meta
-cmd-shift-r = 'reload-config'
+cmd-shift-r = 'exec-and-forget ~/.config/aerospace/reload.sh'
 cmd-shift-f = 'fullscreen'
 cmd-space = 'layout floating tiling'
 cmd-h = 'exec-and-forget ~/.config/aerospace/hide.sh'
