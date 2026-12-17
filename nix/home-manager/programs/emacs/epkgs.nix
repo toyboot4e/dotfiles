@@ -48,6 +48,7 @@ in
       ./patches/kitty-graphics-latex-async.patch
       ./patches/kitty-graphics-png-size.patch
       ./patches/kitty-graphics-latex-embolden.patch
+      ./patches/kitty-graphics-place-on-resend.patch
     ];
   })
   (fromSource {

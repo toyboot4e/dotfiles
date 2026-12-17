@@ -1,0 +1,39 @@
+kitty-graphics: place an image again as soon as it is sent again
+
+An image is sent again when its terminal may have lost it, as when a tmux pane zooms or gets
+focus, which drops its virtual placement. The placement came back with the next refresh, so
+its cells showed nothing meanwhile: the image blinked. Keep the size of the placement and
+register it again right after the image is sent.
+
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -1686,7 +1686,13 @@
+           (kitty-graphics--log "transmit-drain: id=%d term=%s (queued=%d)"
+                           id term (length kitty-graphics--transmit-queue))
+           (when (kitty-graphics--with-terminal term
+-                  (kitty-graphics--kitty-prepare file id))
++                  (and (kitty-graphics--kitty-prepare file id)
++                       (let* ((lost (terminal-parameter term 'kitty-graphics-virtual-dims-lost))
++                              (size (and lost (gethash id lost))))
++                         (when size
++                           (remhash id lost)
++                           (kitty-graphics--register-virtual-placement id (car size) (cdr size)))
++                         t)))
+             (setq kitty-graphics--transmit-drain-succeeded t))))))
+   (unless kitty-graphics--transmit-queue
+     (when kitty-graphics--transmit-drain-timer
+@@ -4149,7 +4155,13 @@
+       (kitty-graphics--log "forget-terminal-transmits: dropping %d ids after resize"
+                       (hash-table-count h))
+       (clrhash h)))
+-  ;; Sending an image again drops its virtual placement
++  ;; Sending an image again drops its virtual placement. Keep its size, to place the image again
++  ;; as soon as it is sent: until the next refresh its cells showed nothing, a blink
++  (when-let* ((dims (terminal-parameter term 'kitty-graphics-virtual-dims)))
++    (let ((lost (or (terminal-parameter term 'kitty-graphics-virtual-dims-lost)
++                    (set-terminal-parameter term 'kitty-graphics-virtual-dims-lost
++                                            (make-hash-table)))))
++      (maphash (lambda (id size) (puthash id size lost)) dims)))
+   (set-terminal-parameter term 'kitty-graphics-virtual-dims nil))
+ 
+ (defun kitty-graphics--on-focus-change ()
