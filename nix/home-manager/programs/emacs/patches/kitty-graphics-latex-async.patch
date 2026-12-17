@@ -75,7 +75,7 @@ again with the images they made.
 +      (cl-incf kitty-graphics--latex-processes)
 +      (make-process
 +       :name "kitty-graphics-latex" :noquery t :connection-type 'pipe
-+       :buffer nil :stderr null-device
++       :buffer nil
 +       :command (list "sh" "-c"
 +                      ;; As org, take the image when LaTeX failed but made one anyway
 +                      (format "%s; [ -f %s ] && cp -f %s %s; rm -f %s.*"
