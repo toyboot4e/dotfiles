@@ -3542,13 +3542,18 @@ ACCEPT is the Accept header. GitHub's hosts get the token of `gh'."
 (defun toy/forge-play-video ()
   "Play the video at point, or pause or resume it in a GUI frame."
   (interactive)
-  (when-let* ((ov (seq-find (lambda (ov) (overlay-get ov 'toy/video)) (overlays-at (point)))))
-    (let ((file (overlay-get ov 'toy/video))
-          (inhibit-read-only t))
-      (if (display-graphic-p)
-          (toy/play-video-in-gui file (overlay-start ov) (overlay-end ov))
-        (goto-char (overlay-start ov))
-        (kitty-graphics-play-video file)))))
+  (if-let* ((ov (seq-find (lambda (ov) (overlay-get ov 'toy/video)) (overlays-at (point)))))
+      (let ((file (overlay-get ov 'toy/video))
+            (inhibit-read-only t))
+        (if (display-graphic-p)
+            (toy/play-video-in-gui file (overlay-start ov) (overlay-end ov))
+          (kitty-graphics-play-video file (overlay-start ov) (overlay-end ov))))
+    (user-error "No video at point")))
+
+(with-eval-after-load 'evil
+  (with-eval-after-load 'forge-topic
+    (evil-define-key 'normal forge-topic-mode-map
+      " op" #'toy/forge-play-video)))
 
 (defun toy/forge-show-media-file (file beg end)
   "Show the image or the first frame of the video FILE over the text from BEG to END."
