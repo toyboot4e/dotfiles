@@ -2221,9 +2221,12 @@ Text in place of an image moves the lines below it."
 ** rainbow-mode
 
 #+BEGIN_SRC elisp
-(define-globalized-minor-mode toy/global-rainbow-mode rainbow-mode
-  (lambda nil
-    (rainbow-mode 1))
+(defun toy/turn-on-rainbow-mode ()
+  ;; `#123' there is an issue or a pull request, not a color
+  (unless (derived-mode-p 'magit-mode 'forge-post-mode)
+    (rainbow-mode 1)))
+
+(define-globalized-minor-mode toy/global-rainbow-mode rainbow-mode toy/turn-on-rainbow-mode
   :group 'rainbow)
 
 (leaf rainbow-mode
