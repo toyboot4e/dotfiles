@@ -5,6 +5,7 @@
 ;; blocks, which aren't at top level.
 
 (setq byte-compile-docstring-max-column 120)
+(setq byte-compile-error-on-warn t)
 
 (load (expand-file-name "init.el" user-emacs-directory) nil t)
 
