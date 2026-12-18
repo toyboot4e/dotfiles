@@ -108,7 +108,6 @@ in
       "mediosz/tap/swipeaerospace"
       "nikitabobko/tap/aerospace"
       "session-manager-plugin"
-      "tableplus"
       # "qt-creator"
       # "qutebrowser"
     ];

@@ -8,6 +8,7 @@
       "chromedriver"
       "dbeaver-community"
       "slack"
+      "tableplus"
     ];
   };
 }
