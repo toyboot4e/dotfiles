@@ -3098,9 +3098,19 @@ GitHub issues and pull requests, cached in a local database and pulled increment
 
 The database and unsent drafts live under =$XDG_DATA_HOME/forge/=, not in no-littering's =var/=, so that cleaning this repository (=git clean -x=) or wiping =var/= doesn't lose them.
 
+Forge loads library by library after magit, once Emacs has been idle for a second, so the first =SPC g i= doesn't wait for it. Its sections stay out of the magit status buffer: they cost every refresh 8 ms, or 20 ms in a repository Forge tracks.
+
 #+BEGIN_SRC elisp
 (leaf forge
   :doc "Use GitHub on Emacs"
+  :init
+  (setq forge-add-default-sections nil)
+  (run-with-idle-timer 1 nil #'toy/defer-require
+                       'eieio-base 'emacsql 'closql 'puny 'nsm 'url-gw 'mail-prsvr 'ietf-drums
+                       'mm-util 'url-http 'treepy 'ghub 'forge-core 'forge-repo 'outline
+                       'edit-indirect 'markdown-mode 'forge-post 'wid-edit 'eieio-custom
+                       'parse-time 'yaml 'forge-topic 'forge-pullreq 'forge-github
+                       'forge-commands 'forge-topics 'forge)
   :defer-config
   (require 'xdg)
   (setopt forge-database-file (expand-file-name "forge/database.sqlite" (xdg-data-home))
