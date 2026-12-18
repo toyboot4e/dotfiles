@@ -4174,6 +4174,14 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
         found))))
 #+END_SRC
 
+=bash-ts-mode= turns itself into =sh-mode= when the shell it guesses isn't bash or sh, and a buffer with no file and no shebang guesses =sh-shell-file=, which defaults to =$SHELL= (zsh). Org fontifies source blocks and edits them (=C-c '=) in such buffers, so their highlighting fell back to =sh-mode=.
+
+#+BEGIN_SRC elisp
+(leaf sh-script
+  :ensure nil
+  :custom (sh-shell-file . "bash"))
+#+END_SRC
+
 ** Vue
 
 #+BEGIN_SRC elisp
