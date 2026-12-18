@@ -142,13 +142,14 @@ Can be an integer to determine the exact padding."
    (lsp-ui-doc-background :background base0)
    ;;;; forge
    (forge-pullreq-draft :background (doom-blend blue bg 0.35))
+   (toy/forge-current-topic        :background (doom-blend cyan bg 0.25) :extend t)
    (toy/forge-topic-by-me          :foreground fg :background (doom-blend yellow bg 0.6))
    (toy/forge-topic-assigned-to-me :foreground fg :background (doom-blend magenta bg 0.4))
 
    ;;;; magit
    (magit-blame-heading               :foreground orange :background bg-alt)
    (magit-header-line                 :background (doom-blend blue bg 0.1) :foreground fg :weight 'bold)
-   (magit-section-highlight           :background (doom-blend cyan bg 0.25) :extend t)
+   (magit-section-highlight           :background base1 :extend t)
    (magit-diff-file-heading-selection :foreground blue :weight 'bold :background (doom-blend blue bg 0.1) :extend t)
    (magit-diff-added-highlight        :foreground (doom-darken green 0.1)  :background (doom-blend green  bg 0.15) :weight 'bold :extend t)
    (magit-diff-base-highlight         :foreground (doom-darken orange 0.1) :background (doom-blend orange bg 0.15) :weight 'bold :extend t)
