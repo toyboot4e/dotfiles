@@ -3278,7 +3278,7 @@ The topic at point gets a stronger highlight than Magit's sections elsewhere. Th
 
 *** Pull request of the current branch
 
-The status buffer shows the pull request of the current branch under its other headers, from Forge's database: an open one before a closed one, the latest first. =RET= on it opens it. Nothing shows until Forge has loaded, which it does once Emacs is idle.
+The status buffer shows the pull request of the current branch under its other headers: an open one before a closed one, the latest first. It reads Forge's database with Emacs's own SQLite, without loading Forge, in well under a millisecond. A branch that the database doesn't know is asked once per session to =gh= in the background, which redraws the status buffer when it answers. =RET= on the line opens the pull request in Forge, which pulls it first if it has to.
 
 =C-c C-v= on a branch or a commit of a log opens the pull request of that branch, else reads a topic to visit. Forge's own lookup finds only the pull requests of branches it checked out itself, so it looks the branch up in the database too.
 
@@ -3318,12 +3318,103 @@ A remote branch counts as its local name."
      (car (car (sort rows :key (lambda (row) (list (if (eq (nth 1 row) 'open) 0 1)
                                                    (- (nth 2 row))))))))))
 
+(defvar toy/forge-sqlite nil
+  "A connection to Forge's database, with the file it opened.")
+
+(defun toy/forge-sqlite ()
+  (require 'xdg)
+  (let ((file (if (boundp 'forge-database-file)
+                  forge-database-file
+                (expand-file-name "forge/database.sqlite" (xdg-data-home)))))
+    (unless (equal (cdr toy/forge-sqlite) file)
+      (setq toy/forge-sqlite (and (file-exists-p file) (sqlite-available-p)
+                                  (cons (sqlite-open file) file))))
+    (car toy/forge-sqlite)))
+
+(defun toy/github-slug ()
+  "The owner and the name of the GitHub repository of the current branch's remote, or nil."
+  (when-let* ((remote (or (magit-get-upstream-remote) (magit-get-push-remote) "origin"))
+              (url (magit-get "remote" remote "url"))
+              ((string-match "github\\.com[:/]\\([^/]+\\)/\\(.+?\\)\\(?:\\.git\\)?/?\\'" url)))
+    (list (match-string 1 url) (match-string 2 url))))
+
+(defvar toy/gh-branch-pullreqs (make-hash-table :test #'equal)
+  "What `gh' said of the pull request of each branch: (NUMBER TITLE STATE), `none' or `asking'.")
+
+(defun toy/gh-ask-branch-pullreq (key)
+  "Ask `gh' for the pull request of KEY, (OWNER NAME BRANCH), then redraw the status buffers."
+  (puthash key 'asking toy/gh-branch-pullreqs)
+  (pcase-let ((`(,owner ,name ,branch) key))
+    (make-process
+     :name "gh-branch-pullreq"
+     :buffer (generate-new-buffer " *gh-branch-pullreq*")
+     :connection-type 'pipe
+     :command (list "gh" "pr" "list" "-R" (concat owner "/" name) "--head" branch
+                    "--state" "all" "--limit" "1" "--json" "number,title,state")
+     :sentinel
+     (lambda (proc _event)
+       (unless (process-live-p proc)
+         (let ((pr (and (eq 0 (process-exit-status proc))
+                        (with-current-buffer (process-buffer proc)
+                          (goto-char (point-min))
+                          (car (ignore-errors
+                                 (json-parse-buffer :object-type 'alist :array-type 'list)))))))
+           (kill-buffer (process-buffer proc))
+           (puthash key
+                    (if pr
+                        (list (alist-get 'number pr) (alist-get 'title pr)
+                              (intern (downcase (alist-get 'state pr))))
+                      'none)
+                    toy/gh-branch-pullreqs)
+           (when pr
+             (dolist (buffer (buffer-list))
+               (with-current-buffer buffer
+                 (when (and (derived-mode-p 'magit-status-mode) (get-buffer-window buffer t))
+                   (magit-refresh-buffer)))))))))))
+
+(defun toy/branch-pullreq ()
+  "The pull request of the current branch as (OWNER NAME NUMBER TITLE STATE), or nil.
+Forge's database first, then what `gh' said, which it is asked for when unknown."
+  (when-let* ((branch (magit-get-current-branch))
+              (slug (toy/github-slug)))
+    (pcase-let ((`(,owner ,name) slug))
+      (or (when-let* ((db (toy/forge-sqlite))
+                      (row (car (sqlite-select
+                                 db "SELECT p.number, p.title, p.state FROM pullreq p
+                                     JOIN repository r ON p.repository = r.id
+                                     WHERE r.githost = ? AND r.owner = ? AND r.name = ?
+                                       AND p.head_ref = ?
+                                     ORDER BY p.state = 'open' DESC, p.number DESC LIMIT 1"
+                                 ;; Forge stores the printed forms of its values
+                                 (mapcar #'prin1-to-string
+                                         (list "github.com" owner name branch))))))
+            (list owner name (nth 0 row) (read (nth 1 row)) (intern (nth 2 row))))
+          (let ((key (list owner name branch)))
+            (pcase (gethash key toy/gh-branch-pullreqs)
+              ('nil (toy/gh-ask-branch-pullreq key) nil)
+              (`(,number ,title ,state) (list owner name number title state))))))))
+
+(defvar-keymap magit-toy-branch-pullreq-section-map
+  "<remap> <magit-visit-thing>" #'toy/visit-branch-pullreq)
+
+(defun toy/visit-branch-pullreq ()
+  "Visit the pull request of the header line at point in Forge."
+  (interactive)
+  (pcase-let ((`(,owner ,name ,number) (oref (magit-current-section) value)))
+    (require 'forge)
+    (forge-visit-topic-from-url (format "https://github.com/%s/%s/pull/%d" owner name number))))
+
 (defun toy/magit-insert-branch-pullreq ()
   "Insert a header line for the pull request of the current branch."
-  (when-let* ((pullreq (toy/forge-branch-pullreq)))
-    (magit-insert-section (pullreq pullreq)
-      (insert (format "%-10s" "PR:") (forge--format-topic-slug pullreq) " "
-              (forge--format-topic-title pullreq) "\n"))))
+  (when-let* ((pullreq (toy/branch-pullreq)))
+    (pcase-let ((`(,_ ,_ ,number ,title ,state) pullreq))
+      (magit-insert-section (toy-branch-pullreq pullreq)
+        (insert (format "%-10s" "PR:")
+                (propertize (format "#%d" number) 'font-lock-face 'magit-hash) " " title
+                (if (eq state 'open)
+                    ""
+                  (propertize (format " (%s)" state) 'font-lock-face 'magit-dimmed))
+                "\n")))))
 
 (with-eval-after-load 'magit
   (magit-add-section-hook 'magit-status-headers-hook #'toy/magit-insert-branch-pullreq
