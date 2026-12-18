@@ -3176,6 +3176,55 @@ A known repository is listed from the database right away and pulled in the back
     " gp" #'toy/forge-pullreqs))
 #+END_SRC
 
+*** Your topics
+
+The numbers of topics you opened or are assigned to get their own faces. Your login is =github.user= from the Git config. The topics assigned to you are read with one query per list, not one per topic.
+
+#+BEGIN_SRC elisp
+(defface toy/forge-topic-by-me '((t :inherit bold))
+  "Face for the numbers of topics you opened."
+  :group 'forge-faces)
+
+(defface toy/forge-topic-assigned-to-me '((t :inherit bold))
+  "Face for the numbers of topics assigned to you."
+  :group 'forge-faces)
+
+(defvar toy/forge--me nil)
+(defvar toy/forge--assigned nil)
+(defvar toy/forge--login 'unknown)
+
+(defun toy/forge--with-mine (fn &rest args)
+  (let* ((toy/forge--me (if (eq toy/forge--login 'unknown)
+                            (setq toy/forge--login (ghub--username nil 'github))
+                          toy/forge--login))
+         (toy/forge--assigned
+          (and toy/forge--me
+               (mapcar #'car
+                       (append
+                        (forge-sql [:select [issue-assignee:issue] :from issue-assignee
+                                    :join assignee :on (= issue-assignee:id assignee:id)
+                                    :where (= assignee:login $s1)]
+                                   toy/forge--me)
+                        (forge-sql [:select [pullreq-assignee:pullreq] :from pullreq-assignee
+                                    :join assignee :on (= pullreq-assignee:id assignee:id)
+                                    :where (= assignee:login $s1)]
+                                   toy/forge--me))))))
+    (apply fn args)))
+
+(advice-add 'forge-topics-refresh-buffer :around #'toy/forge--with-mine)
+(advice-add 'forge--insert-topics :around #'toy/forge--with-mine)
+
+(define-advice forge--format-topic-slug (:around (fn topic) toy/mine)
+  (let ((slug (funcall fn topic)))
+    (when-let* ((_ toy/forge--me)
+                (face (cond ((equal (oref topic author) toy/forge--me) 'toy/forge-topic-by-me)
+                            ((member (oref topic id) toy/forge--assigned)
+                             'toy/forge-topic-assigned-to-me))))
+      (add-face-text-property 0 (length slug) face nil slug)
+      (magit--add-face-text-property 0 (length slug) face nil slug))
+    slug))
+#+END_SRC
+
 ** lsp-mode
 
 Hooks call =toy/lsp-deferred= instead of =lsp-deferred=. It loads LSP clients that are necessary for that major mode only. They're named in =toy/lsp-mode-clients= and maintained manually. If we miss the list, it will load all the LSP clients and take some time (0.7s).
