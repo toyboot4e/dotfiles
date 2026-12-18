@@ -3145,7 +3145,7 @@ Ghub, Forge's API client, reads its token from auth-source. When there is none, 
 
 =SPC g i= and =SPC g p= list the issues and pull requests of the repository at hand, with no prompt. =SPC g I= and =SPC g P= list only those you opened, =SPC g v= the pull requests that request your review. =SPC g n= lists your notifications, then pulls them for all repositories.
 
-Review requests sent to a team don't show: Forge keeps only those sent to people. A repository new to Forge is added first, pulling only recent topics: pulling all topics of a big repository takes about a minute.
+Review requests sent to a team don't show: Forge keeps only those sent to people. A repository new to Forge is added first, pulling only recent topics: pulling all topics of a big repository takes about a minute. Later pulls only fetch what changed since the last one, so =SPC g u= (=toy/forge-pull-since=) goes further back: it shows how far back the topics go already, and offers the months before that, newest first, down to the repository's creation: typing a year narrows them.
 
 #+BEGIN_SRC elisp
 (defvar toy/forge-initial-pull-days 90)
@@ -3199,6 +3199,58 @@ A known repository is listed from the database right away and pulled in the back
   (interactive)
   (toy/forge-list 'pullreq 'mine))
 
+(defun toy/forge-tracked-repository ()
+  (require 'forge)
+  (or (forge-get-repository :tracked?)
+      (user-error "Forge doesn't track this repository: list its topics first")))
+
+(defun toy/forge-read-since (repo)
+  "Read the month back to which to pull REPO's topics, or all of them.
+Offer the months from the one before its oldest topic in the database to its creation: typing a
+year narrows them. Return the first day of the month, or nil for all topics."
+  (let* ((counts (mapcar (lambda (table)
+                           (car (forge-sql (vector :select [(funcall count *) (funcall min updated)]
+                                                   :from table :where '(= repository $s1))
+                                           (oref repo id))))
+                         '(issue pullreq)))
+         (oldest (car (sort (delq nil (mapcar #'cadr counts)) #'string<)))
+         (now (decode-time))
+         (from (if oldest
+                   (list (string-to-number (substring oldest 0 4))
+                         (1- (string-to-number (substring oldest 5 7))))
+                 (list (decoded-time-year now) (decoded-time-month now))))
+         (created (or (oref repo created) "1970-01"))
+         (month (lambda (year month)
+                  (format "%04d-%02d" (+ year (floor (1- month) 12)) (1+ (mod (1- month) 12)))))
+         (months (cl-loop for m downfrom (cadr from)
+                          for name = (funcall month (car from) m)
+                          while (string< (substring created 0 7) (concat name "~"))
+                          collect name))
+         (choices (append months '("all")))
+         (answer (completing-read
+                  (format "Pull topics back to (%d issues and %d pull requests, back to %s): "
+                          (car (nth 0 counts)) (car (nth 1 counts))
+                          (if oldest (substring oldest 0 10) "none"))
+                  (lambda (string pred action)
+                    (if (eq action 'metadata)
+                        '(metadata (display-sort-function . identity))
+                      (complete-with-action action choices string pred)))
+                  nil t)))
+    (unless (equal answer "all")
+      (concat answer "-01"))))
+
+(defun toy/forge-pull-since (since)
+  "Pull the current repository's topics updated since SINCE, a date, or all of them if nil.
+Interactively, choose the month back to which to pull."
+  (interactive (list (toy/forge-read-since (toy/forge-tracked-repository))))
+  (let ((repo (toy/forge-tracked-repository)))
+    ;; Forge pulls only the topics updated after these: moving one forward would skip topics
+    (dolist (slot '(issues-until pullreqs-until discussions-until))
+      (let ((until (eieio-oref repo slot)))
+        (when (and until (or (null since) (string< since until)))
+          (eieio-oset repo slot since))))
+    (forge--pull repo)))
+
 (defun toy/forge-review-requests ()
   (interactive)
   (toy/forge-list 'pullreq 'review))
@@ -3219,7 +3271,8 @@ A known repository is listed from the database right away and pulled in the back
     " gI" #'toy/forge-my-issues
     " gP" #'toy/forge-my-pullreqs
     " gv" #'toy/forge-review-requests
-    " gn" #'toy/forge-notifications))
+    " gn" #'toy/forge-notifications
+    " gu" #'toy/forge-pull-since))
 #+END_SRC
 
 *** Your topics
