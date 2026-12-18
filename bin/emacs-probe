@@ -2,8 +2,11 @@
 # Drive a terminal Emacs with this repository's config in a tmux server of its own, for testing.
 #
 #   emacs-probe start [-C DIR] [-s COLSxROWS] [-- EMACS-ARGS...]
-#   emacs-probe eval EXPR              print the value of EXPR, run in the shell's directory
+#   emacs-probe eval EXPR              print the value of EXPR in the buffer of the selected window
 #   emacs-probe wait EXPR [SECONDS]    wait until EXPR is non-nil (default 30 s)
+#   emacs-probe reload                 evaluate init.org's definitions again, as C-M-x does, without
+#                                      tangling: no restart after an edit (restart for load order)
+#   emacs-probe bench [-n N] EXPR      time EXPR in the buffer of the selected window (default 10)
 #   emacs-probe keys KEY...            type keys, as tmux send-keys names them (C-c, Enter, ...)
 #   emacs-probe type TEXT              type TEXT literally
 #   emacs-probe screen [-c]            print the screen; -c with colors as {SGR} marks
@@ -16,7 +19,8 @@
 set -euo pipefail
 
 socket=emacs-probe
-config="$(cd "$(dirname "$0")/../editor/emacs-leaf" && pwd)"
+here="$(cd "$(dirname "$0")" && pwd)"
+config="$(cd "$here/../editor/emacs-leaf" && pwd)"
 
 t() { tmux -L emacs-probe "$@"; }
 
@@ -41,6 +45,7 @@ start)
     done
     t kill-server 2>/dev/null || true
     args=(emacs -nw --init-directory "$config"
+          -l "$here/emacs-probe.el"
           --eval "(progn (setq server-name \"$socket\") (server-start))" "$@")
     t -f /dev/null new-session -d -x "${size%x*}" -y "${size#*x}" -c "$dir" \
         "TERM=tmux-256color COLORTERM=truecolor $(printf '%q ' "${args[@]}")"
@@ -53,12 +58,22 @@ start)
     exit 1
     ;;
 eval)
-    timeout 20 emacsclient -s "$socket" --eval "$1"
+    timeout 20 emacsclient -s "$socket" --eval "(with-current-buffer (window-buffer (selected-window)) $1)"
+    ;;
+reload)
+    timeout 60 emacsclient -s "$socket" --eval "(emacs-probe-reload)" | sed 's/^"//; s/"$//; s/\\n/\n/g'
+    ;;
+bench)
+    n=10
+    if [ "${1:-}" = -n ]; then n="$2"; shift 2; fi
+    timeout 300 emacsclient -s "$socket" --eval \
+        "(with-current-buffer (window-buffer (selected-window)) (emacs-probe-bench $n $1))"
     ;;
 wait)
     deadline=$(( $(date +%s) + ${2:-30} ))
     while [ "$(date +%s)" -lt "$deadline" ]; do
-        value="$(timeout 5 emacsclient -s "$socket" --eval "$1" 2>/dev/null || true)"
+        value="$(timeout 5 emacsclient -s "$socket" --eval \
+            "(with-current-buffer (window-buffer (selected-window)) $1)" 2>/dev/null || true)"
         if [ -n "$value" ] && [ "$value" != nil ]; then
             echo "$value"
             exit 0
@@ -90,7 +105,7 @@ stop)
     t kill-server 2>/dev/null || true
     ;;
 *)
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
     exit 2
     ;;
 esac
