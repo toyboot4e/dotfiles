@@ -155,8 +155,8 @@ Can be an integer to determine the exact padding."
    (magit-diff-base-highlight         :foreground (doom-darken orange 0.1) :background (doom-blend orange bg 0.15) :weight 'bold :extend t)
    (magit-diff-hunk-heading           :foreground base5 :background (doom-blend violet bg 0.3) :extend t)
    (magit-diff-hunk-heading-highlight :foreground fg :background (doom-blend violet bg 0.4) :weight 'bold :extend t)
-   (magit-diff-revision-summary           :foreground blue :weight 'bold)
-   (magit-diff-revision-summary-highlight :foreground blue :background base1 :weight 'bold :extend t)
+   (magit-diff-revision-summary           :foreground fg :background (doom-blend blue bg 0.12) :weight 'bold :extend t)
+   (magit-diff-revision-summary-highlight :foreground fg :background (doom-blend blue bg 0.22) :weight 'bold :extend t)
    (magit-diff-removed                :foreground (doom-darken red 0.2) :background (doom-blend red bg 0.1))
    (magit-diff-removed-highlight      :foreground red :background (doom-blend red bg 0.15) :weight 'bold)
    ;;;; smerge-tool <built-in>
