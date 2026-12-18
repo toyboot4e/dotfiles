@@ -3276,6 +3276,93 @@ The topic at point gets a stronger highlight than Magit's sections elsewhere. Th
     slug))
 #+END_SRC
 
+*** Pull request of the current branch
+
+The status buffer shows the pull request of the current branch under its other headers, from Forge's database: an open one before a closed one, the latest first. =RET= on it opens it. Nothing shows until Forge has loaded, which it does once Emacs is idle.
+
+=C-c C-v= on a branch or a commit of a log opens the pull request of that branch, else reads a topic to visit. Forge's own lookup finds only the pull requests of branches it checked out itself, so it looks the branch up in the database too.
+
+#+BEGIN_SRC elisp
+(defvar toy/forge-repo-ids (make-hash-table :test #'equal)
+  "Forge's id of the repository of each worktree, or `none', with the database's time then.")
+
+(defun toy/forge-repo-id ()
+  "Forge's id of the tracked repository of the current worktree, or nil.
+perf: Forge asks git for the remotes each time (30 ms); this asks again only after the
+database has changed, as when a repository is added."
+  (when-let* ((top (magit-toplevel)))
+    (let ((time (file-attribute-modification-time (file-attributes forge-database-file)))
+          (cached (gethash top toy/forge-repo-ids)))
+      (unless (equal (car cached) time)
+        (setq cached (cons time
+                           ;; Not from the topic at point, which would ask
+                           ;; `toy/forge-branch-pullreq' for its pull request
+                           (if-let* ((repo (forge-get-repository :tracked? nil 'notatpt)))
+                               (oref repo id)
+                             'none)))
+        (puthash top cached toy/forge-repo-ids))
+      (and (not (eq (cdr cached) 'none)) (cdr cached)))))
+
+(defun toy/forge-branch-pullreq (&optional branch)
+  "The pull request of BRANCH, or else the current branch, in Forge's database, or nil.
+A remote branch counts as its local name."
+  (when-let* (((featurep 'forge))
+              (branch (if branch
+                          (cdr (magit-split-branch-name branch))
+                        (magit-get-current-branch)))
+              (repo-id (toy/forge-repo-id))
+              (rows (forge-sql [:select [id state number] :from pullreq
+                                :where (and (= repository $s1) (= head-ref $s2))]
+                               repo-id branch)))
+    (forge-get-pullreq
+     (car (car (sort rows :key (lambda (row) (list (if (eq (nth 1 row) 'open) 0 1)
+                                                   (- (nth 2 row))))))))))
+
+(defun toy/magit-insert-branch-pullreq ()
+  "Insert a header line for the pull request of the current branch."
+  (when-let* ((pullreq (toy/forge-branch-pullreq)))
+    (magit-insert-section (pullreq pullreq)
+      (insert (format "%-10s" "PR:") (forge--format-topic-slug pullreq) " "
+              (forge--format-topic-title pullreq) "\n"))))
+
+(with-eval-after-load 'magit
+  (magit-add-section-hook 'magit-status-headers-hook #'toy/magit-insert-branch-pullreq
+                          'magit-insert-push-branch-header t))
+
+(defun toy/branches-at-point ()
+  "The branch at point, or the branches that point to the commit at point."
+  (magit-section-case
+    (branch (list (oref it value)))
+    (commit (if-let* ((branch (magit--painted-branch-at-point)))
+                (list branch)
+              (magit-git-lines "for-each-ref" "--points-at" (oref it value)
+                               "--format=%(refname:short)" "refs/heads" "refs/remotes")))))
+
+(with-eval-after-load 'forge-pullreq
+  (cl-defmethod forge-get-pullreq :around ((_ (eql :branch)) &optional branch)
+    (or (cl-call-next-method)
+        (seq-some #'toy/forge-branch-pullreq
+                  (if branch (list branch) (toy/branches-at-point))))))
+
+(defun toy/forge-visit-branch-pullreq ()
+  "Visit the pull request of the branch at point, or else read a topic to visit."
+  (interactive)
+  (if-let* ((pullreq (forge-get-pullreq :branch)))
+      (forge-topic-setup-buffer pullreq)
+    (call-interactively #'forge-visit-topic)))
+
+(defun toy/forge-bind-visit-branch-pullreq (&rest _)
+  (dolist (map (list magit-commit-section-map magit-branch-section-map))
+    (keymap-set map "C-c C-v" #'toy/forge-visit-branch-pullreq)
+    (when (featurep 'evil)
+      (evil-define-key* '(normal visual) map (kbd "C-c C-v") #'toy/forge-visit-branch-pullreq))))
+
+;; evil-collection binds the key to `forge-visit-topic' once both forge and evil have loaded
+(with-eval-after-load 'forge
+  (toy/forge-bind-visit-branch-pullreq))
+(advice-add 'evil-collection-forge-setup :after #'toy/forge-bind-visit-branch-pullreq)
+#+END_SRC
+
 *** Images and videos in topics
 
 Show the images and videos that issues and pull requests link to, in terminal and GUI frames. GitHub serves the attachments of a private repository only with a token, so a download sends the one =gh= is logged in with. Downloads run in the background into =var/forge-media/=, and the topic shows each as it arrives. A video shows its first frame, and =RET= on it plays it.
