@@ -3294,11 +3294,11 @@ Forge shows images itself only in GUI frames, and only those it can download wit
                (* blank) eol)))
   "Links to images and videos in the posts of a topic, the URL in group 1.")
 
-(defvar toy/forge-media-waiting (make-hash-table :test #'equal)
+(defvar toy/forge-fetch-waiting (make-hash-table :test #'equal)
   "The buffers that wait for each URL being downloaded.")
 
-(defvar toy/forge-media-failed (make-hash-table :test #'equal)
-  "The URLs whose download failed in this session, or that are no image or video.")
+(defvar toy/forge-fetch-failed (make-hash-table :test #'equal)
+  "The URLs whose download failed in this session, or gave nothing to show.")
 
 (defun toy/forge-media-file (url)
   "The downloaded file of URL, or nil."
@@ -3310,41 +3310,50 @@ Forge shows images itself only in GUI frames, and only those it can download wit
     ("image/svg+xml" ".svg") ("video/mp4" ".mp4") ("video/quicktime" ".mov")
     ("video/webm" ".webm")))
 
-(defun toy/forge-fetch-media (url buffer)
-  "Download URL, then show the media of BUFFER again."
-  (if (gethash url toy/forge-media-waiting)
-      (cl-pushnew buffer (gethash url toy/forge-media-waiting))
-    (puthash url (list buffer) toy/forge-media-waiting)
+(defun toy/forge-fetch (url buffer store &optional accept)
+  "Download URL in the background, then show the embeds of BUFFER again.
+STORE gets the downloaded file and its content type, and returns non-nil once it keeps it.
+ACCEPT is the Accept header. GitHub's hosts get the token of `gh'."
+  (if (gethash url toy/forge-fetch-waiting)
+      (cl-pushnew buffer (gethash url toy/forge-fetch-waiting))
+    (puthash url (list buffer) toy/forge-fetch-waiting)
     (make-directory toy/forge-media-dir t)
     (let* ((temp (make-temp-file (expand-file-name "new" toy/forge-media-dir)))
-           (token (and (equal (url-host (url-generic-parse-url url)) "github.com")
+           (token (and (member (url-host (url-generic-parse-url url))
+                               '("github.com" "api.github.com"))
                        (toy/gh-token "github.com")))
+           (headers (concat (and token (format "Authorization: Bearer %s\n" token))
+                            (and accept (format "Accept: %s\n" accept))))
            (proc (make-process
-                  :name "forge-media"
-                  :buffer (generate-new-buffer " *forge-media*")
+                  :name "forge-fetch"
+                  :buffer (generate-new-buffer " *forge-fetch*")
                   :connection-type 'pipe
                   ;; The token goes through stdin, not the command line that ps shows
-                  :command `("curl" "-sfL" "--max-time" "120" ,@(and token '("-H" "@-"))
+                  :command `("curl" "-sfL" "--max-time" "120"
+                             ,@(and (not (string-empty-p headers)) '("-H" "@-"))
                              "-o" ,temp "-w" "%{content_type}" ,url)
                   :sentinel
                   (lambda (proc _event)
                     (unless (process-live-p proc)
-                      (let* ((type (with-current-buffer (process-buffer proc) (buffer-string)))
-                             (ext (and (eq 0 (process-exit-status proc))
-                                       (toy/forge-media-extension type))))
+                      (let ((type (with-current-buffer (process-buffer proc) (buffer-string))))
                         (kill-buffer (process-buffer proc))
-                        (if ext
-                            (rename-file temp (expand-file-name (concat (sha1 url) ext)
-                                                                toy/forge-media-dir)
-                                         t)
-                          (delete-file temp)
-                          (puthash url t toy/forge-media-failed))
-                        (dolist (buffer (gethash url toy/forge-media-waiting))
-                          (toy/forge-show-media-in buffer))
-                        (remhash url toy/forge-media-waiting)))))))
-      (when token
-        (process-send-string proc (format "Authorization: Bearer %s\n" token)))
+                        (unless (and (eq 0 (process-exit-status proc))
+                                     (funcall store temp type))
+                          (puthash url t toy/forge-fetch-failed))
+                        (when (file-exists-p temp)
+                          (delete-file temp))
+                        (dolist (buffer (gethash url toy/forge-fetch-waiting))
+                          (toy/forge-show-embeds-in buffer))
+                        (remhash url toy/forge-fetch-waiting)))))))
+      (process-send-string proc headers)
       (process-send-eof proc))))
+
+(defun toy/forge-store-media (url)
+  "A STORE function of `toy/forge-fetch' that keeps an image or a video of URL."
+  (lambda (temp type)
+    (when-let* ((ext (toy/forge-media-extension type)))
+      (rename-file temp (expand-file-name (concat (sha1 url) ext) toy/forge-media-dir) t)
+      t)))
 
 (defvar-keymap toy/forge-video-map
   "RET" #'toy/forge-play-video)
@@ -3373,14 +3382,14 @@ Forge shows images itself only in GUI frames, and only those it can download wit
             (overlay-put ov 'display image)
             (overlay-put ov 'face 'default)
             (overlay-put ov 'evaporate t)
-            (overlay-put ov 'toy/forge-media t)
+            (overlay-put ov 'toy/forge-embed t)
             (toy/slice-image ov)
             (when (image-multi-frame-p image)
               (require 'org-macs)
               (toy/loop-image ov image 0)))
         (when (bound-and-true-p kitty-graphics-mode)
           (kitty-graphics--markdown-display-image still beg end)))
-      (overlay-put mark 'toy/forge-media t)
+      (overlay-put mark 'toy/forge-embed t)
       (overlay-put mark 'evaporate t)
       (when video
         (overlay-put mark 'toy/video video)
@@ -3397,36 +3406,230 @@ Forge shows images itself only in GUI frames, and only those it can download wit
       (let ((url (match-string-no-properties 1))
             (beg (match-beginning 0))
             (end (match-end 0)))
-        (unless (seq-some (lambda (ov) (overlay-get ov 'toy/forge-media)) (overlays-in beg end))
+        (unless (seq-some (lambda (ov) (overlay-get ov 'toy/forge-embed)) (overlays-in beg end))
           (if-let* ((file (toy/forge-media-file url)))
               (toy/forge-show-media-file file beg end)
-            (unless (gethash url toy/forge-media-failed)
-              (toy/forge-fetch-media url (current-buffer)))))))))
+            (unless (gethash url toy/forge-fetch-failed)
+              (toy/forge-fetch url (current-buffer) (toy/forge-store-media url)))))))))
 
-(defun toy/forge-show-media-in (buffer)
-  "Show the media of BUFFER once a window shows it: their size depends on the window's."
+(defun toy/forge-show-embeds ()
+  (toy/forge-show-media)
+  (toy/forge-show-permalinks)
+  (toy/forge-show-topic-links))
+
+(defun toy/forge-show-embeds-in (buffer)
+  "Show the embeds of BUFFER once a window shows it: their size depends on the window's."
   (when (buffer-live-p buffer)
     (if (get-buffer-window buffer t)
         (with-current-buffer buffer
           (with-selected-window (get-buffer-window buffer t)
-            (toy/forge-show-media)))
-      (run-at-time 0.2 nil #'toy/forge-show-media-in buffer))))
+            (toy/forge-show-embeds)))
+      (run-at-time 0.2 nil #'toy/forge-show-embeds-in buffer))))
 
-(defun toy/forge-hide-media ()
+(defun toy/forge-hide-embeds ()
   (dolist (ov (overlays-in (point-min) (point-max)))
-    (when (overlay-get ov 'toy/forge-media)
+    (when (overlay-get ov 'toy/forge-embed)
       (toy/unslice-image ov)
       (delete-overlay ov)))
   (when (bound-and-true-p kitty-graphics-mode)
     (kitty-graphics-remove-images (point-min) (point-max))))
 
-(define-advice forge-topic-refresh-buffer (:around (fn &rest args) toy/media)
-  (toy/forge-hide-media)
+(define-advice forge-topic-refresh-buffer (:around (fn &rest args) toy/embeds)
+  (toy/forge-hide-embeds)
   (apply fn args)
-  (run-at-time 0 nil #'toy/forge-show-media-in (current-buffer)))
+  (run-at-time 0 nil #'toy/forge-show-embeds-in (current-buffer)))
 
 (define-advice markdown-display-inline-images (:before-until (&rest _) toy/not-in-forge)
   (derived-mode-p 'forge-topic-mode))
+#+END_SRC
+
+*** Code and topics that posts link to
+
+A permalink to lines of a file on a line of its own shows those lines under it, as GitHub does, with the colors of the file's major mode. The file comes from a local clone that has the commit, Forge's or one under =~/ghq=, or else from GitHub, once: the content of a permalink never changes. =RET= on the link opens the file at that commit.
+
+A link to an issue or a pull request shows its title, and =#123= its title in the echo area when the cursor is on it, from Forge's database.
+
+#+BEGIN_SRC elisp
+(defconst toy/forge-permalink-regexp
+  (rx bol (* blank) "https://github.com/"
+      (group-n 1 (+ (not (any "/" space)))) "/" (group-n 2 (+ (not (any "/" space))))
+      "/blob/" (group-n 3 (repeat 7 40 hex)) "/" (group-n 4 (+ (not (any "#?" space))))
+      (? "#L" (group-n 5 (+ digit)) (? "-L" (group-n 6 (+ digit))))
+      (* blank) eol))
+
+(defvar toy/forge-permalink-max-lines 30)
+
+(defvar toy/forge-code-dir (locate-user-emacs-file "var/forge-code/"))
+
+(defun toy/forge-clones (owner name)
+  "Local clones of OWNER/NAME on GitHub: Forge's and the one under ~/ghq."
+  (seq-filter
+   #'file-directory-p
+   (delq nil (list (ignore-errors
+                     (forge-get-worktree
+                      (forge-get-repository (format "https://github.com/%s/%s" owner name)
+                                            nil :known?)))
+                   (expand-file-name (format "github.com/%s/%s" owner name)
+                                     (or (getenv "GHQ_ROOT") "~/ghq"))))))
+
+(defun toy/forge-blob (owner name rev path)
+  "The content of PATH at REV of OWNER/NAME from a local clone or the cache, and the clone."
+  (or (seq-some (lambda (dir)
+                  (with-temp-buffer
+                    (let ((default-directory dir))
+                      (and (eq 0 (call-process "git" nil '(t nil) nil "show" (concat rev ":" path)))
+                           (cons (buffer-string) dir)))))
+                (toy/forge-clones owner name))
+      (let ((file (expand-file-name (sha1 (format "%s/%s/%s/%s" owner name rev path))
+                                    toy/forge-code-dir)))
+        (and (file-exists-p file)
+             (list (with-temp-buffer (insert-file-contents file) (buffer-string)))))))
+
+(defun toy/forge-fontify-code (text path)
+  "TEXT with the faces that the major mode for PATH gives it, without running its hooks."
+  (with-temp-buffer
+    (insert text)
+    (let ((buffer-file-name path))
+      (delay-mode-hooks (ignore-errors (set-auto-mode))))
+    (setq buffer-file-name nil)
+    (ignore-errors (font-lock-ensure))
+    (buffer-string)))
+
+(defun toy/forge-code-block (text path rev from to)
+  "The lines FROM to TO of TEXT, the content of PATH, as a block with line numbers."
+  (let* ((lines (split-string text "\n"))
+         (count (length lines))
+         (shown-from (cond ((not from) 1)
+                           (to from)
+                           ((max 1 (- from 3)))))
+         (shown-to (min count
+                        (cond ((not from) toy/forge-permalink-max-lines)
+                              (to to)
+                              ((+ from 3)))
+                        (+ shown-from toy/forge-permalink-max-lines -1)))
+         (code (split-string (toy/forge-fontify-code
+                              (string-join (seq-subseq lines (1- shown-from) shown-to) "\n")
+                              path)
+                             "\n"))
+         (more (- (or to from count) shown-to)))
+    (concat
+     "\n" (propertize (format "  %s  %s" path (substring rev 0 7)) 'face 'magit-dimmed)
+     (let ((n shown-from))
+       (mapconcat (lambda (line)
+                    (prog1 (concat "\n"
+                                   (propertize (format "%6d │ " n)
+                                               'face (if (and from (<= from n (or to from)))
+                                                         'line-number-current-line
+                                                       'line-number))
+                                   line)
+                      (setq n (1+ n))))
+                  code ""))
+     (if (> more 0)
+         (propertize (format "\n         … %d more lines" more) 'face 'magit-dimmed)
+       ""))))
+
+(defvar-keymap toy/forge-permalink-map
+  "RET" #'toy/forge-visit-permalink)
+
+(defun toy/forge-visit-permalink ()
+  "Open the file of the permalink at point at its commit and line, or in the browser."
+  (interactive)
+  (when-let* ((ov (seq-find (lambda (ov) (overlay-get ov 'toy/permalink)) (overlays-at (point)))))
+    (pcase-let ((`(,url ,dir ,rev ,path ,line) (overlay-get ov 'toy/permalink)))
+      (if dir
+          (let ((default-directory dir))
+            (magit-find-file rev path)
+            (when line
+              (goto-char (point-min))
+              (forward-line (1- line))))
+        (browse-url url)))))
+
+(defun toy/forge-show-permalinks ()
+  "Show the lines that the permalinks of the current topic buffer point to."
+  (save-excursion
+    (goto-char (point-min))
+    (while (re-search-forward toy/forge-permalink-regexp nil t)
+      (let* ((beg (match-beginning 0))
+             (end (match-end 0))
+             (owner (match-string-no-properties 1))
+             (name (match-string-no-properties 2))
+             (rev (match-string-no-properties 3))
+             (path (url-unhex-string (match-string-no-properties 4)))
+             (from (and (match-beginning 5) (string-to-number (match-string 5))))
+             (to (and (match-beginning 6) (string-to-number (match-string 6))))
+             (url (string-trim (match-string-no-properties 0))))
+        (unless (seq-some (lambda (ov) (overlay-get ov 'toy/forge-embed)) (overlays-in beg end))
+          (if-let* ((blob (save-match-data (toy/forge-blob owner name rev path))))
+              (let ((ov (make-overlay beg end)))
+                (overlay-put ov 'toy/forge-embed t)
+                (overlay-put ov 'evaporate t)
+                (overlay-put ov 'toy/permalink (list url (cdr blob) rev path from))
+                (overlay-put ov 'keymap toy/forge-permalink-map)
+                (overlay-put ov 'after-string
+                             (save-match-data
+                               (toy/forge-code-block (car blob) path rev from to))))
+            (let ((api (format "https://api.github.com/repos/%s/%s/contents/%s?ref=%s"
+                               owner name (match-string-no-properties 4) rev))
+                  (file (expand-file-name (sha1 (format "%s/%s/%s/%s" owner name rev path))
+                                          toy/forge-code-dir)))
+              (unless (gethash api toy/forge-fetch-failed)
+                (toy/forge-fetch api (current-buffer)
+                                 (lambda (temp _type)
+                                   (make-directory toy/forge-code-dir t)
+                                   (rename-file temp file t)
+                                   t)
+                                 "application/vnd.github.raw")))))))))
+
+(defconst toy/forge-topic-link-regexp
+  (rx "https://github.com/" (group-n 1 (+ (not (any "/" space)))) "/"
+      (group-n 2 (+ (not (any "/" space)))) "/" (or "issues" "pull") "/"
+      (group-n 3 (+ digit)) (not (any digit "/"))))
+
+(defun toy/forge-topic-at (owner name number)
+  "The topic NUMBER of OWNER/NAME in Forge's database, or nil."
+  (when-let* ((repo (ignore-errors
+                      (forge-get-repository (format "https://github.com/%s/%s" owner name)
+                                            nil :known?))))
+    (forge-get-topic repo number)))
+
+(defun toy/forge-show-topic-links ()
+  "Show the titles of the issues and pull requests that the current topic buffer links to."
+  (save-excursion
+    (goto-char (point-min))
+    (while (re-search-forward toy/forge-topic-link-regexp nil t)
+      (let ((beg (match-beginning 0))
+            (end (1- (match-end 0))))
+        (unless (seq-some (lambda (ov) (overlay-get ov 'toy/forge-embed)) (overlays-in beg end))
+          (when-let* ((topic (save-match-data
+                               (toy/forge-topic-at (match-string-no-properties 1)
+                                                   (match-string-no-properties 2)
+                                                   (string-to-number (match-string 3)))))
+                      (ov (make-overlay beg end)))
+            (overlay-put ov 'toy/forge-embed t)
+            (overlay-put ov 'evaporate t)
+            (overlay-put ov 'after-string
+                         (propertize (format " %s" (oref topic title)) 'face 'magit-dimmed))))))))
+
+(defvar-local toy/forge-echoed-ref nil)
+
+(defun toy/forge-echo-ref ()
+  "Show the title of the topic whose #number the cursor is on."
+  (let ((ref (save-excursion
+               (skip-chars-backward "0-9")
+               (and (eq (char-before) ?#)
+                    (not (memq (char-before (1- (point))) '(?& ?/)))
+                    (looking-at "[0-9]+\\_>")
+                    (string-to-number (match-string 0))))))
+    (unless (eql ref toy/forge-echoed-ref)
+      (setq toy/forge-echoed-ref ref)
+      (when-let* ((ref)
+                  (topic (ignore-errors
+                           (forge-get-topic (forge-get-repository forge-buffer-topic) ref))))
+        (let ((message-log-max nil))
+          (message "#%d %s [%s]" ref (oref topic title) (oref topic state)))))))
+
+(add-hook 'forge-topic-mode-hook
+          (lambda () (add-hook 'post-command-hook #'toy/forge-echo-ref nil t)))
 #+END_SRC
 
 ** lsp-mode
