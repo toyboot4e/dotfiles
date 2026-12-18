@@ -1,10 +1,12 @@
 import type { EngineInterface, Register, RenderElement, ThemeKey } from 'claude-code'
 
-import { blocksOf, type Alert } from './markdown'
+import { blocksOf, tableWidth, type Alert } from './markdown'
 
 type Elements = Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Button' | 'Markdown' | 'Text'>
 
 const INDENT = 2
+const COPY_LABEL = '⧉ copy'
+const COPY_GAP = 2
 
 const ALERT_LOOK: Record<Alert, { color: ThemeKey; title: string }> = {
   note: { color: 'suggestion', title: 'ⓘ Note' },
@@ -18,7 +20,7 @@ function copyButton($: EngineInterface, { Button }: Elements, key: string, sourc
   return (
     <Button
       key={`copy:${key}`}
-      label="⧉ copy"
+      label={COPY_LABEL}
       plain
       dimColor
       onPress={async press => {
@@ -35,7 +37,20 @@ function withCopyBeside($: EngineInterface, elements: Elements, key: string, blo
   return (
     <Box key={key} alignItems="flex-start">
       {block}
-      <Box marginLeft={2} flexShrink={0}>
+      <Box marginLeft={COPY_GAP} flexShrink={0}>
+        {copyButton($, elements, key, source)}
+      </Box>
+    </Box>
+  )
+}
+
+/** The block with a copy button at its right edge, on the empty line above it. */
+function withCopyAbove($: EngineInterface, elements: Elements, key: string, block: RenderElement, source: string): RenderElement {
+  const { Box } = elements
+  return (
+    <Box key={key} flexDirection="column">
+      {block}
+      <Box position="absolute" top={-1} right={0}>
         {copyButton($, elements, key, source)}
       </Box>
     </Box>
@@ -78,8 +93,10 @@ export const register: Register = on => {
             </Box>
             {block.kind === 'alert'
               ? drawAlert(elements, block.alert, block.text)
-              : // `next` would draw a table across the whole reply, leaving no room beside it.
-                withCopyBeside($, elements, `b${i}`, <Markdown text={block.text} />, block.text)}
+              : // `Markdown` sizes a table to the terminal, not its box, so one too wide to leave room beside it wraps.
+                tableWidth(block.text) + COPY_GAP + COPY_LABEL.length + INDENT <= (e.viewport?.columns ?? 80)
+                ? withCopyBeside($, elements, `b${i}`, <Markdown text={block.text} />, block.text)
+                : withCopyAbove($, elements, `b${i}`, <Markdown text={block.text} />, block.text)}
           </Box>,
         )
         continue

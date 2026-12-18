@@ -70,3 +70,38 @@ export function blocksOf(text: string): Block[] {
   endProse()
   return blocks
 }
+
+const WIDE = [
+  [0x1100, 0x115f], [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xa000, 0xa4cf],
+  [0xac00, 0xd7a3], [0xf900, 0xfaff], [0xfe30, 0xfe4f], [0xff00, 0xff60], [0xffe0, 0xffe6], [0x1f300, 0x1f64f],
+  [0x1f900, 0x1f9ff], [0x20000, 0x3fffd],
+] as const
+const ZERO = /[\u0300-\u036f\u200b-\u200f\ufe0f]/u
+
+const cellWidth = (text: string): number => {
+  let width = 0
+  for (const char of text) {
+    if (ZERO.test(char)) continue
+    const code = char.codePointAt(0)!
+    width += WIDE.some(([from, to]) => from <= code && code <= to) ? 2 : 1
+  }
+  return width
+}
+
+const plainOf = (cell: string): string =>
+  cell
+    .trim()
+    .replace(/\\\|/g, '|')
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/(\*\*|__|`|~~)/g, '')
+
+/** Columns a table takes drawn whole, `│ a │ b │`; an overestimate where its cells hold markup. */
+export function tableWidth(text: string): number {
+  const rows = text.split('\n').filter((_, i) => i !== 1)
+  const widths: number[] = []
+  for (const row of rows) {
+    const cells = row.trim().replace(/^\||(?<!\\)\|$/g, '').split(/(?<!\\)\|/)
+    cells.forEach((cell, i) => (widths[i] = Math.max(widths[i] ?? 3, cellWidth(plainOf(cell)))))
+  }
+  return widths.reduce((sum, width) => sum + width + 3, 1)
+}

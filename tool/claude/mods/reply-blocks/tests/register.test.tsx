@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { blocksOf } from '../hooks/markdown'
+import { blocksOf, tableWidth } from '../hooks/markdown'
 
 const TABLE = '| a | b |\n|---|:-:|\n| 1 | x \\| y |'
 const kinds = (text: string) => blocksOf(text).map(block => block.kind)
@@ -34,6 +34,24 @@ test('what only looks like one stays prose', () => {
   expect(kinds('a | b\n---\nc')).toEqual(['prose'])
   expect(kinds('| a | b |\n|---|\n')).toEqual(['prose'])
   expect(kinds('')).toEqual([])
+})
+
+test('a table is as wide as its widest cells, wide characters counting twice', () => {
+  expect(tableWidth(TABLE)).toBe(1 + (3 + 3) + (5 + 3))
+  expect(tableWidth('| 名前 | `x` |\n|---|---|\n| [link](https://e.x) | **bold** |')).toBe(1 + (4 + 3) + (4 + 3))
+})
+
+test('a table too wide to leave room beside it has its button above', async ($, on) => {
+  on('env.get', () => ({ value: '/Users/me' }))
+  const wide = `| ${'a'.repeat(90)} |\n|---|\n| 1 |`
+  const floating = async (text: string) => {
+    const ui = await $.ui.mount(reply(text))
+    const boxes = await ui.findAll({ type: 'Box' })
+    await ui.unmount()
+    return boxes.some(box => box.props.position === 'absolute')
+  }
+  expect(await floating(TABLE)).toBe(false)
+  expect(await floating(wide)).toBe(true)
 })
 
 test('a reply is drawn in pieces, and its table copies as markdown', async ($, on) => {
