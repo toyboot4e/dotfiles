@@ -3124,14 +3124,17 @@ Ghub, Forge's API client, reads its token from auth-source. When there is none, 
 #+BEGIN_SRC elisp
 (defvar toy/gh-tokens (make-hash-table :test #'equal))
 
+(defun toy/gh-token (host)
+  "The token that `gh' is logged in to HOST with, such as github.com or api.github.com."
+  (let ((host (string-remove-prefix "api." host)))
+    (with-memoization (gethash host toy/gh-tokens)
+      (with-temp-buffer
+        (and (eq 0 (call-process "gh" nil '(t nil) nil "auth" "token" "--hostname" host))
+             (string-trim (buffer-string)))))))
+
 (define-advice ghub--token (:around (fn host username package &optional nocreate forge) toy/gh)
   (or (funcall fn host username package t forge)
-      (and (memq forge '(nil github))
-           (with-memoization (gethash host toy/gh-tokens)
-             (with-temp-buffer
-               (and (eq 0 (call-process "gh" nil '(t nil) nil "auth" "token" "--hostname"
-                                        (string-remove-prefix "api." host)))
-                    (string-trim (buffer-string))))))
+      (and (memq forge '(nil github)) (toy/gh-token host))
       (funcall fn host username package nocreate forge)))
 #+END_SRC
 
@@ -3271,6 +3274,159 @@ The topic at point gets a stronger highlight than Magit's sections elsewhere. Th
       (add-face-text-property 0 (length slug) face nil slug)
       (magit--add-face-text-property 0 (length slug) face nil slug))
     slug))
+#+END_SRC
+
+*** Images and videos in topics
+
+Show the images and videos that issues and pull requests link to, in terminal and GUI frames. GitHub serves the attachments of a private repository only with a token, so a download sends the one =gh= is logged in with. Downloads run in the background into =var/forge-media/=, and the topic shows each as it arrives. A video shows its first frame, and =RET= on it plays it.
+
+Forge shows images itself only in GUI frames, and only those it can download without a token, while Emacs waits.
+
+#+BEGIN_SRC elisp
+(defvar toy/forge-media-dir (locate-user-emacs-file "var/forge-media/"))
+
+(defconst toy/forge-media-regexp
+  (rx (or (seq "![" (* (not "]")) "](" (group-n 1 "http" (+ (not (any ")" space)))) ")")
+          (seq "<img" (* (not ">")) "src=\"" (group-n 1 "http" (+ (not "\""))) "\"" (* (not ">")) ">")
+          ;; GitHub links an uploaded video bare, on a line of its own
+          (seq bol (* blank)
+               (group-n 1 "https://github.com/user-attachments/assets/" (+ (any "0-9a-f-")))
+               (* blank) eol)))
+  "Links to images and videos in the posts of a topic, the URL in group 1.")
+
+(defvar toy/forge-media-waiting (make-hash-table :test #'equal)
+  "The buffers that wait for each URL being downloaded.")
+
+(defvar toy/forge-media-failed (make-hash-table :test #'equal)
+  "The URLs whose download failed in this session, or that are no image or video.")
+
+(defun toy/forge-media-file (url)
+  "The downloaded file of URL, or nil."
+  (car (file-expand-wildcards (expand-file-name (concat (sha1 url) ".*") toy/forge-media-dir))))
+
+(defun toy/forge-media-extension (content-type)
+  (pcase (car (split-string content-type "[; ]"))
+    ("image/png" ".png") ("image/jpeg" ".jpg") ("image/gif" ".gif") ("image/webp" ".webp")
+    ("image/svg+xml" ".svg") ("video/mp4" ".mp4") ("video/quicktime" ".mov")
+    ("video/webm" ".webm")))
+
+(defun toy/forge-fetch-media (url buffer)
+  "Download URL, then show the media of BUFFER again."
+  (if (gethash url toy/forge-media-waiting)
+      (cl-pushnew buffer (gethash url toy/forge-media-waiting))
+    (puthash url (list buffer) toy/forge-media-waiting)
+    (make-directory toy/forge-media-dir t)
+    (let* ((temp (make-temp-file (expand-file-name "new" toy/forge-media-dir)))
+           (token (and (equal (url-host (url-generic-parse-url url)) "github.com")
+                       (toy/gh-token "github.com")))
+           (proc (make-process
+                  :name "forge-media"
+                  :buffer (generate-new-buffer " *forge-media*")
+                  :connection-type 'pipe
+                  ;; The token goes through stdin, not the command line that ps shows
+                  :command `("curl" "-sfL" "--max-time" "120" ,@(and token '("-H" "@-"))
+                             "-o" ,temp "-w" "%{content_type}" ,url)
+                  :sentinel
+                  (lambda (proc _event)
+                    (unless (process-live-p proc)
+                      (let* ((type (with-current-buffer (process-buffer proc) (buffer-string)))
+                             (ext (and (eq 0 (process-exit-status proc))
+                                       (toy/forge-media-extension type))))
+                        (kill-buffer (process-buffer proc))
+                        (if ext
+                            (rename-file temp (expand-file-name (concat (sha1 url) ext)
+                                                                toy/forge-media-dir)
+                                         t)
+                          (delete-file temp)
+                          (puthash url t toy/forge-media-failed))
+                        (dolist (buffer (gethash url toy/forge-media-waiting))
+                          (toy/forge-show-media-in buffer))
+                        (remhash url toy/forge-media-waiting)))))))
+      (when token
+        (process-send-string proc (format "Authorization: Bearer %s\n" token)))
+      (process-send-eof proc))))
+
+(defvar-keymap toy/forge-video-map
+  "RET" #'toy/forge-play-video)
+
+(defun toy/forge-play-video ()
+  "Play the video at point, or pause or resume it in a GUI frame."
+  (interactive)
+  (when-let* ((ov (seq-find (lambda (ov) (overlay-get ov 'toy/video)) (overlays-at (point)))))
+    (let ((file (overlay-get ov 'toy/video))
+          (inhibit-read-only t))
+      (if (display-graphic-p)
+          (toy/play-video-in-gui file (overlay-start ov) (overlay-end ov))
+        (goto-char (overlay-start ov))
+        (kitty-graphics-play-video file)))))
+
+(defun toy/forge-show-media-file (file beg end)
+  "Show the image or the first frame of the video FILE over the text from BEG to END."
+  (let* ((video (and (string-match-p toy/video-regexp file) file))
+         (still (if video (toy/video-still file) file))
+         (mark (and still (make-overlay beg end))))
+    (when still
+      (if (display-graphic-p)
+          (let ((ov (make-overlay beg end))
+                (image (create-image still nil nil :scale (toy/image-scale)
+                                     :max-width (window-body-width nil t))))
+            (overlay-put ov 'display image)
+            (overlay-put ov 'face 'default)
+            (overlay-put ov 'evaporate t)
+            (overlay-put ov 'toy/forge-media t)
+            (toy/slice-image ov)
+            (when (image-multi-frame-p image)
+              (require 'org-macs)
+              (toy/loop-image ov image 0)))
+        (when (bound-and-true-p kitty-graphics-mode)
+          (kitty-graphics--markdown-display-image still beg end)))
+      (overlay-put mark 'toy/forge-media t)
+      (overlay-put mark 'evaporate t)
+      (when video
+        (overlay-put mark 'toy/video video)
+        (overlay-put mark 'keymap toy/forge-video-map)
+        (overlay-put mark 'after-string
+                     (propertize (format " ► %s " (downcase (file-name-extension video)))
+                                 'face '(:inherit default :inverse-video t)))))))
+
+(defun toy/forge-show-media ()
+  "Show the images and videos that the posts of the current topic buffer link to."
+  (save-excursion
+    (goto-char (point-min))
+    (while (re-search-forward toy/forge-media-regexp nil t)
+      (let ((url (match-string-no-properties 1))
+            (beg (match-beginning 0))
+            (end (match-end 0)))
+        (unless (seq-some (lambda (ov) (overlay-get ov 'toy/forge-media)) (overlays-in beg end))
+          (if-let* ((file (toy/forge-media-file url)))
+              (toy/forge-show-media-file file beg end)
+            (unless (gethash url toy/forge-media-failed)
+              (toy/forge-fetch-media url (current-buffer)))))))))
+
+(defun toy/forge-show-media-in (buffer)
+  "Show the media of BUFFER once a window shows it: their size depends on the window's."
+  (when (buffer-live-p buffer)
+    (if (get-buffer-window buffer t)
+        (with-current-buffer buffer
+          (with-selected-window (get-buffer-window buffer t)
+            (toy/forge-show-media)))
+      (run-at-time 0.2 nil #'toy/forge-show-media-in buffer))))
+
+(defun toy/forge-hide-media ()
+  (dolist (ov (overlays-in (point-min) (point-max)))
+    (when (overlay-get ov 'toy/forge-media)
+      (toy/unslice-image ov)
+      (delete-overlay ov)))
+  (when (bound-and-true-p kitty-graphics-mode)
+    (kitty-graphics-remove-images (point-min) (point-max))))
+
+(define-advice forge-topic-refresh-buffer (:around (fn &rest args) toy/media)
+  (toy/forge-hide-media)
+  (apply fn args)
+  (run-at-time 0 nil #'toy/forge-show-media-in (current-buffer)))
+
+(define-advice markdown-display-inline-images (:before-until (&rest _) toy/not-in-forge)
+  (derived-mode-p 'forge-topic-mode))
 #+END_SRC
 
 ** lsp-mode
