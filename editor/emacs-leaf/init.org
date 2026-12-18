@@ -5418,6 +5418,9 @@ Add the followings to the org file header:
 *** org-fragtog
 
 #+BEGIN_SRC elisp
+(defvar-local toy/org-inserted-latex nil
+  "The inserted texts whose LaTeX fragments wait for their preview, as pairs of markers.")
+
 (leaf org-fragtog
   :doc "combo with `org-latex-preview'"
   :preface
@@ -5475,8 +5478,6 @@ Add the followings to the org file header:
         ;; and move it to the nearer end of the fragment
         (setq org-fragtog--prev-point nil)))
   ;; `org-fragtog' previews a fragment that the cursor leaves, so not those of pasted text
-  (defvar-local toy/org-inserted-latex nil
-    "The inserted texts whose LaTeX fragments wait for their preview, as pairs of markers.")
   (defconst toy/org-latex-regexp "\\$\\|\\\\[([]\\|^[ \t]*\\\\begin{[A-Za-z0-9*]+}")
   (defun toy/org-latex-after-change (beg end _length)
     ;; A typed character makes a fragment only at the cursor
