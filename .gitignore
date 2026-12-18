@@ -17,3 +17,6 @@ Sessions.vim
 # emacs
 
 .aider*
+
+# ghostty, written by terminal/ghostty/disco.sh
+/terminal/ghostty/shader

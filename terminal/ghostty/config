@@ -34,3 +34,6 @@ palette = 14=#2a8cbf
 palette = 15=#555555
 
 keybind = shift+enter=text:\x1b\r
+
+# The toybeam.dev disco ball behind the text, cycled by disco.sh
+config-file = ?shader
