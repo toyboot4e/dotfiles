@@ -142,7 +142,6 @@ Can be an integer to determine the exact padding."
    (lsp-ui-doc-background :background base0)
    ;;;; forge
    (forge-pullreq-draft :background (doom-blend blue bg 0.35))
-   (toy/forge-current-topic        :background (doom-blend cyan bg 0.25) :extend t)
    (toy/forge-topic-by-me          :foreground fg :background (doom-blend yellow bg 0.6))
    (toy/forge-topic-assigned-to-me :foreground fg :background (doom-blend magenta bg 0.4))
 

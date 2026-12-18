@@ -3277,20 +3277,9 @@ Interactively, choose the month back to which to pull."
 
 *** Your topics
 
-The topic at point gets a stronger highlight than Magit's sections elsewhere. The numbers of topics you opened or are assigned to get their own faces. The topics assigned to you are read with one query per list, not one per topic.
+The numbers of topics you opened or are assigned to get their own faces. The topics assigned to you are read with one query per list, not one per topic.
 
 #+BEGIN_SRC elisp
-(defface toy/forge-current-topic '((t))
-  "Face for the topic at point in lists of topics and notifications, in place of
-`magit-section-highlight', which also marks hunks in other Magit buffers."
-  :group 'forge-faces)
-
-(defun toy/forge-highlight-current-topic ()
-  (face-remap-add-relative 'magit-section-highlight 'toy/forge-current-topic))
-
-(add-hook 'forge-topics-mode-hook #'toy/forge-highlight-current-topic)
-(add-hook 'forge-notifications-mode-hook #'toy/forge-highlight-current-topic)
-
 (defface toy/forge-topic-by-me '((t :inherit bold))
   "Face for the numbers of topics you opened."
   :group 'forge-faces)
