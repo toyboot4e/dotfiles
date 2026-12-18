@@ -2,12 +2,13 @@
 // Worktrees live in a `<repo>-ws/` sibling of the main checkout: nested inside it,
 // agents climb up into the main tree; under the ghq root, `ghq list` still finds them.
 // Untracked files matching the repo-local `wt.copy` patterns (gitignore syntax, e.g.
-// `git config --add wt.copy .envrc`) are copied from the main checkout into new worktrees.
+// `git config --add wt.copy .envrc`) are copied from the main checkout into new worktrees,
+// and wt adds the patterns to info/exclude, which every worktree shares, so git ignores the copies.
 // Stdout carries only the directory for the fish `wt` wrapper to cd into; messages go to stderr.
 
 import { $ } from "bun";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
 const USAGE = `usage:
@@ -86,6 +87,18 @@ async function pick(prompt: string, main: string, trees: Worktree[]): Promise<Wo
 
 async function copyPatterns(main: string): Promise<string[]> {
   return lines((await $`git -C ${main} config --local --get-all wt.copy`.quiet().nothrow()).stdout.toString());
+}
+
+async function excludeCopies(main: string) {
+  const patterns = await copyPatterns(main);
+  if (patterns.length === 0) return;
+  const file = (await git(main, "rev-parse", "--path-format=absolute", "--git-path", "info/exclude")).trim();
+  const body = existsSync(file) ? readFileSync(file, "utf8") : "";
+  const have = new Set(body.split("\n"));
+  const missing = patterns.filter((p) => !have.has(p));
+  if (missing.length === 0) return;
+  mkdirSync(dirname(file), { recursive: true });
+  appendFileSync(file, (body && !body.endsWith("\n") ? "\n" : "") + missing.map((p) => `${p}\n`).join(""));
 }
 
 // perf: anchored literal patterns become pathspecs so git skips walking ignored trees like node_modules
@@ -305,6 +318,7 @@ async function wt(argv: string[]): Promise<string | undefined> {
   const trees = await worktrees();
   const main = trees[0].path;
   const linked = trees.slice(1);
+  if (cmd === "-s" || cmd === "-u" || (cmd !== undefined && !cmd.startsWith("-"))) await excludeCopies(main);
 
   switch (cmd) {
     case undefined:

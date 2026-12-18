@@ -327,3 +327,15 @@ test("anchored literal patterns copy only the anchored paths", () => {
   expect(existsSync(join(dir, ".envrc"))).toBe(false);
   expect(wt(main, "-d", "feat/a").code).toBe(0);
 });
+
+test("wt.copy patterns are added once to the exclude file every worktree shares", () => {
+  expect(sh(main, "git", "status", "--porcelain", "-uall")).toContain("Justfile");
+  const dir = wt(main, "feat/a").out;
+  expect(sh(main, "git", "status", "--porcelain", "-uall")).toBe("?? conf/other.txt");
+  expect(sh(dir, "git", "status", "--porcelain", "-uall")).toBe("");
+  sh(main, "git", "config", "--add", "wt.copy", "notes.md");
+  wt(dir, "-s");
+  const exclude = readFileSync(join(main, ".git", "info", "exclude"), "utf8");
+  for (const p of [".envrc", "Justfile", "conf/*.toml", "notes.md"]) expect(exclude.split("\n").filter((l) => l === p)).toHaveLength(1);
+  expect(readdirSync(join(main, ".git", "worktrees", "feat-a")).includes("info")).toBe(false);
+});
