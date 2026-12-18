@@ -3137,7 +3137,9 @@ Ghub, Forge's API client, reads its token from auth-source. When there is none, 
 
 *** Topics of the current repository
 
-=SPC g i= and =SPC g p= list the issues and pull requests of the repository at hand, with no prompt. =SPC g I= and =SPC g P= list only those you opened. A repository new to Forge is added first, pulling only recent topics: pulling all topics of a big repository takes about a minute.
+=SPC g i= and =SPC g p= list the issues and pull requests of the repository at hand, with no prompt. =SPC g I= and =SPC g P= list only those you opened, =SPC g v= the pull requests that request your review. =SPC g n= lists your notifications, then pulls them for all repositories.
+
+Review requests sent to a team don't show: Forge keeps only those sent to people. A repository new to Forge is added first, pulling only recent topics: pulling all topics of a big repository takes about a minute.
 
 #+BEGIN_SRC elisp
 (defvar toy/forge-initial-pull-days 90)
@@ -3150,19 +3152,21 @@ Ghub, Forge's API client, reads its token from auth-source. When there is none, 
       (setq toy/forge--login (ghub--username nil 'github))
     toy/forge--login))
 
-(defun toy/forge-list (type &optional mine)
+(defun toy/forge-list (type &optional filter)
   "List the current repository's topics of TYPE, adding the repository to Forge first.
-With MINE, list only the topics you opened. A known repository is listed from the database
-right away and pulled in the background."
+FILTER `mine' lists only the topics you opened, `review' only those that request your review.
+A known repository is listed from the database right away and pulled in the background."
   (require 'forge)
   (let ((dir (or (magit-toplevel) (user-error "Not inside a Git repository"))))
     (cl-flet ((show (repo)
                 (let ((default-directory dir))
                   (dlet ((magit-display-buffer-function
                           (lambda (buffer) (display-buffer buffer '(magit--display-buffer-fullframe)))))
-                    ;; The list keeps its filters between calls: always set the author
+                    ;; The list keeps its filters between calls: always set these
                     (forge-topics-setup-buffer repo nil :type type
-                                               :author (and mine (toy/forge-login)))))))
+                                               :author (and (eq filter 'mine) (toy/forge-login))
+                                               :reviewer (and (eq filter 'review)
+                                                              (toy/forge-login)))))))
       (if-let* ((repo (forge-get-repository :tracked?)))
           (with-current-buffer (show repo)
             (forge--pull repo))
@@ -3183,18 +3187,33 @@ right away and pulled in the background."
 
 (defun toy/forge-my-issues ()
   (interactive)
-  (toy/forge-list 'issue t))
+  (toy/forge-list 'issue 'mine))
 
 (defun toy/forge-my-pullreqs ()
   (interactive)
-  (toy/forge-list 'pullreq t))
+  (toy/forge-list 'pullreq 'mine))
+
+(defun toy/forge-review-requests ()
+  (interactive)
+  (toy/forge-list 'pullreq 'review))
+
+(defun toy/forge-notifications ()
+  (interactive)
+  (require 'forge)
+  (with-current-buffer
+      (dlet ((magit-display-buffer-function
+              (lambda (buffer) (display-buffer buffer '(magit--display-buffer-fullframe)))))
+        (forge-notifications-setup-buffer))
+    (call-interactively #'forge-pull-notifications)))
 
 (with-eval-after-load 'evil
   (evil-define-key 'normal 'toy/global-mode-map
     " gi" #'toy/forge-issues
     " gp" #'toy/forge-pullreqs
     " gI" #'toy/forge-my-issues
-    " gP" #'toy/forge-my-pullreqs))
+    " gP" #'toy/forge-my-pullreqs
+    " gv" #'toy/forge-review-requests
+    " gn" #'toy/forge-notifications))
 #+END_SRC
 
 *** Your topics
