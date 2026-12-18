@@ -3137,21 +3137,32 @@ Ghub, Forge's API client, reads its token from auth-source. When there is none, 
 
 *** Topics of the current repository
 
-=SPC g i= and =SPC g p= list the issues and pull requests of the repository at hand, with no prompt. A repository new to Forge is added first, pulling only recent topics: pulling all topics of a big repository takes about a minute.
+=SPC g i= and =SPC g p= list the issues and pull requests of the repository at hand, with no prompt. =SPC g I= and =SPC g P= list only those you opened. A repository new to Forge is added first, pulling only recent topics: pulling all topics of a big repository takes about a minute.
 
 #+BEGIN_SRC elisp
 (defvar toy/forge-initial-pull-days 90)
 
-(defun toy/forge-list (type)
+(defvar toy/forge--login 'unknown)
+
+(defun toy/forge-login ()
+  "Your login on GitHub, from the Git config's `github.user'."
+  (if (eq toy/forge--login 'unknown)
+      (setq toy/forge--login (ghub--username nil 'github))
+    toy/forge--login))
+
+(defun toy/forge-list (type &optional mine)
   "List the current repository's topics of TYPE, adding the repository to Forge first.
-A known repository is listed from the database right away and pulled in the background."
+With MINE, list only the topics you opened. A known repository is listed from the database
+right away and pulled in the background."
   (require 'forge)
   (let ((dir (or (magit-toplevel) (user-error "Not inside a Git repository"))))
     (cl-flet ((show (repo)
                 (let ((default-directory dir))
                   (dlet ((magit-display-buffer-function
                           (lambda (buffer) (display-buffer buffer '(magit--display-buffer-fullframe)))))
-                    (forge-topics-setup-buffer repo nil :type type)))))
+                    ;; The list keeps its filters between calls: always set the author
+                    (forge-topics-setup-buffer repo nil :type type
+                                               :author (and mine (toy/forge-login)))))))
       (if-let* ((repo (forge-get-repository :tracked?)))
           (with-current-buffer (show repo)
             (forge--pull repo))
@@ -3170,15 +3181,25 @@ A known repository is listed from the database right away and pulled in the back
   (interactive)
   (toy/forge-list 'pullreq))
 
+(defun toy/forge-my-issues ()
+  (interactive)
+  (toy/forge-list 'issue t))
+
+(defun toy/forge-my-pullreqs ()
+  (interactive)
+  (toy/forge-list 'pullreq t))
+
 (with-eval-after-load 'evil
   (evil-define-key 'normal 'toy/global-mode-map
     " gi" #'toy/forge-issues
-    " gp" #'toy/forge-pullreqs))
+    " gp" #'toy/forge-pullreqs
+    " gI" #'toy/forge-my-issues
+    " gP" #'toy/forge-my-pullreqs))
 #+END_SRC
 
 *** Your topics
 
-The numbers of topics you opened or are assigned to get their own faces. Your login is =github.user= from the Git config. The topics assigned to you are read with one query per list, not one per topic.
+The numbers of topics you opened or are assigned to get their own faces. The topics assigned to you are read with one query per list, not one per topic.
 
 #+BEGIN_SRC elisp
 (defface toy/forge-topic-by-me '((t :inherit bold))
@@ -3191,12 +3212,9 @@ The numbers of topics you opened or are assigned to get their own faces. Your lo
 
 (defvar toy/forge--me nil)
 (defvar toy/forge--assigned nil)
-(defvar toy/forge--login 'unknown)
 
 (defun toy/forge--with-mine (fn &rest args)
-  (let* ((toy/forge--me (if (eq toy/forge--login 'unknown)
-                            (setq toy/forge--login (ghub--username nil 'github))
-                          toy/forge--login))
+  (let* ((toy/forge--me (toy/forge-login))
          (toy/forge--assigned
           (and toy/forge--me
                (mapcar #'car
