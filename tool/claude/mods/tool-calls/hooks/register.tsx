@@ -5,9 +5,16 @@ type Diff = NonNullable<BuiltinToolResults['Bash']['bashEditDiff']>
 
 // Under the text after the result's `⎿`.
 const RESULT_INDENT = 5
+const COMMAND_WIDTH = 80
+// Under the count line's text.
+const GROUP_INDENT = 2
+// The calls a count line lists before it says how many more.
+const MAX_LISTED = 5
 
 // The Bash calls whose diff shows in full.
-const unfolded = atom({ plugin: 'bash-diff-fold', key: 'unfolded' } as const, [])
+const unfolded = atom({ plugin: 'tool-calls', key: 'unfolded' } as const, [])
+// The count lines that show their calls, as ctrl+o would.
+const openGroups = atom({ plugin: 'tool-calls', key: 'openGroups' } as const, [])
 
 // The command of each Bash call, as its result does not carry it.
 const commands = new Map<string, string>()
@@ -39,6 +46,24 @@ export function only(diff: Diff, keep: (path: string) => boolean): Diff {
   }
 }
 
+/** The first line of a command or other input, cut to fit one row. */
+export function shortCommand(command: string, max = COMMAND_WIDTH): string {
+  const [first = ''] = command.trim().split('\n')
+  const line = first.length < command.trim().length ? `${first} …` : first
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line
+}
+
+/** What a call acted on, in one row: a command, a path, a pattern, or else the tool alone. */
+export function describe(call: { tool: string; input: unknown }, cwd: string): string {
+  const input = (call.input ?? {}) as Record<string, unknown>
+  const text = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '')
+  const what =
+    call.tool === 'Bash'
+      ? text('command')
+      : relative(text('file_path') || text('notebook_path'), cwd) || text('pattern') || relative(text('path'), cwd) || text('url') || text('query')
+  return what ? `${call.tool}: ${shortCommand(what)}` : call.tool
+}
+
 /** One line for a diff: its file, or how many, and the lines it adds and removes. */
 export function summaryOf(diff: Diff, cwd: string): string {
   let added = 0
@@ -64,6 +89,31 @@ export const register: Register = on => {
     return next(e)
   })
 
+  // A count line says only how many calls it folds, so it lists them and opens on a click.
+  on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
+    if (e.props.isExpanded || !e.props.calls.length) return next(e)
+
+    const { Box, Button } = $.ui.resolve(e)
+    const id = e.requestId
+    const isOpen = (await read($, openGroups)).includes(id)
+    const toggle = () => update($, openGroups, ids => (isOpen ? ids.filter(one => one !== id) : [...ids, id]))
+    const cwd = await $.session.cwd()
+    const { calls } = e.props
+    const listed = calls.slice(0, MAX_LISTED).map(call => `▸ ${describe(call, cwd)}`)
+    const more = calls.length - listed.length
+    const labels = isOpen ? ['▾ Fold the calls'] : more > 0 ? [...listed, `▸ ${more} more`] : listed
+    return (
+      <Box flexDirection="column">
+        {await next(isOpen ? { ...e, props: { ...e.props, isExpanded: true } } : e)}
+        <Box flexDirection="column" marginLeft={GROUP_INDENT}>
+          {labels.map((label, i) => (
+            <Button key={`group:${i}`} label={label} plain dimColor onPress={toggle} />
+          ))}
+        </Box>
+      </Box>
+    )
+  })
+
   on('ui.render', { component: 'ToolResult', props: { tool: 'Bash' } }, async ($, e, next) => {
     const output = e.props.output as BuiltinToolResults['Bash'] | undefined
     const diff = output?.bashEditDiff
@@ -83,11 +133,12 @@ export const register: Register = on => {
     const toggle = () => update($, unfolded, ids => (isOpen ? ids.filter(one => one !== id) : [...ids, id]))
     const own = only(diff, isOwn)
     const shown = await next(isOpen ? e : { ...e, props: { ...e.props, output: { ...output, bashEditDiff: own.files.length ? own : undefined } } })
+    const label = `${isOpen ? '▾ Hide' : '▸ Show'} the diff of ${summaryOf(others, cwd)}`
     return (
       <Box flexDirection="column">
         {shown}
         <Box marginLeft={RESULT_INDENT}>
-          <Button key="diff" label={`${isOpen ? '▾ Hide' : '▸ Show'} the diff of ${summaryOf(others, cwd)}`} plain dimColor onPress={toggle} />
+          <Button key="diff" label={label} plain dimColor onPress={toggle} />
         </Box>
       </Box>
     )

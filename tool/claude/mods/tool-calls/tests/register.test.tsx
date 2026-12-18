@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { isNamed, only, summaryOf } from '../hooks/register'
+import { describe, isNamed, only, shortCommand, summaryOf } from '../hooks/register'
 
 const DIFF = {
   files: [{ filePath: '/repo/src/a.ts', hunks: [{ oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, lines: [' keep', '-old', '+new', '+more'] }] }],
@@ -16,7 +16,7 @@ const BOTH = {
 
 const result = (output: unknown, props = {}) =>
   ({
-    plugin: 'bash-diff-fold',
+    plugin: 'tool-calls',
     surface: 'terminal',
     component: 'ToolResult',
     requestId: 'call',
@@ -28,6 +28,12 @@ test('a diff is summed up by its file, or by how many', () => {
   expect(summaryOf(DIFF, '/repo')).toBe('src/a.ts +2 -1')
   expect(summaryOf(DIFF, '/elsewhere/')).toBe('/repo/src/a.ts +2 -1')
   expect(summaryOf({ ...DIFF, moreFiles: 2 }, '/repo')).toBe('3 files +2 -1')
+})
+
+test('a long command is cut to one row', () => {
+  expect(shortCommand('make\n')).toBe('make')
+  expect(shortCommand('cd a &&\n make')).toBe('cd a && …')
+  expect(shortCommand('x'.repeat(80), 10)).toBe(`${'x'.repeat(9)}…`)
 })
 
 test('a file belongs to its command when the command names it', () => {
@@ -78,4 +84,37 @@ test('the diff is folded until a click, and left alone where there is none to fo
     expect(await plain.find({ key: 'diff' })).toBe(undefined)
     await plain.unmount()
   }
+})
+
+test('a call is told by what it acted on', () => {
+  expect(describe({ tool: 'Bash', input: { command: 'git status\n--short' } }, '/repo')).toBe('Bash: git status …')
+  expect(describe({ tool: 'Read', input: { file_path: '/repo/src/a.ts' } }, '/repo')).toBe('Read: src/a.ts')
+  expect(describe({ tool: 'Grep', input: { pattern: 'TODO' } }, '/repo')).toBe('Grep: TODO')
+  expect(describe({ tool: 'Glob', input: { pattern: '**/*.ts', path: '/repo/src' } }, '/repo')).toBe('Glob: **/*.ts')
+  expect(describe({ tool: 'mcp__x__y', input: {} }, '/repo')).toBe('mcp__x__y')
+})
+
+test('a count line lists its calls and opens on a click', async ($, on) => {
+  const expanded: boolean[] = []
+  on('session.cwd', () => ({ value: '/repo' }) as never)
+  on('ui.render', ($, e) => {
+    expanded.push((e.props as { isExpanded: boolean }).isExpanded)
+    const { Text } = $.ui.resolve(e)
+    return <Text>Ran 7 shell commands</Text>
+  })
+  const call = (command: string) => ({ tool: 'Bash', input: { command }, isRunning: false, isErrored: false, isInterrupted: false, output: { stdout: '' } })
+  const group = (calls: unknown[], isExpanded = false) =>
+    ({ ...result(null), component: 'ToolGroup', requestId: 'group', props: { calls, isActive: false, isExpanded } }) as never
+
+  const ui = await $.ui.mount(group(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(call)))
+  const labels = async () => (await ui.findAll({ type: 'Button' })).map(one => one.props.label)
+  expect(await labels()).toEqual(['▸ Bash: a', '▸ Bash: b', '▸ Bash: c', '▸ Bash: d', '▸ Bash: e', '▸ 2 more'])
+  await ui.press({ key: 'group:5' })
+  expect(await labels()).toEqual(['▾ Fold the calls'])
+  expect(expanded).toEqual([false, true])
+  await ui.unmount()
+
+  const verbose = await $.ui.mount(group([call('a')], true))
+  expect(await verbose.find({ key: 'group:0' })).toBe(undefined)
+  await verbose.unmount()
 })

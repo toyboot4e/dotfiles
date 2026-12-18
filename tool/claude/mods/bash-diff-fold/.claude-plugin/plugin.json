@@ -1,1 +1,0 @@
-{ "name": "bash-diff-fold", "version": "0.1.0", "description": "Folds the diff drawn under a Bash command into one line that opens on a click", "types": "./types/index.d.ts" }
