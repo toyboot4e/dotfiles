@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { blocksOf, tableWidth } from '../hooks/markdown'
+import { blocksOf, mergeFences, tableWidth } from '../hooks/markdown'
 
 const TABLE = '| a | b |\n|---|:-:|\n| 1 | x \\| y |'
 const kinds = (text: string) => blocksOf(text).map(block => block.kind)
@@ -34,6 +34,13 @@ test('what only looks like one stays prose', () => {
   expect(kinds('a | b\n---\nc')).toEqual(['prose'])
   expect(kinds('| a | b |\n|---|\n')).toEqual(['prose'])
   expect(kinds('')).toEqual([])
+})
+
+test('back-to-back fences of one language join into one', () => {
+  expect(mergeFences('Run:\n\n```\na\n```\n```\nb\n```\n\n```\nc\n```\nEnd')).toBe('Run:\n\n```\na\nb\nc\n```\nEnd')
+  expect(mergeFences('```sh\na\n```\n```py\nb\n```')).toBe('```sh\na\n```\n```py\nb\n```')
+  expect(mergeFences('```\na\n```\ntext\n```\nb\n```')).toBe('```\na\n```\ntext\n```\nb\n```')
+  expect(mergeFences('````\n```\n````\n~~~\nb\n~~~')).toBe('````\n```\n````\n~~~\nb\n~~~')
 })
 
 test('a table is as wide as its widest cells, wide characters counting twice', () => {

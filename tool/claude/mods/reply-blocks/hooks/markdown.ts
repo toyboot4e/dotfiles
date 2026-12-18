@@ -71,6 +71,39 @@ export function blocksOf(text: string): Block[] {
   return blocks
 }
 
+const OPENER = /^(`{3,}|~{3,})([^`]*)$/
+
+/** Joins fences that follow each other with only blank lines between and share an info string into one. */
+export function mergeFences(text: string): string {
+  const lines = text.split('\n')
+  const out: string[] = []
+  let fence: { mark: string; info: string } | undefined
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at]!
+    if (!fence) {
+      const open = OPENER.exec(line)
+      if (open) fence = { mark: open[1]!, info: open[2]!.trim() }
+      out.push(line)
+      continue
+    }
+    const close = /^(`{3,}|~{3,})$/.exec(line.trimEnd())?.[1]
+    if (!close || close[0] !== fence.mark[0] || close.length < fence.mark.length) {
+      out.push(line)
+      continue
+    }
+    let next = at + 1
+    while (next < lines.length && lines[next]!.trim() === '') next++
+    const again = OPENER.exec(lines[next] ?? '')
+    if (again && again[1]![0] === fence.mark[0] && again[2]!.trim() === fence.info) {
+      at = next
+      continue
+    }
+    fence = undefined
+    out.push(line)
+  }
+  return out.join('\n')
+}
+
 const WIDE = [
   [0x1100, 0x115f], [0x2e80, 0x303e], [0x3041, 0x33ff], [0x3400, 0x4dbf], [0x4e00, 0x9fff], [0xa000, 0xa4cf],
   [0xac00, 0xd7a3], [0xf900, 0xfaff], [0xfe30, 0xfe4f], [0xff00, 0xff60], [0xffe0, 0xffe6], [0x1f300, 0x1f64f],

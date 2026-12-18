@@ -1,6 +1,6 @@
 import type { EngineInterface, Register, RenderElement, ThemeKey } from 'claude-code'
 
-import { blocksOf, tableWidth, type Alert } from './markdown'
+import { blocksOf, mergeFences, tableWidth, type Alert } from './markdown'
 
 type Elements = Pick<ReturnType<EngineInterface['ui']['resolve']>, 'Box' | 'Button' | 'Markdown' | 'Text'>
 
@@ -44,6 +44,17 @@ function withCopyBeside($: EngineInterface, elements: Elements, key: string, blo
   )
 }
 
+/** The block with a copy button on a row of its own under it, so a mouse selection of the lines leaves the label out. */
+function withCopyBelow($: EngineInterface, elements: Elements, key: string, block: RenderElement, source: string): RenderElement {
+  const { Box } = elements
+  return (
+    <Box key={key} flexDirection="column">
+      {block}
+      <Box>{copyButton($, elements, key, source)}</Box>
+    </Box>
+  )
+}
+
 /** The block with a copy button at its right edge, on the empty line above it. */
 function withCopyAbove($: EngineInterface, elements: Elements, key: string, block: RenderElement, source: string): RenderElement {
   const { Box } = elements
@@ -72,12 +83,15 @@ function drawAlert({ Box, Markdown, Text }: Elements, alert: Alert, text: string
 export const register: Register = on => {
   on('ui.render', { component: 'CodeBlock' }, async ($, e, next) => {
     const block = await next(e)
-    return e.props.isClosed ? withCopyBeside($, $.ui.resolve(e), 'code', block, e.props.source) : block
+    return e.props.isClosed ? withCopyBelow($, $.ui.resolve(e), 'code', block, e.props.source) : block
   })
 
   on('ui.render', { component: 'AssistantMessage', surface: 'terminal' }, async ($, e, next) => {
-    const blocks = e.props.isSummary ? [] : blocksOf(e.props.text)
-    if (blocks.every(block => block.kind === 'prose')) return next(e)
+    if (e.props.isSummary) return next(e)
+    // One button for back-to-back fences, as Claude often splits commands meant to run together.
+    const text = mergeFences(e.props.text)
+    const blocks = blocksOf(text)
+    if (blocks.every(block => block.kind === 'prose')) return next(text === e.props.text ? e : { ...e, props: { ...e.props, text } })
 
     const elements = $.ui.resolve(e)
     const { Box, Markdown, Text } = elements
