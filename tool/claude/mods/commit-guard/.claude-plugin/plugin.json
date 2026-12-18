@@ -1,0 +1,1 @@
+{ "name": "commit-guard", "version": "0.1.0", "description": "Refuses commit messages with a body paragraph and reports new commits that lack the Co-Authored-By trailer" }

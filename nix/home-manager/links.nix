@@ -29,6 +29,7 @@ in
     ".claude/skills/tool-calls" = link "tool/claude/mods/tool-calls";
     ".claude/skills/mermaid-inline" = link "tool/claude/mods/mermaid-inline";
     ".claude/skills/reply-blocks" = link "tool/claude/mods/reply-blocks";
+    ".claude/skills/commit-guard" = link "tool/claude/mods/commit-guard";
 
     "${codeUserDir}/settings.json" = link "editor/vscode/settings.json";
     "${codeUserDir}/keybindings.json" = link "editor/vscode/keybindings.json";
