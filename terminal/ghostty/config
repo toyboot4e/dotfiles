@@ -39,5 +39,8 @@ keybind = shift+enter=text:\x1b\r
 keybind = cmd+o=csi:900~
 keybind = cmd+b=csi:901~
 
+# Left Option sends Meta; right Option still types special characters
+macos-option-as-alt = left
+
 # The toybeam.dev disco ball behind the text, cycled by disco.sh
 config-file = ?shader
