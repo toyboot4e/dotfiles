@@ -7,6 +7,15 @@ local generated = List(
   "flake.lock",
 )
 
+local slow = new Mapping<String, Step> {
+  // The startup-time budget needs the machine to itself
+  ["emacs_check"] {
+    glob = List("editor/emacs-leaf/**", "bin/eg", "bin/egl")
+    check = "just tangle emacs-check"
+    exclusive = true
+  }
+}
+
 steps {
   // treefmt has no dry run: --fail-on-change still writes
   ["treefmt"] {
@@ -18,12 +27,6 @@ steps {
   ["shellcheck"] = (Builtins.shellcheck) {
     // vendored from qutebrowser
     exclude = "browser/qutebrowser/scripts/password_fill"
-  }
-  // The startup-time budget needs the machine to itself
-  ["emacs_check"] {
-    glob = List("editor/emacs-leaf/**", "bin/eg", "bin/egl")
-    check = "just tangle emacs-check"
-    exclusive = true
   }
   // Pinned to ruff's classic defaults: newer defaults flag deliberate catch-alls in hooks
   ["ruff"] {
@@ -62,6 +65,12 @@ hooks {
   ["pre-commit"] {
     fix = true
     stash = "git"
+  }
+  ["pre-push"] {
+    steps = slow
+  }
+  ["check"] {
+    steps = slow
   }
   ["commit-msg"] {
     steps {
