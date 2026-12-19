@@ -4677,6 +4677,21 @@ Thanks: `https://www.masteringemacs.org/article/executing-shell-commands-emacs'"
   (setq auto-mode-alist (delete '("\\.hs\\'" . haskell-ts-mode) auto-mode-alist)))
 #+END_SRC
 
+Org source blocks named =hs= behave as =haskell= ones.
+
+#+BEGIN_SRC elisp
+(with-eval-after-load 'org-src
+  (add-to-list 'org-src-lang-modes '("hs" . haskell)))
+
+(with-eval-after-load 'ob-haskell
+  (dolist (fn '(execute load-session prep-session variable-assignments))
+    (defalias (intern (format "org-babel-%s:hs" fn))
+      (intern (format "org-babel-%s:haskell" fn))))
+  (defvaralias 'org-babel-default-header-args:hs 'org-babel-default-header-args:haskell)
+  (defvaralias 'org-babel-header-args:hs 'org-babel-header-args:haskell)
+  (add-to-list 'org-babel-tangle-lang-exts '("hs" . "hs")))
+#+END_SRC
+
 ** Html
 
 #+BEGIN_SRC elisp
