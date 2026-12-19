@@ -62,10 +62,15 @@ We manage the Emacs daemon pool with [[./ep.el]] and [[../../bin/em]] at the rep
 ;; perf: find the VC state of a visited file after it is first drawn: it spawns ~5 git
 ;; processes (~25ms)
 (defun toy/vc-refresh-state-later ()
-  (let ((buffer (current-buffer)))
-    (run-at-time 0 nil (lambda ()
-                         (when (buffer-live-p buffer)
-                           (with-current-buffer buffer (vc-refresh-state)))))))
+  ;; A symlink must be followed now: `vc-follow-symlinks' kills the buffer for one visiting the
+  ;; target, which only `find-file' (and server.el) can display in its place
+  (if (and buffer-file-truename
+           (not (equal buffer-file-name (expand-file-name buffer-file-truename))))
+      (vc-refresh-state)
+    (let ((buffer (current-buffer)))
+      (run-at-time 0 nil (lambda ()
+                           (when (buffer-live-p buffer)
+                             (with-current-buffer buffer (vc-refresh-state))))))))
 (remove-hook 'find-file-hook #'vc-refresh-state)
 (add-hook 'find-file-hook #'toy/vc-refresh-state-later)
 #+END_SRC
@@ -6591,8 +6596,9 @@ Note that this hack is ill-designed often causes other issues. Fix it.
       (evil-replace-state-p) (evil-visual-state-p)))
 
 (defun toy/smart-esc-tr (_)
-  (if (toy/do-tr-esc) "ESC" "C-g"))
-(keymap-set key-translation-map "ESC" #'toy/smart-esc-tr)
+  (if (toy/do-tr-esc) [escape] [?\C-g]))
+;; A lone ESC arrives as <escape> (from `evil-esc-mode' on a terminal); "ESC" is the Meta prefix too
+(keymap-set key-translation-map "<escape>" #'toy/smart-esc-tr)
 #+END_SRC
 
 *** Vertical f/F
