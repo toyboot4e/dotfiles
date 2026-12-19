@@ -2154,6 +2154,7 @@ Text in place of an image moves the lines below it."
     (kbd "C-c C-u") #'neotree-select-up-node
     "cc" #'neotree-copy-node
     "mc" #'neotree-create-node
+    "mC" #'neotree-copy-node
     "md" #'neotree-delete-node
     "mr" #'neotree-rename-node
     "h" #'neotree-hidden-file-toggle
@@ -5288,7 +5289,7 @@ Toolings (TODO: move):
              ;; Use the current directory as initial input if none provided
              (initial (or initial (abbreviate-file-name default-directory))))
         (consult--read #'read-file-name-internal
-                       :state (consult--file-state)
+                       :state (consult--file-preview)
                        :prompt prompt
                        :initial initial
                        :require-match mustmatch
