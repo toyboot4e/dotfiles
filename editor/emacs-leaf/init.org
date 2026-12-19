@@ -2363,6 +2363,14 @@ This is hell.
           (display-buffer buffer '(magit--display-buffer-fullframe)))
       (magit-display-buffer-traditional buffer)))
 
+  ;; Wrap long lines in diffs, indenting continuations; logs stay truncated since wrapping breaks
+  ;; their graph columns
+  (defun toy/magit-wrap-lines ()
+    (visual-line-mode)
+    (visual-wrap-prefix-mode))
+  (add-hook 'magit-diff-mode-hook #'toy/magit-wrap-lines)
+  (add-hook 'magit-status-mode-hook #'toy/magit-wrap-lines)
+
   ;; perf: drop the tag header: `git describe --long --tags' walks the whole history (3.5 s in
   ;; nixpkgs)
   (remove-hook 'magit-status-headers-hook #'magit-insert-tags-header)
@@ -2408,12 +2416,12 @@ This is hell.
 
   ;; Side-by-side magit blame
   ;; https://github.com/magit/magit/issues/2717#issuecomment-2165837070
-  ;; (setq magit-blame-styles  
-  ;;        '((margin  
-  ;;           (margin-width . 42)  
-  ;;           (margin-format . ("%C %c %s %f"))  ; %s moved to end (before %f)  
-  ;;           (margin-face . magit-blame-margin)  
-  ;;           (margin-body-face . magit-blame-dimmed)  
+  ;; (setq magit-blame-styles
+  ;;        '((margin
+  ;;           (margin-width . 42)
+  ;;           (margin-format . ("%C %c %s %f"))  ; %s moved to end (before %f)
+  ;;           (margin-face . magit-blame-margin)
+  ;;           (margin-body-face . magit-blame-dimmed)
   ;;           (show-message . t))))
   )
 #+END_SRC
@@ -3080,7 +3088,7 @@ FIXME: Not working under Evil
 ;;     (transient-append-suffix 'magit-diff '(-1 -1)
 ;;       [("D" "Difftastic diff (dwim)" difftastic-magit-diff)
 ;;        ("S" "Difftastic show" difftastic-magit-show)]))
-;; 
+;;
 ;;   (add-hook 'magit-blame-read-only-mode-hook
 ;;             (lambda ()
 ;;               (keymap-set magit-blame-read-only-mode-map
