@@ -6693,6 +6693,37 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 (advice-add 'evil-goto-line :after (lambda (&rest _) (recenter)))
 #+END_SRC
 
+*** Scroll with the cursor
+
+=M-j= and =M-k= scroll by lines and keep the cursor on its screen row, where =C-e= and =C-y= keep it on its buffer line:
+
+#+BEGIN_SRC elisp
+(defun toy/scroll-line-with-cursor (n)
+  "Scroll N lines and keep the cursor on its screen row and column.
+`scroll-preserve-screen-position' set to `always' doesn't move point on a terminal frame."
+  (let ((row (cdr (posn-col-row (posn-at-point))))
+        (col (current-column)))
+    (scroll-up-line n)
+    (move-to-window-line row)
+    (move-to-column col)))
+
+(defun toy/scroll-line-down-with-cursor (n)
+  (interactive "p")
+  (toy/scroll-line-with-cursor n))
+
+(defun toy/scroll-line-up-with-cursor (n)
+  (interactive "p")
+  (toy/scroll-line-with-cursor (- n)))
+
+;; `toy/scrolling-p' reads it, to leave the image a scroll lands on as an image
+(put 'toy/scroll-line-down-with-cursor 'scroll-command t)
+(put 'toy/scroll-line-up-with-cursor 'scroll-command t)
+
+(with-eval-after-load 'evil
+  (keymap-set evil-motion-state-map "M-j" #'toy/scroll-line-down-with-cursor)
+  (keymap-set evil-motion-state-map "M-k" #'toy/scroll-line-up-with-cursor))
+#+END_SRC
+
 ** Emacs-like
 
 *** Auxiliary functions
