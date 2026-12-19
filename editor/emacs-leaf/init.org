@@ -6601,6 +6601,14 @@ Note that this hack is ill-designed often causes other issues. Fix it.
 (keymap-set key-translation-map "<escape>" #'toy/smart-esc-tr)
 #+END_SRC
 
+*** Type =…= on =Option-;=
+
+The terminal sends left Option as Meta, which would run =comment-dwim=.
+
+#+BEGIN_SRC elisp
+(keymap-set key-translation-map "M-;" "…")
+#+END_SRC
+
 *** Vertical f/F
 
 Cannot be repated though.
