@@ -5154,16 +5154,22 @@ Toolings (TODO: move):
     (defun consult-find-file-with-preview (prompt &optional dir _default mustmatch initial pred)
       (interactive)
       (require 'consult)
-      (let* ((default-directory (or dir default-directory))
+      (let* ((default-directory (file-name-as-directory (expand-file-name (or dir default-directory))))
              (minibuffer-completing-file-name t)
-             ;; Use the current directory as initial input if none provided
-             (initial (or initial (abbreviate-file-name default-directory))))
-        (consult--read #'read-file-name-internal
-                       :state (consult--file-preview)
-                       :prompt prompt
-                       :initial initial
-                       :require-match mustmatch
-                       :predicate pred))))
+             ;; INITIAL is relative to DIR, as `read-file-name' inserts DIR before it (ffap passes
+             ;; the guess's directory and file name apart)
+             (initial (if (and initial (file-name-absolute-p initial))
+                          initial
+                        (concat (abbreviate-file-name default-directory) initial))))
+        ;; Expand the answer while DIR is current: callers read it against their own directory
+        (expand-file-name
+         (substitute-in-file-name
+          (consult--read #'read-file-name-internal
+                         :state (consult--file-preview)
+                         :prompt prompt
+                         :initial initial
+                         :require-match mustmatch
+                         :predicate pred))))))
 
   :config
   ;; Show line numbers in preview
