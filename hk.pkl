@@ -63,4 +63,9 @@ hooks {
     fix = true
     stash = "git"
   }
+  ["commit-msg"] {
+    steps {
+      ["conventional_commit"] = Builtins.check_conventional_commit
+    }
+  }
 }
