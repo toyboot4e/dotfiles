@@ -4,7 +4,7 @@
 
 config-version = 2
 
-start-at-login = false # use launchd agent in nix-darwin
+start-at-login = false                                                    # use launchd agent in nix-darwin
 after-startup-command = ['exec-and-forget ~/.config/aerospace/reload.sh']
 
 # reload.sh matches the s1..s9 lines, so keep one per line
@@ -151,6 +151,12 @@ cmd-shift-6 = 'exec-and-forget ~/.config/aerospace/ws.sh move 6'
 cmd-shift-7 = 'exec-and-forget ~/.config/aerospace/ws.sh move 7'
 cmd-shift-8 = 'exec-and-forget ~/.config/aerospace/ws.sh move 8'
 cmd-shift-9 = 'exec-and-forget ~/.config/aerospace/ws.sh move 9'
+
+# window/move by pixels (floating)
+ctrl-alt-left = 'exec-and-forget ~/.config/aerospace/move.sh -40 0'
+ctrl-alt-down = 'exec-and-forget ~/.config/aerospace/move.sh 0 40'
+ctrl-alt-up = 'exec-and-forget ~/.config/aerospace/move.sh 0 -40'
+ctrl-alt-right = 'exec-and-forget ~/.config/aerospace/move.sh 40 0'
 
 # window/tree
 alt-e = 'layout horizontal vertical'
