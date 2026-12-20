@@ -804,90 +804,15 @@ https://www.reddit.com/r/emacs/comments/b2lokk/recenter_saved_place/
 
 ** Multi-line block insertion
 
-=C-v ... I= like multi-cursor:
+=C-v ... I= like multi-cursor: [[./lisp/evil-block-ghost/evil-block-ghost.el][evil-block-ghost]].
 
 #+BEGIN_SRC elisp
-(defvar-local toy/evil-block-template nil)
-
-(with-eval-after-load 'evil
-  (defface toy/evil-block-ghost '((t :inherit shadow))
-    "Face of the edit that the other lines of a block insertion preview."
-    :group 'evil)
-
-  (defun toy/evil-block-template-insert ()
-    "In Visual Block state, insert into the first line and apply the edit to the other
-lines on exit. Elsewhere, `evil-insert'."
-    (interactive)
-    (if (not (and (evil-visual-state-p) (eq (evil-visual-type) 'block)))
-        (call-interactively #'evil-insert)
-      (let* ((range (evil-visual-range))
-             (beg (evil-range-beginning range))
-             (end (evil-range-end range))
-             (col (min (evil-column beg) (evil-column end)))
-             (lines (- (line-number-at-pos end) (line-number-at-pos beg))))
-        (evil-exit-visual-state)
-        (goto-char beg)
-        (move-to-column col)
-        (let ((pt (point)) (lend (line-end-position)) ghosts)
-          (save-excursion
-            (dotimes (_ lines)
-              (forward-line 1)
-              (move-to-column col)
-              (push (make-overlay (point) (line-end-position)) ghosts)))
-          ;; Let insertion types place what is typed at a shared position: text typed at the
-          ;; column lands between `:mid-beg' and `:mid-end', at the line end after `:orig-end'
-          (setq toy/evil-block-template
-                (list :mid-beg (copy-marker pt) :mid-end (copy-marker pt t)
-                      :orig-end (and (< pt lend) (copy-marker lend))
-                      :end (copy-marker lend t) :lines lines :col col :ghosts ghosts
-                      :shown (cons "" ""))))
-        (add-hook 'post-command-hook #'toy/evil-block-template-preview nil t)
-        (add-hook 'evil-insert-state-exit-hook #'toy/evil-block-template-apply nil t)
-        (evil-insert-state 1))))
-
-  (defun toy/evil-block-template-preview ()
-    (when-let* ((tpl toy/evil-block-template))
-      (cl-destructuring-bind (&key mid-beg mid-end orig-end end ghosts shown &allow-other-keys) tpl
-        (let ((mid (buffer-substring-no-properties mid-beg mid-end))
-              (suffix (if orig-end (buffer-substring-no-properties orig-end end) "")))
-          ;; Skip the overlays when only point moved: touching them redisplays them
-          (unless (and (equal mid (car shown)) (equal suffix (cdr shown)))
-            (setcar shown mid)
-            (setcdr shown suffix)
-            (let ((mid (propertize mid 'face 'toy/evil-block-ghost))
-                  (suffix (propertize suffix 'face 'toy/evil-block-ghost)))
-              (dolist (ov ghosts)
-                (overlay-put ov 'before-string mid)
-                (overlay-put ov 'after-string suffix))))))))
-
-  ;; Apply before insert state ends its undo step, so the whole edit is one undo
-  (defun toy/evil-block-template-apply ()
-    (remove-hook 'evil-insert-state-exit-hook #'toy/evil-block-template-apply t)
-    (remove-hook 'post-command-hook #'toy/evil-block-template-preview t)
-    (when-let* ((tpl (prog1 toy/evil-block-template (setq toy/evil-block-template nil))))
-      (mapc #'delete-overlay (plist-get tpl :ghosts))
-      (cl-destructuring-bind (&key mid-beg mid-end orig-end end lines col &allow-other-keys) tpl
-        (let ((mid (buffer-substring-no-properties mid-beg mid-end))
-              (suffix (if orig-end (buffer-substring-no-properties orig-end end) ""))
-              starts)
-          (save-excursion
-            (goto-char end)
-            (dotimes (_ lines)
-              (forward-line 1)
-              (push (point-marker) starts))
-            (setq starts (nreverse starts))
-            (when starts
-              (combine-change-calls (car starts) (line-end-position)
-                (dolist (start starts)
-                  (goto-char start)
-                  (move-to-column col)
-                  (insert mid)
-                  (end-of-line)
-                  (insert suffix)))))
-          (dolist (m (append starts (list mid-beg mid-end orig-end end)))
-            (when m (set-marker m nil)))))))
-
-  (keymap-set evil-visual-state-map "I" #'toy/evil-block-template-insert))
+(leaf evil-block-ghost
+  :ensure nil
+  :commands evil-block-ghost-insert
+  :init
+  (with-eval-after-load 'evil
+    (keymap-set evil-visual-state-map "I" #'evil-block-ghost-insert)))
 #+END_SRC
 
 ** dmacro

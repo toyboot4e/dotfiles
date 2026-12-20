@@ -105,4 +105,8 @@ in
     pname = "magit-log-lanes";
     packageRequires = [ epkgs.magit ];
   })
+  (local {
+    pname = "evil-block-ghost";
+    packageRequires = [ epkgs.evil ];
+  })
 ]
