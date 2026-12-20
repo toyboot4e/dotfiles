@@ -101,4 +101,8 @@ in
     pname = "magit-hook-output";
     packageRequires = [ epkgs.posframe ];
   })
+  (local {
+    pname = "magit-log-lanes";
+    packageRequires = [ epkgs.magit ];
+  })
 ]
