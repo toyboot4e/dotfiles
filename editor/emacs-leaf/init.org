@@ -2795,7 +2795,7 @@ Forge loads library by library after magit, once Emacs has been idle for a secon
 
 *** Edits don't overwrite upstream changes
 
-Forge sends an edited issue, pull request or comment as is, so it overwrites any change made upstream since the last pull, such as one made in the browser ([[https://github.com/magit/forge/issues/146][magit/forge#146]]: GitHub can't refuse a stale write). So on GitHub, submitting an edit first fetches the post again: [[./packages/forge-guard.el/forge-guard.el][forge-guard]]. If its title or body differs from what the edit started from, the upstream change shows as a diff, and Forge asks before overwriting it: only =y= does, any other key, =RET= included, declines and keeps the draft: merge the change into it and submit again. A change made between that fetch and the write is still lost, and so is one pulled before resuming a draft.
+Forge sends an edited issue, pull request or comment as is, so it overwrites any change made upstream since the last pull, such as one made in the browser ([[https://github.com/magit/forge/issues/146][magit/forge#146]]: GitHub can't refuse a stale write). So on GitHub, submitting an edit first fetches the post again: [[./packages/forge-guard.el/forge-guard.el][forge-guard]]. If its title or body differs from what the edit started from, the upstream change shows as a diff, and Forge asks before overwriting it: only =y= does, any other key, =RET= included, declines and keeps the draft: merge the change into it and submit again, which asks again until =y=. A change made between that fetch and the write is still lost, and so is one pulled before resuming a draft.
 
 #+BEGIN_SRC elisp
 (leaf forge-guard
