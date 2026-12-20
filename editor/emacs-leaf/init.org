@@ -632,9 +632,12 @@ Loaded right after the packages, before anything redisplays: a frame painted ear
 ** GUI fonts
 
 #+BEGIN_SRC elisp
+(defconst toy/font-family "IntoneMono Nerd Font"
+  "The font of GUI frames, and of what draws text without a frame of its own, such as Mermaid diagrams.")
+
 (when (display-graphic-p)
-  (set-frame-font "IntoneMono Nerd Font")
-  (set-face-attribute 'default nil :family "IntoneMono Nerd Font" :height 140)
+  (set-frame-font toy/font-family)
+  (set-face-attribute 'default nil :family toy/font-family :height 140)
   ;; TODO: setup monospaced font
   (set-fontset-font (frame-parameter nil 'font)
                     'japanese-jisx0208
@@ -4262,6 +4265,8 @@ A monospace cell is 0.6 em wide."
   :custom
   ((mermaid-inline-command . '("merman-cli" "mmdc"))
    (mermaid-inline-cache-directory . toy/mermaid-dir)
+   ;; A terminal frame has no font of its own: draw in that of GUI frames on both
+   (mermaid-inline-font-family . toy/font-family)
    (mermaid-inline-scale-function . #'toy/mermaid-scale)
    (mermaid-inline-show-function . #'toy/mermaid-show)
    (mermaid-inline-hide-function . #'toy/mermaid-hide)
