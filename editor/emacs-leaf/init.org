@@ -2822,6 +2822,22 @@ Opening an issue or a pull request shows it from Forge's database at once, and p
     (evil-define-key* 'normal forge-topic-mode-map "gr" #'toy/forge-refresh-topic)))
 #+END_SRC
 
+*** Empty descriptions
+
+A topic or a comment without text shows /No description provided./, dimmed, as GitHub shows it, rather than nothing under its heading.
+
+#+BEGIN_SRC elisp
+(declare-function forge-discussion-reply-p "forge-discussion")
+
+(with-eval-after-load 'forge-topic
+  (define-advice forge-insert-post-content (:around (fn post) toy/no-description)
+    (if (string-blank-p (or (oref post body) ""))
+        (insert (if (forge-discussion-reply-p post) "    " "")
+                (propertize "No description provided." 'font-lock-face '(italic shadow))
+                "\n\n")
+      (funcall fn post))))
+#+END_SRC
+
 *** Drafts
 
 Editing a post again, such as with a second =C-c C-e=, asks whether to resume its draft or discard it when the draft's buffer holds text that was never saved, as Forge asks for a saved draft. Forge looks only at the file, and inserts the post even into a draft that it resumes, after the draft's text: only an empty draft gets the post.
