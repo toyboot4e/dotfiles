@@ -2838,6 +2838,19 @@ A topic or a comment without text shows /No description provided./, dimmed, as G
       (funcall fn post))))
 #+END_SRC
 
+*** Images of drafts
+
+=C-c u= in a draft uploads its images that link to local files, such as those that =C-c C-i= inserts, through the browser: [[./packages/forge-browser-upload.el/forge-browser-upload.el][forge-browser-upload]]. Paste into a comment box of the page that opens, and copy what GitHub inserted: the local links become GitHub's.
+
+#+BEGIN_SRC elisp
+(leaf forge-browser-upload
+  :ensure nil
+  :commands forge-browser-upload
+  :init
+  (with-eval-after-load 'forge-post
+    (keymap-set forge-post-mode-map "C-c u" #'forge-browser-upload)))
+#+END_SRC
+
 *** Drafts
 
 Editing a post again, such as with a second =C-c C-e=, asks whether to resume its draft or discard it when the draft's buffer holds text that was never saved, as Forge asks for a saved draft. Forge looks only at the file, and inserts the post even into a draft that it resumes, after the draft's text: only an empty draft gets the post.
