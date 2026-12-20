@@ -2795,7 +2795,7 @@ Forge loads library by library after magit, once Emacs has been idle for a secon
 
 *** Drafts
 
-Editing a post again, such as with a second =C-c C-e=, asks whether to resume its draft or discard it when the draft's buffer holds text that was never saved, as Forge asks for a saved draft. Forge looks only at the file, so it inserted the post again after that text.
+Editing a post again, such as with a second =C-c C-e=, asks whether to resume its draft or discard it when the draft's buffer holds text that was never saved, as Forge asks for a saved draft. Forge looks only at the file, and inserts the post even into a draft that it resumes, after the draft's text: only an empty draft gets the post.
 
 #+BEGIN_SRC elisp
 (with-eval-after-load 'forge-post
@@ -2809,7 +2809,16 @@ Editing a post again, such as with a second =C-c C-e=, asks whether to resume it
                 (?d "[d]iscard and start over?"))
               (progn (with-current-buffer buffer (erase-buffer))
                      nil)))
-      (funcall fn file buffer))))
+      (funcall fn file buffer)))
+
+  (define-advice forge--setup-post-buffer (:filter-args (args) toy/resume)
+    (pcase-let ((`(,obj ,submit ,file ,header ,bindings ,fn) args))
+      (if (and fn (eq submit #'forge--submit-edit-post))
+          (list obj submit file header bindings
+                (lambda ()
+                  (when (= (buffer-size) 0)
+                    (funcall fn))))
+        args))))
 #+END_SRC
 
 *** Edits don't overwrite upstream changes
