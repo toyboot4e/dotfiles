@@ -2874,7 +2874,7 @@ wait $sleep
                                                with-editor-sleeping-editor)))
           (let ((process (apply fn args)))
             (when (processp process)
-              (toy/magit-hook-watch process))
+              (magit-hook-output-watch process))
             process))
       (apply fn args))))
 #+END_SRC
@@ -2910,129 +2910,13 @@ The visit replays the second half, and shows the usage at once instead of after 
 
 **** Hook output
 
-Show pre-commit hook's output in a full-width band a quarter of the way down the frame, redrawn in place as a terminal would. It closes as the message buffer opens, and stays up until the next key if the commit fails.
+Show pre-commit hook's output in a full-width band a quarter of the way down the frame, redrawn in place as a terminal would: [[./lisp/magit-hook-output/magit-hook-output.el][magit-hook-output]]. It closes as the message buffer opens, and stays up until the next key if the commit fails.
 
 #+BEGIN_SRC elisp
-(declare-function posframe-show "posframe")
-(declare-function posframe-hide "posframe")
-(declare-function posframe-workable-p "posframe")
-
-(defconst toy/magit-hook-buffer " *magit-hooks*")
-
-(defvar toy/magit-hook-rows nil
-  "The rows the running commit's hooks have finished drawing, the last first.")
-(defvar toy/magit-hook-line ""
-  "The row the hooks are drawing.")
-(defvar toy/magit-hook-pending ""
-  "The start of a control sequence or CRLF that the next output completes.")
-(defvar toy/magit-hook-sync nil
-  "Non-nil inside a synchronized update, which is shown only once it ends.")
-(defvar toy/magit-hook-width 0
-  "The widest row so far: the indent follows it, so that rows don't shift sideways.")
-
-(defun toy/magit-hook-watch (process)
-  (process-put process 'toy/hook-watch t)
-  (setq toy/magit-hook-rows nil toy/magit-hook-line "" toy/magit-hook-pending ""
-        toy/magit-hook-sync nil toy/magit-hook-width 0)
-  (add-function :before (process-filter process) #'toy/magit-hook-output)
-  (add-function :after (process-sentinel process) #'toy/magit-hook-exit))
-
-(defun toy/magit-hook-output (process string)
-  (when (process-get process 'toy/hook-watch)
-    (if (string-match-p "^WITH-EDITOR: " string)
-        (progn (process-put process 'toy/hook-watch nil)
-               (toy/magit-hook-hide))
-      (toy/magit-hook-feed string)
-      (when (and (not toy/magit-hook-sync) (require 'posframe nil t) (posframe-workable-p))
-        (toy/magit-hook-show)))))
-
-(defun toy/magit-hook-feed (string)
-  "Draw STRING into the rows as a terminal would. hk redraws its progress in place: it moves the
-cursor up over its rows and erases each, then prints them anew, all inside a synchronized update."
-  (let* ((s (concat toy/magit-hook-pending string))
-         (end (or (string-match "\\(?:\e\\(?:\\[[?0-9;]*\\)?\\|\r\\)\\'" s) (length s)))
-         (start 0))
-    (setq toy/magit-hook-pending (substring s end)
-          s (substring s 0 end))
-    (while (string-match "\e\\[\\([?0-9;]*\\)\\([@-~]\\)\\|\r?\n\\|\r" s start)
-      (let ((text (substring s start (match-beginning 0)))
-            (seq (match-string 0 s))
-            (param (match-string 1 s))
-            (final (match-string 2 s)))
-        (setq toy/magit-hook-line (concat toy/magit-hook-line text)
-              start (match-end 0))
-        (pcase final
-          ('nil (unless (equal seq "\r")
-                  (push toy/magit-hook-line toy/magit-hook-rows))
-                (setq toy/magit-hook-line ""))
-          ("m" (setq toy/magit-hook-line (concat toy/magit-hook-line seq)))
-          ("A" (dotimes (_ (max 1 (string-to-number param)))
-                 (setq toy/magit-hook-line (or (pop toy/magit-hook-rows) ""))))
-          ("K" (setq toy/magit-hook-line ""))
-          ((or "h" "l") (when (equal param "?2026")
-                          (setq toy/magit-hook-sync (equal final "h")))))))
-    (setq toy/magit-hook-line (concat toy/magit-hook-line (substring s start)))))
-
-(defun toy/magit-hook-background ()
-  "A light tint of the theme's `highlight' blue over the default background."
-  (let ((bg (color-name-to-rgb (face-background 'default nil t)))
-        (tint (color-name-to-rgb (face-background 'highlight nil t))))
-    (if (and bg tint)
-        (apply #'color-rgb-to-hex (append (cl-mapcar (lambda (b c) (+ (* 0.93 b) (* 0.07 c))) bg tint)
-                                          '(2)))
-      (face-background 'magit-header-line nil t))))
-
-(defun toy/magit-hook-poshandler (info)
-  ;; Top-anchored, so that a row stays put as rows are added or removed below it
-  (cons 0 (/ (plist-get info :parent-frame-height) 4)))
-
-(defun toy/magit-hook-title (width)
-  "A rule WIDTH columns wide with the title at its center: ──── hk ⚓️ ────."
-  (let* ((title " hk ⚓️ ")
-         (left (/ (- width (string-width title)) 2))
-         (right (- width left (string-width title) 1)))
-    (concat (propertize (make-string (max 0 left) ?\u2500) 'face 'shadow)
-            title
-            (propertize (make-string (max 0 right) ?\u2500) 'face 'shadow))))
-
-(defun toy/magit-hook-show ()
-  "Show the hooks' rows as a full-width band, the rows indented together so that the widest so far
-is centered, under a titled rule and above a blank line."
-  (let* ((max-rows (/ (frame-height) 2))
-         (rows (last (seq-remove (lambda (row) (or (string-blank-p row)
-                                                   (string-prefix-p "hint: " row)))
-                                 (mapcar (lambda (row) (let (ansi-color-context)
-                                                         (ansi-color-apply row)))
-                                         (reverse (cons toy/magit-hook-line toy/magit-hook-rows))))
-                     max-rows))
-         (width (frame-width)))
-    (when rows
-      (setq toy/magit-hook-width (apply #'max toy/magit-hook-width (mapcar #'string-width rows)))
-      (let ((indent (make-string (max 1 (/ (- width toy/magit-hook-width) 2)) ?\s)))
-        (with-current-buffer (get-buffer-create toy/magit-hook-buffer)
-          (erase-buffer)
-          (insert (toy/magit-hook-title width) "\n"
-                  (mapconcat (lambda (row) (concat indent row)) rows "\n") "\n ")))
-      (posframe-show toy/magit-hook-buffer
-                     :poshandler #'toy/magit-hook-poshandler
-                     :width width :min-width width
-                     :max-height (+ 2 max-rows)
-                     :background-color (toy/magit-hook-background)
-                     :foreground-color (face-foreground 'default nil t)
-                     :lines-truncate t))))
-
-(defun toy/magit-hook-exit (process _event)
-  (when (and (memq (process-status process) '(exit signal))
-             (process-get process 'toy/hook-watch))
-    (process-put process 'toy/hook-watch nil)
-    (if (zerop (process-exit-status process))
-        (toy/magit-hook-hide)
-      (add-hook 'pre-command-hook #'toy/magit-hook-hide))))
-
-(defun toy/magit-hook-hide ()
-  (remove-hook 'pre-command-hook #'toy/magit-hook-hide)
-  (when (and (featurep 'posframe) (get-buffer toy/magit-hook-buffer))
-    (posframe-hide toy/magit-hook-buffer)))
+(leaf magit-hook-output
+  :ensure nil
+  :commands magit-hook-output-watch
+  :custom (magit-hook-output-title . " hk ⚓️ "))
 #+END_SRC
 
 **** Frames
