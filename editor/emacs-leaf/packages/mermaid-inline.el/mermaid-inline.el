@@ -1,6 +1,7 @@
 ;;; mermaid-inline.el --- Show Mermaid blocks as images in Markdown and Org -*- lexical-binding: t -*-
 
 ;; Author: toyboot4e
+;; SPDX-License-Identifier: CC0-1.0
 ;; Version: 0.1.0
 ;; Package-Requires: ((emacs "29.1"))
 ;; Keywords: multimedia, wp

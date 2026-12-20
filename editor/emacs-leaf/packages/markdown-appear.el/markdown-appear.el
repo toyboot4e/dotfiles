@@ -1,6 +1,7 @@
 ;;; markdown-appear.el --- Show hidden Markdown markup at point -*- lexical-binding: t -*-
 
 ;; Author: toyboot4e
+;; SPDX-License-Identifier: CC0-1.0
 ;; Version: 0.1.0
 ;; Package-Requires: ((emacs "29.1") (markdown-mode "2.6"))
 ;; Keywords: wp, convenience

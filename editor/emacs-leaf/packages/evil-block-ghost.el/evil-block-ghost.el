@@ -1,6 +1,7 @@
 ;;; evil-block-ghost.el --- Preview a Visual Block insertion on every line -*- lexical-binding: t -*-
 
 ;; Author: toyboot4e
+;; SPDX-License-Identifier: CC0-1.0
 ;; Version: 0.1.0
 ;; Package-Requires: ((emacs "29.1") (evil "1.15"))
 ;; Keywords: emulations, convenience

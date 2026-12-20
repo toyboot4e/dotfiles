@@ -1,6 +1,7 @@
 ;;; magit-log-lanes.el --- Draw Magit's log graph as lazygit does -*- lexical-binding: t -*-
 
 ;; Author: toyboot4e
+;; SPDX-License-Identifier: CC0-1.0
 ;; Version: 0.1.0
 ;; Package-Requires: ((emacs "29.1") (magit "4.0"))
 ;; Keywords: vc, tools

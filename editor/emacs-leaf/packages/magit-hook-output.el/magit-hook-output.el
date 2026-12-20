@@ -1,6 +1,7 @@
 ;;; magit-hook-output.el --- Show the output of commit hooks in a buffer -*- lexical-binding: t -*-
 
 ;; Author: toyboot4e
+;; SPDX-License-Identifier: CC0-1.0
 ;; Version: 0.2.0
 ;; Package-Requires: ((emacs "29.1"))
 ;; Keywords: vc, tools
