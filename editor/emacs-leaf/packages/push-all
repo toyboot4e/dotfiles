@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Push each package repository here: push-all [git push arguments]
+set -euo pipefail
+
+cd "$(dirname "$0")"
+for dir in *.el/; do
+  [ -d "$dir.git" ] || continue
+  echo "== ${dir%/}"
+  (cd "$dir" && git push "$@")
+done
