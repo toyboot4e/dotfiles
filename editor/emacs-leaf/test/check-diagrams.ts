@@ -102,6 +102,12 @@ check("a scroll onto a diagram leaves its image", diagrams() === "1", `${diagram
 evaluate("(put 'evil-goto-line 'scroll-command nil)");
 await keys("l");
 check("the next command on it shows the code", diagrams() === "0", `${diagrams()} images`);
+await keys("G");
+check(
+  "leaving it shows the image again",
+  (await until(() => (diagrams() === "1" ? true : undefined), 60_000)) === true,
+  `${diagrams()} images`,
+);
 
 // New blocks: pasted below the first one, and typed
 const blocks = async (count: string) => (await until(() => (diagrams() === count ? true : undefined), 60_000)) === true;
