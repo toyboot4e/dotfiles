@@ -2793,6 +2793,25 @@ Forge loads library by library after magit, once Emacs has been idle for a secon
           forge-post-directory (expand-file-name "forge/posts/" (xdg-data-home))))
 #+END_SRC
 
+*** Drafts
+
+Editing a post again, such as with a second =C-c C-e=, asks whether to resume its draft or discard it when the draft's buffer holds text that was never saved, as Forge asks for a saved draft. Forge looks only at the file, so it inserted the post again after that text.
+
+#+BEGIN_SRC elisp
+(with-eval-after-load 'forge-post
+  (define-advice forge--post-resume-p (:around (fn file buffer) toy/unsaved)
+    (if (and (> (buffer-size buffer) 0)
+             (not (and (file-exists-p file) (> (file-attribute-size (file-attributes file)) 0))))
+        (progn
+          (forge--display-post-buffer buffer)
+          (or (magit-read-char-case "" nil
+                (?r "[r]esume editing this draft" t)
+                (?d "[d]iscard and start over?"))
+              (progn (with-current-buffer buffer (erase-buffer))
+                     nil)))
+      (funcall fn file buffer))))
+#+END_SRC
+
 *** Edits don't overwrite upstream changes
 
 Forge sends an edited issue, pull request or comment as is, so it overwrites any change made upstream since the last pull, such as one made in the browser ([[https://github.com/magit/forge/issues/146][magit/forge#146]]: GitHub can't refuse a stale write). So on GitHub, submitting an edit first fetches the post again: [[./packages/forge-guard.el/forge-guard.el][forge-guard]]. If its title or body differs from what the edit started from, the upstream change shows as a diff, and Forge asks before overwriting it: only =y= does, any other key, =RET= included, declines and keeps the draft: merge the change into it and submit again, which asks again until =y=. A change made between that fetch and the write is still lost, and so is one pulled before resuming a draft.
