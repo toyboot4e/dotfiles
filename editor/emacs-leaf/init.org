@@ -4522,23 +4522,16 @@ While markup hides, a bare link to an issue or a pull request on GitHub shows as
 
 *** Mermaid
 
-Show the =mermaid= blocks of Markdown and org files as the images that =merman= renders, in the terminal too, and the code of the block that the cursor enters, as =org-fragtog= does for LaTeX. A new or edited block renders once the cursor is off it. An org block with =:file= is left to =ob-mermaid=, whose result shows as an image.
+Show the =mermaid= blocks of Markdown and org files as the images that =merman= renders, in the terminal too, and the code of the block that the cursor enters, as =org-fragtog= does for LaTeX: [[./lisp/mermaid-inline/mermaid-inline.el][mermaid-inline]]. A new or edited block renders once the cursor is off it. An org block with =:file= is left to =ob-mermaid=, whose result shows as an image. On a GUI frame, the image shows as rows, and on the terminal through =kitty-graphics=. A scroll that brings the cursor onto a block leaves it an image.
 
 #+BEGIN_SRC elisp
 (declare-function kitty-graphics-display-image "kitty-graphics")
 (declare-function kitty-graphics-remove-images "kitty-graphics")
+(declare-function kitty-graphics--cell-pixel-size "kitty-graphics")
 (defvar kitty-graphics-markdown-image-fit-width)
 (defvar kitty-graphics-markdown-image-fit-height)
 
-(defconst toy/mermaid-markdown-regexp
-  "^\\([`~]\\{3,\\}\\)[ \t]*mermaid[ \t]*\n\\(?2:\\(?:.*\n\\)*?\\)\\1[ \t]*$")
-
-(defconst toy/mermaid-org-regexp
-  "^[ \t]*#\\+begin_src[ \t]+mermaid\\(?3:[ \t].*\\)?\n\\(?2:\\(?:.*\n\\)*?\\)[ \t]*#\\+end_src[ \t]*$")
-
 (defvar toy/mermaid-dir (locate-user-emacs-file "var/mermaid/"))
-
-(declare-function kitty-graphics--cell-pixel-size "kitty-graphics")
 
 (defun toy/mermaid-scale ()
   "The scale that gives Mermaid's 16px font the size of the text, in pixels of the screen.
@@ -4549,179 +4542,47 @@ A monospace cell is 0.6 em wide."
                 (car (kitty-graphics--cell-pixel-size))))))
     (if cell (/ (round (* 100 (/ cell 9.6))) 100.0) 2)))
 
-(defvar-local toy/mermaid--revealed nil
-  "The start of the block whose code is shown while the cursor is in it.")
-
-(defun toy/mermaid-render (code callback)
-  "Call CALLBACK with the PNG that merman renders CODE to, cached by CODE and the theme."
-  (let* ((theme (if (eq (frame-parameter nil 'background-mode) 'dark) "dark" "default"))
-         (scale (number-to-string (toy/mermaid-scale)))
-         (base (expand-file-name (secure-hash 'sha1 (concat theme " " scale "\n" code))
-                                 toy/mermaid-dir))
-         (png (concat base ".png")))
-    (if (file-exists-p png)
-        (funcall callback png)
-      (make-directory toy/mermaid-dir t)
-      (with-temp-file (concat base ".mmd") (insert code))
-      (let ((errors (generate-new-buffer " *merman*")))
-        (make-process
-         :name "merman" :buffer errors :noquery t :connection-type 'pipe
-         :command (list "merman-cli" "mmdc" "--quiet" "-i" (concat base ".mmd") "-o" (concat base ".tmp.png")
-                        "-t" theme "-b" "transparent" "-s" scale)
-         :sentinel
-         (lambda (proc _event)
-           (unless (process-live-p proc)
-             (if (and (zerop (process-exit-status proc)) (file-exists-p (concat base ".tmp.png")))
-                 (progn (rename-file (concat base ".tmp.png") png t)
-                        (funcall callback png))
-               (message "merman: %s" (with-current-buffer errors
-                                     (car (string-lines (string-trim (buffer-string)) t)))))
-             (kill-buffer errors))))))))
-
-(defun toy/mermaid--overlays (beg end)
-  (seq-filter (lambda (ov) (overlay-get ov 'toy/mermaid)) (overlays-in beg end)))
-
-(defun toy/mermaid--remove (ov)
-  (if (overlay-get ov 'kitty-graphics)
-      (kitty-graphics-remove-images (overlay-start ov) (overlay-end ov))
-    (toy/unslice-image ov)
-    (delete-overlay ov)))
-
-(defun toy/mermaid--show (beg end png)
+(defun toy/mermaid-show (beg end png)
+  "Show PNG over the text from BEG to END as rows on a GUI frame, else through kitty-graphics."
   (if (display-graphic-p)
       (let ((ov (make-overlay beg end)))
         (overlay-put ov 'display (create-image png nil nil :scale (toy/image-scale)
                                                 :max-width (window-body-width nil t)))
-        (overlay-put ov 'toy/mermaid t)
-        (toy/slice-image ov))
+        (toy/slice-image ov)
+        (list ov))
     (let ((win (get-buffer-window nil t)))
       (kitty-graphics-display-image
        png beg end
        (floor (* kitty-graphics-markdown-image-fit-width (if win (window-body-width win) 80)))
        kitty-graphics-markdown-image-fit-height))
-    (dolist (ov (overlays-in beg end))
-      (when (overlay-get ov 'kitty-graphics)
-        (overlay-put ov 'toy/mermaid t)))))
+    (seq-filter (lambda (ov) (overlay-get ov 'kitty-graphics)) (overlays-in beg end))))
 
-(defun toy/mermaid--regexp ()
-  (if (derived-mode-p 'org-mode) toy/mermaid-org-regexp toy/mermaid-markdown-regexp))
+(defun toy/mermaid-hide (ov)
+  (if (overlay-get ov 'kitty-graphics)
+      (kitty-graphics-remove-images (overlay-start ov) (overlay-end ov))
+    (toy/unslice-image ov)
+    (delete-overlay ov)))
 
-(defun toy/mermaid--matched ()
-  "The end and the code of the block that the last search matched, unless babel renders it."
-  (unless (and (match-beginning 3) (string-match-p ":file\\_>" (match-string 3)))
-    (cons (match-end 0) (match-string-no-properties 2))))
-
-(defun toy/mermaid--block-at (beg)
-  "The end and the code of the block that starts at BEG."
-  (save-excursion
-    (goto-char beg)
-    (let ((case-fold-search t))
-      (and (looking-at (toy/mermaid--regexp)) (toy/mermaid--matched)))))
-
-(defun toy/mermaid-preview (&optional from to)
-  "Show the blocks that start between FROM and TO as images, but the one at point."
-  (let ((buffer (current-buffer))
-        (regexp (toy/mermaid--regexp))
-        (case-fold-search t)
-        blocks)
-    (save-excursion
-      (goto-char (or from (point-min)))
-      (while (and (re-search-forward regexp nil t)
-                  (or (null to) (< (match-beginning 0) to)))
-        (when-let* ((block (toy/mermaid--matched)))
-          (push (list (copy-marker (match-beginning 0)) (car block) (cdr block)) blocks))))
-    (pcase-dolist (`(,beg ,end ,code) blocks)
-      (unless (toy/mermaid--overlays beg end)
-        (toy/mermaid-render
-         code
-         (lambda (png)
-           (when (buffer-live-p buffer)
-             (with-current-buffer buffer
-               (pcase (toy/mermaid--block-at beg)
-                 ((and `(,end . ,(pred (equal code)))
-                       (guard (and toy/mermaid-mode (null (toy/mermaid--overlays beg end)))))
-                  (if (<= beg (point) end)
-                      (setq toy/mermaid--revealed beg)
-                    (toy/mermaid--show beg end png))))))))))))
-
-(defvar-local toy/mermaid--changed nil
-  "The text changed since the last command, as a pair of markers, or nil.")
-
-(defun toy/mermaid--after-change (beg end _length)
-  ;; The preview of a deleted block stays as an empty overlay, and would pass for the preview
-  ;; of a block inserted there
-  (dolist (ov (toy/mermaid--overlays beg end))
-    (when (= (overlay-start ov) (overlay-end ov))
-      (toy/mermaid--remove ov)))
-  (if toy/mermaid--changed
-      (progn
-        (set-marker (car toy/mermaid--changed) (min beg (car toy/mermaid--changed)))
-        (set-marker (cdr toy/mermaid--changed) (max end (cdr toy/mermaid--changed))))
-    (setq toy/mermaid--changed (cons (copy-marker beg) (copy-marker end)))))
-
-(defun toy/mermaid--preview-changed (beg end)
-  "Preview the blocks that the text between BEG and END is part of, but the one at point.
-That one waits until the cursor leaves it, so that merman does not run for each key."
-  (let ((here (point))
-        (case-fold-search t))
-    (save-excursion
-      (goto-char beg)
-      (end-of-line)
-      ;; The block may start above. perf: find its first line by a word rather than by the regexp
-      (let ((above (save-excursion
-                     (and (search-backward "mermaid" nil t) (line-beginning-position)))))
-        (goto-char (if (and above (>= (or (car (toy/mermaid--block-at above)) 0) beg))
-                       above
-                     (line-beginning-position))))
-      (while (search-forward "mermaid" (save-excursion (goto-char end) (line-end-position)) t)
-        (let* ((start (line-beginning-position))
-               (stop (car (toy/mermaid--block-at start))))
-          (cond
-           ((null stop))
-           ((<= start here stop) (setq toy/mermaid--revealed (copy-marker start)))
-           (t (toy/mermaid-preview start (1+ start))))
-          (goto-char (max (point) (or stop 0))))))))
-
-(defun toy/mermaid--post-command ()
-  (when toy/mermaid--changed
-    (pcase-let ((`(,beg . ,end) toy/mermaid--changed))
-      (setq toy/mermaid--changed nil)
-      (save-match-data (toy/mermaid--preview-changed beg end))))
-  (when-let* ((beg toy/mermaid--revealed)
-              ((not (when-let* ((end (car (toy/mermaid--block-at beg))))
-                      (<= beg (point) end)))))
-    (setq toy/mermaid--revealed nil)
-    (toy/mermaid-preview beg (1+ beg)))
-  (unless (toy/scrolling-p)
-    (dolist (ov (toy/mermaid--overlays (line-beginning-position) (1+ (line-end-position))))
-      (when (<= (overlay-start ov) (point) (overlay-end ov))
-        (setq toy/mermaid--revealed (copy-marker (overlay-start ov)))
-        (toy/mermaid--remove ov)))))
-
-(define-minor-mode toy/mermaid-mode
-  "Show the Mermaid blocks of the buffer as images, but the one at point."
-  :lighter nil
-  (if toy/mermaid-mode
-      (progn
-        (add-hook 'post-command-hook #'toy/mermaid--post-command nil t)
-        (add-hook 'after-change-functions #'toy/mermaid--after-change nil t)
-        (add-hook 'after-save-hook #'toy/mermaid-preview nil t)
-        (toy/mermaid-preview))
-    (remove-hook 'post-command-hook #'toy/mermaid--post-command t)
-    (remove-hook 'after-change-functions #'toy/mermaid--after-change t)
-    (remove-hook 'after-save-hook #'toy/mermaid-preview t)
-    (setq toy/mermaid--revealed nil)
-    (mapc #'toy/mermaid--remove (toy/mermaid--overlays (point-min) (point-max)))))
+(leaf mermaid-inline
+  :ensure nil
+  :commands mermaid-inline-mode
+  :custom
+  ((mermaid-inline-command . '("merman-cli" "mmdc"))
+   (mermaid-inline-cache-directory . toy/mermaid-dir)
+   (mermaid-inline-scale-function . #'toy/mermaid-scale)
+   (mermaid-inline-show-function . #'toy/mermaid-show)
+   (mermaid-inline-hide-function . #'toy/mermaid-hide)
+   (mermaid-inline-reveal-predicate . (lambda () (not (toy/scrolling-p))))))
 
 (defun toy/mermaid-maybe ()
-  "Turn on `toy/mermaid-mode' once the frame can show images."
+  "Turn on `mermaid-inline-mode' once the frame can show images."
   (when buffer-file-name
     (let ((buffer (current-buffer)))
       (toy/deferred-add
        (lambda ()
          (when (and (buffer-live-p buffer)
                     (or (display-graphic-p) (bound-and-true-p kitty-graphics-mode)))
-           (with-current-buffer buffer (toy/mermaid-mode 1))))
+           (with-current-buffer buffer (mermaid-inline-mode 1))))
        'queue))))
 
 (add-hook 'markdown-mode-hook #'toy/mermaid-maybe)

@@ -96,4 +96,5 @@ in
     pname = "markdown-appear";
     packageRequires = [ epkgs.markdown-mode ];
   })
+  (local { pname = "mermaid-inline"; })
 ]

@@ -83,7 +83,7 @@ proc = runInTerminal([...tmux, "new-session", "emacsclient", "-t", "-s", socket,
 
 const messages = () => evaluate(`(with-current-buffer "*Messages*" (buffer-substring-no-properties (max 1 (- (point-max) 600)) (point-max)))`) ?? "";
 const shown = await until(
-  () => evaluate(`(with-current-buffer "notes.md" (seq-some (lambda (o) (overlay-get o 'toy/mermaid)) (overlays-in (point-min) (point-max))))`),
+  () => evaluate(`(with-current-buffer "notes.md" (seq-some (lambda (o) (overlay-get o 'mermaid-inline)) (overlays-in (point-min) (point-max))))`),
   90_000,
 );
 check("the Mermaid block of a Markdown file shows as an image", shown !== undefined, messages());
@@ -94,7 +94,7 @@ const keys = async (...names: string[]) => {
     await Bun.sleep(500);
   }
 };
-const diagrams = () => evaluate(`(with-current-buffer "notes.md" (length (seq-filter (lambda (o) (overlay-get o 'toy/mermaid)) (overlays-in (point-min) (point-max)))))`);
+const diagrams = () => evaluate(`(with-current-buffer "notes.md" (length (seq-filter (lambda (o) (overlay-get o 'mermaid-inline)) (overlays-in (point-min) (point-max)))))`);
 // A motion that passes for a scroll command, as the buffer is too short to scroll
 evaluate("(progn (setq scroll-preserve-screen-position nil) (put 'evil-goto-line 'scroll-command t))");
 await keys("4", "G");
