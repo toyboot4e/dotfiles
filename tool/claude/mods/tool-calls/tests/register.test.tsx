@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { describe, isNamed, only, shortCommand, summaryOf } from '../hooks/register'
+import { describe, isNamed, only, resultText, shortCommand, summaryOf } from '../hooks/register'
 
 const DIFF = {
   files: [{ filePath: '/repo/src/a.ts', hunks: [{ oldStart: 1, oldLines: 2, newStart: 1, newLines: 2, lines: [' keep', '-old', '+new', '+more'] }] }],
@@ -94,7 +94,15 @@ test('a call is told by what it acted on', () => {
   expect(describe({ tool: 'mcp__x__y', input: {} }, '/repo')).toBe('mcp__x__y')
 })
 
-test('a count line lists its calls and opens on a click', async ($, on) => {
+test('a result is shown as its text, cut to its first lines', () => {
+  expect(resultText({ isRunning: false, output: { stdout: 'out\n', stderr: 'err' } })).toBe('out\nerr')
+  expect(resultText({ isRunning: false, output: { type: 'text', file: { content: 'a\nb\nc' } } }, 2)).toBe('a\nb\n… 1 more lines')
+  expect(resultText({ isRunning: false, output: { stdout: '', stderr: '' } })).toBe('(No output)')
+  expect(resultText({ isRunning: false, output: 'Error: denied' })).toBe('Error: denied')
+  expect(resultText({ isRunning: true })).toBe('Running…')
+})
+
+test('a count line lists its calls, each opening and closing on its own', async ($, on) => {
   const expanded: boolean[] = []
   on('session.cwd', () => ({ value: '/repo' }) as never)
   on('ui.render', ($, e) => {
@@ -102,19 +110,33 @@ test('a count line lists its calls and opens on a click', async ($, on) => {
     const { Text } = $.ui.resolve(e)
     return <Text>Ran 7 shell commands</Text>
   })
-  const call = (command: string) => ({ tool: 'Bash', input: { command }, isRunning: false, isErrored: false, isInterrupted: false, output: { stdout: '' } })
+  const call = (command: string, i: number) => ({
+    tool_use_id: `t${i}`,
+    tool: 'Bash',
+    input: { command },
+    isRunning: false,
+    isErrored: false,
+    isInterrupted: false,
+    output: { stdout: `${command} out`, stderr: '' },
+  })
   const group = (calls: unknown[], isExpanded = false) =>
     ({ ...result(null), component: 'ToolGroup', requestId: 'group', props: { calls, isActive: false, isExpanded } }) as never
 
   const ui = await $.ui.mount(group(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(call)))
   const labels = async () => (await ui.findAll({ type: 'Button' })).map(one => one.props.label)
   expect(await labels()).toEqual(['▸ Bash: a', '▸ Bash: b', '▸ Bash: c', '▸ Bash: d', '▸ Bash: e', '▸ 2 more'])
-  await ui.press({ key: 'group:5' })
-  expect(await labels()).toEqual(['▾ Fold the calls'])
-  expect(expanded).toEqual([false, true])
+  await ui.press({ key: 'group:1' })
+  expect(await labels()).toEqual(['▸ Bash: a', '▾ Bash: b', '▸ Bash: c', '▸ Bash: d', '▸ Bash: e', '▸ 2 more'])
+  expect(await ui.find({ text: 'b out' })).toBeTruthy()
+  await ui.press({ key: 'group:3' })
+  await ui.press({ key: 'group:1' })
+  expect(await labels()).toEqual(['▸ Bash: a', '▸ Bash: b', '▸ Bash: c', '▾ Bash: d', '▸ Bash: e', '▸ 2 more'])
+  await ui.press({ key: 'group:more' })
+  expect(await labels()).toEqual(['▸ Bash: a', '▸ Bash: b', '▸ Bash: c', '▾ Bash: d', '▸ Bash: e', '▸ Bash: f', '▸ Bash: g', '▴ Fewer'])
+  expect(expanded.every(one => !one)).toBe(true)
   await ui.unmount()
 
-  const verbose = await $.ui.mount(group([call('a')], true))
+  const verbose = await $.ui.mount(group([call('a', 0)], true))
   expect(await verbose.find({ key: 'group:0' })).toBe(undefined)
   await verbose.unmount()
 })

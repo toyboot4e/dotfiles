@@ -10,11 +10,15 @@ const COMMAND_WIDTH = 80
 const GROUP_INDENT = 2
 // The calls a count line lists before it says how many more.
 const MAX_LISTED = 5
+// The lines of a call's result that an opened call shows.
+const MAX_RESULT_LINES = 40
 
 // The Bash calls whose diff shows in full.
 const unfolded = atom({ plugin: 'tool-calls', key: 'unfolded' } as const, [])
-// The count lines that show their calls, as ctrl+o would.
+// The count lines that list all their calls.
 const openGroups = atom({ plugin: 'tool-calls', key: 'openGroups' } as const, [])
+// The calls of count lines that show their input and result in full.
+const openCalls = atom({ plugin: 'tool-calls', key: 'openCalls' } as const, [])
 
 // The command of each Bash call, as its result does not carry it.
 const commands = new Map<string, string>()
@@ -53,15 +57,51 @@ export function shortCommand(command: string, max = COMMAND_WIDTH): string {
   return line.length > max ? `${line.slice(0, max - 1)}…` : line
 }
 
-/** What a call acted on, in one row: a command, a path, a pattern, or else the tool alone. */
-export function describe(call: { tool: string; input: unknown }, cwd: string): string {
+/** What a call acted on, in full: a command, a path, a pattern, or nothing. */
+export function target(call: { tool: string; input: unknown }, cwd: string): string {
   const input = (call.input ?? {}) as Record<string, unknown>
   const text = (key: string) => (typeof input[key] === 'string' ? (input[key] as string) : '')
-  const what =
-    call.tool === 'Bash'
-      ? text('command')
-      : relative(text('file_path') || text('notebook_path'), cwd) || text('pattern') || relative(text('path'), cwd) || text('url') || text('query')
+  return call.tool === 'Bash'
+    ? text('command')
+    : relative(text('file_path') || text('notebook_path'), cwd) || text('pattern') || relative(text('path'), cwd) || text('url') || text('query')
+}
+
+/** What a call acted on, in one row: a command, a path, a pattern, or else the tool alone. */
+export function describe(call: { tool: string; input: unknown }, cwd: string): string {
+  const what = target(call, cwd)
   return what ? `${call.tool}: ${shortCommand(what)}` : call.tool
+}
+
+/** The text of a call's result, cut to `max` lines. */
+export function resultText(call: { isRunning: boolean; output?: unknown }, max = MAX_RESULT_LINES): string {
+  if (call.isRunning) return 'Running…'
+  const output = call.output as Record<string, unknown> | string | undefined | null
+  const field = (key: string) => (output && typeof output === 'object' ? output[key] : undefined)
+  const file = field('file') as { content?: unknown } | undefined
+  const results = field('results')
+  const text =
+    typeof output === 'string'
+      ? output
+      : typeof field('stdout') === 'string' || typeof field('stderr') === 'string'
+        ? [field('stdout'), field('stderr')].flatMap(part => (typeof part === 'string' && part.trim() ? [part.replace(/\s+$/, '')] : [])).join('\n')
+        : typeof file?.content === 'string'
+          ? file.content
+          : typeof field('result') === 'string'
+            ? (field('result') as string)
+            : typeof field('content') === 'string'
+              ? (field('content') as string)
+              : Array.isArray(field('filenames'))
+                ? (field('filenames') as unknown[]).join('\n')
+                : Array.isArray(results)
+                  ? results
+                      .flatMap(one => (typeof one === 'string' ? [one] : ((one as { content?: { title: string; url: string }[] }).content ?? []).map(hit => `${hit.title} ${hit.url}`)))
+                      .join('\n')
+                  : output == null
+                    ? ''
+                    : JSON.stringify(output, null, 2)
+  const lines = text.replace(/\s+$/, '').split('\n')
+  if (!lines.join('')) return '(No output)'
+  return lines.length > max ? [...lines.slice(0, max), `… ${lines.length - max} more lines`].join('\n') : lines.join('\n')
 }
 
 /** One line for a diff: its file, or how many, and the lines it adds and removes. */
@@ -89,26 +129,45 @@ export const register: Register = on => {
     return next(e)
   })
 
-  // A count line says only how many calls it folds, so it lists them and opens on a click.
+  // A count line says only how many calls it folds, so it lists them, each opening and closing on a click.
   on('ui.render', { component: 'ToolGroup' }, async ($, e, next) => {
     if (e.props.isExpanded || !e.props.calls.length) return next(e)
 
-    const { Box, Button } = $.ui.resolve(e)
-    const id = e.requestId
-    const isOpen = (await read($, openGroups)).includes(id)
-    const toggle = () => update($, openGroups, ids => (isOpen ? ids.filter(one => one !== id) : [...ids, id]))
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const group = e.requestId
+    const flip = (ids: readonly string[], id: string, isOpen: boolean) => (isOpen ? ids.filter(one => one !== id) : [...ids, id])
+    const isListingAll = (await read($, openGroups)).includes(group)
+    const opened = await read($, openCalls)
     const cwd = await $.session.cwd()
     const { calls } = e.props
-    const listed = calls.slice(0, MAX_LISTED).map(call => `▸ ${describe(call, cwd)}`)
-    const more = calls.length - listed.length
-    const labels = isOpen ? ['▾ Fold the calls'] : more > 0 ? [...listed, `▸ ${more} more`] : listed
+    const listed = isListingAll ? calls : calls.slice(0, MAX_LISTED)
+    const more = calls.length - MAX_LISTED
+    const rows = listed.map((call, i) => {
+      const id = call.tool_use_id ?? `${group}:${i}`
+      const isOpen = opened.includes(id)
+      const onPress = () => update($, openCalls, ids => flip(ids, id, isOpen))
+      if (!isOpen) return <Button key={`group:${i}`} label={`▸ ${describe(call, cwd)}`} plain dimColor onPress={onPress} />
+      const what = target(call, cwd)
+      return (
+        <Button key={`group:${i}`} label={`▾ ${describe(call, cwd)}`} plain onPress={onPress}>
+          <Box flexDirection="column">
+            <Text>{`▾ ${what ? `${call.tool}: ${what}` : call.tool}`}</Text>
+            <Box marginLeft={GROUP_INDENT}>
+              <Text dimColor>{resultText(call)}</Text>
+            </Box>
+          </Box>
+        </Button>
+      )
+    })
+    if (more > 0) {
+      const label = isListingAll ? '▴ Fewer' : `▸ ${more} more`
+      rows.push(<Button key="group:more" label={label} plain dimColor onPress={() => update($, openGroups, ids => flip(ids, group, isListingAll))} />)
+    }
     return (
       <Box flexDirection="column">
-        {await next(isOpen ? { ...e, props: { ...e.props, isExpanded: true } } : e)}
+        {await next(e)}
         <Box flexDirection="column" marginLeft={GROUP_INDENT}>
-          {labels.map((label, i) => (
-            <Button key={`group:${i}`} label={label} plain dimColor onPress={toggle} />
-          ))}
+          {rows}
         </Box>
       </Box>
     )

@@ -1,1 +1,1 @@
-{ "name": "tool-calls", "version": "0.1.0", "description": "Lists the calls a count line folds and opens them on a click, and folds the edits of others out of a Bash command's diff", "types": "./types/index.d.ts" }
+{ "name": "tool-calls", "version": "0.1.0", "description": "Lists the calls a count line folds and opens each on a click, and folds the edits of others out of a Bash command's diff", "types": "./types/index.d.ts" }
