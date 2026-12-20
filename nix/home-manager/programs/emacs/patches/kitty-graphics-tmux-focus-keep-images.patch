@@ -1,0 +1,81 @@
+kitty-graphics: keep the images when focus only moves between tmux panes
+
+A terminal in tmux that gained focus got every image sent again, since it may have lost them
+while its tmux window was switched away, or be another client that attached. Moving the focus
+between the panes of a window loses nothing, but sending again made the images flash. Note on
+each loss of focus whether the window stays on screen and which client shows it, and send again
+only when it was switched away, the client changed, or that is unknown.
+--- a/kitty-graphics.el
++++ b/kitty-graphics.el
+@@ -4173,22 +4173,27 @@
+   (set-terminal-parameter term 'kitty-graphics-virtual-dims nil))
+ 
+ (defun kitty-graphics--on-focus-change ()
+-  "Send the images again to each terminal in tmux that gains focus.
+-It may have lost them meanwhile, or be another one that attached to the session."
++  "Send the images again to each terminal in tmux that gains focus and may have lost them.
++It lost them when its tmux window was switched away, and another client that attached to the
++session never had them.  Focus that only moves between the panes of a window keeps them."
+   (dolist (frame (frame-list))
+     (when (and (not (display-graphic-p frame))
+                (null (frame-focus-state frame))
+-               (kitty-graphics--frame-getenv "TMUX" frame)
+-               (kitty-graphics--animating-p))
++               (kitty-graphics--frame-getenv "TMUX" frame))
+       ;; Once tmux has switched windows
+       (run-at-time 0.1 nil #'kitty-graphics--note-hidden frame))
+     (when (and (not (display-graphic-p frame))
+                (eq (frame-focus-state frame) t)
+                (kitty-graphics--frame-getenv "TMUX" frame))
+-      (set-terminal-parameter (frame-terminal frame) 'kitty-graphics-hidden nil)
+-      (kitty-graphics--forget-terminal-transmits (frame-terminal frame))
+-      (kitty-graphics--invalidate-window-signatures)
+-      (kitty-graphics--schedule-refresh))))
++      (let* ((term (frame-terminal frame))
++             (hidden (terminal-parameter term 'kitty-graphics-hidden))
++             (client (terminal-parameter term 'kitty-graphics-tmux-client)))
++        (set-terminal-parameter term 'kitty-graphics-hidden nil)
++        (when (or hidden (null client)
++                  (not (equal client (cdr (kitty-graphics--tmux-window-state frame)))))
++          (kitty-graphics--forget-terminal-transmits term)
++          (kitty-graphics--invalidate-window-signatures)
++          (kitty-graphics--schedule-refresh))))))
+ 
+ (defun kitty-graphics--on-window-change (frame)
+   "Handle window configuration change for image refresh.
+@@ -8382,18 +8387,24 @@
+                            (cons file (if (< time 0.02) 0.1 time))))
+                        files)))))
+ 
+-(defun kitty-graphics--note-hidden (frame)
+-  "Note whether the tmux window of FRAME, which lost the focus, is still on screen."
++(defun kitty-graphics--tmux-window-state (frame)
++  "Whether the tmux window of FRAME is on screen, and the tmux client that shows it, or nil."
++  (let ((sock (kitty-graphics--tmux-socket frame))
++        (pane (kitty-graphics--frame-getenv "TMUX_PANE" frame)))
++    (when (and sock pane)
++      (with-temp-buffer
++        (ignore-errors
++          (call-process "tmux" nil '(t nil) nil "-S" sock
++                        "display-message" "-p" "-t" pane "#{window_active} #{client_pid}"))
++        (pcase (split-string (buffer-string))
++          (`(,active ,client) (cons (equal active "1") client)))))))
++
++(defun kitty-graphics--note-hidden (frame)
++  "Note whether the tmux window of FRAME, which lost the focus, is still on screen, and its client."
+   (when (and (frame-live-p frame) (null (frame-focus-state frame)))
+-    (let ((sock (kitty-graphics--tmux-socket frame))
+-          (pane (kitty-graphics--frame-getenv "TMUX_PANE" frame)))
+-      (when (and sock pane)
+-        (with-temp-buffer
+-          (ignore-errors
+-            (call-process "tmux" nil '(t nil) nil "-S" sock
+-                          "display-message" "-p" "-t" pane "#{window_active}"))
+-          (set-terminal-parameter (frame-terminal frame) 'kitty-graphics-hidden
+-                                  (equal "0" (string-trim (buffer-string)))))))))
++    (pcase-let ((`(,active . ,client) (kitty-graphics--tmux-window-state frame)))
++      (set-terminal-parameter (frame-terminal frame) 'kitty-graphics-hidden (and client (not active)))
++      (set-terminal-parameter (frame-terminal frame) 'kitty-graphics-tmux-client client))))
+ 
+ (defun kitty-graphics--video-redraw (id)
+   "Return non-nil if ID is a video on the target terminal, which lost it.

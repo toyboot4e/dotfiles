@@ -60,6 +60,7 @@ in
       ./patches/kitty-graphics-align-rows.patch
       ./patches/kitty-graphics-loop-animations.patch
       ./patches/kitty-graphics-visit-video.patch
+      ./patches/kitty-graphics-tmux-focus-keep-images.patch
     ];
   })
   (fromSource {
