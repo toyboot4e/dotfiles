@@ -2795,7 +2795,7 @@ Forge loads library by library after magit, once Emacs has been idle for a secon
 
 *** Opening a topic pulls it
 
-Opening an issue or a pull request shows it from Forge's database at once, and pulls it from GitHub in the background, which redraws it once GitHub answers. A topic edited in the browser shows its change without a pull of the whole repository.
+Opening an issue or a pull request shows it from Forge's database at once, and pulls it from GitHub in the background, which redraws it once GitHub answers. A topic edited in the browser shows its change without a pull of the whole repository. =gr= in a topic does the same, where it only redrew from the database.
 
 #+BEGIN_SRC elisp
 (declare-function forge--pull-topic "forge-github")
@@ -2810,8 +2810,16 @@ Opening an issue or a pull request shows it from Forge's database at once, and p
       (forge--pull-topic repo topic)))
   buffer)
 
+(defun toy/forge-refresh-topic ()
+  "Redraw the topic at once, and again once GitHub answers a pull of it."
+  (interactive)
+  (magit-refresh)
+  (toy/forge-pull-shown-topic (current-buffer)))
+
 (with-eval-after-load 'forge-topic
-  (advice-add 'forge-topic-setup-buffer :filter-return #'toy/forge-pull-shown-topic))
+  (advice-add 'forge-topic-setup-buffer :filter-return #'toy/forge-pull-shown-topic)
+  (with-eval-after-load 'evil
+    (evil-define-key* 'normal forge-topic-mode-map "gr" #'toy/forge-refresh-topic)))
 #+END_SRC
 
 *** Drafts
