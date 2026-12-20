@@ -2793,6 +2793,27 @@ Forge loads library by library after magit, once Emacs has been idle for a secon
           forge-post-directory (expand-file-name "forge/posts/" (xdg-data-home))))
 #+END_SRC
 
+*** Opening a topic pulls it
+
+Opening an issue or a pull request shows it from Forge's database at once, and pulls it from GitHub in the background, which redraws it once GitHub answers. A topic edited in the browser shows its change without a pull of the whole repository.
+
+#+BEGIN_SRC elisp
+(declare-function forge--pull-topic "forge-github")
+(declare-function forge-github-repository-p "forge-github")
+
+(defun toy/forge-pull-shown-topic (buffer)
+  "Pull the topic that BUFFER shows from GitHub, which redraws BUFFER once GitHub answers."
+  (with-current-buffer buffer
+    (when-let* ((topic forge-buffer-topic)
+                (repo (forge-get-repository topic))
+                ((forge-github-repository-p repo)))
+      (forge--pull-topic repo topic)))
+  buffer)
+
+(with-eval-after-load 'forge-topic
+  (advice-add 'forge-topic-setup-buffer :filter-return #'toy/forge-pull-shown-topic))
+#+END_SRC
+
 *** Drafts
 
 Editing a post again, such as with a second =C-c C-e=, asks whether to resume its draft or discard it when the draft's buffer holds text that was never saved, as Forge asks for a saved draft. Forge looks only at the file, and inserts the post even into a draft that it resumes, after the draft's text: only an empty draft gets the post.
