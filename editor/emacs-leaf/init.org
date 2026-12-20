@@ -4333,9 +4333,183 @@ Markdown buffers hide their markup, as =org-appear= does for org: the inline ele
 
 (defun toy/markdown-hide-markup ()
   (markdown-toggle-markup-hiding 1)
-  (add-hook 'post-command-hook #'toy/markdown-show-markup-at-point nil t))
+  (add-hook 'post-command-hook #'toy/markdown-show-markup-at-point nil t)
+  (jit-lock-register #'toy/markdown-github-links)
+  (add-hook 'post-command-hook #'toy/markdown-open-github-link nil t))
 
 (add-hook 'markdown-mode-hook #'toy/markdown-hide-markup)
+#+END_SRC
+
+*** GitHub links
+
+While markup hides, a bare link to an issue or a pull request on GitHub shows as GitHub shows it: the icon of its state, its title and its number, unless the cursor is on it. A link to a comment adds =(comment)=. The topic comes from Forge's database, read with Emacs's own SQLite, or else from =gh=, asked once per session in the background.
+
+#+BEGIN_SRC elisp
+(defface toy/github-open '((((background dark)) :foreground "#3fb950") (t :foreground "#1a7f37"))
+  "An open issue or pull request."
+  :group 'markdown)
+
+(defface toy/github-done '((((background dark)) :foreground "#a371f7") (t :foreground "#8250df"))
+  "A completed issue or a merged pull request."
+  :group 'markdown)
+
+(defface toy/github-closed '((((background dark)) :foreground "#f85149") (t :foreground "#cf222e"))
+  "A pull request closed without merging."
+  :group 'markdown)
+
+(defface toy/github-muted '((((background dark)) :foreground "#9198a1") (t :foreground "#59636e"))
+  "An issue not planned or a duplicate, or a draft pull request."
+  :group 'markdown)
+
+(defconst toy/github-topic-icons
+  '(((issue . open) "nf-oct-issue_opened" toy/github-open)
+    ((issue . completed) "nf-oct-issue_closed" toy/github-done)
+    ((issue . unplanned) "nf-oct-skip" toy/github-muted)
+    ((issue . duplicate) "nf-oct-skip" toy/github-muted)
+    ((pullreq . open) "nf-oct-git_pull_request" toy/github-open)
+    ((pullreq . draft) "nf-oct-git_pull_request_draft" toy/github-muted)
+    ((pullreq . merged) "nf-oct-git_merge" toy/github-done)
+    ((pullreq . rejected) "nf-oct-git_pull_request_closed" toy/github-closed))
+  "The icon and the face of each type and state of topics, as Forge names them.")
+
+(defvar toy/github-topics (make-hash-table :test #'equal)
+  "What `gh' said of each topic, (OWNER NAME NUMBER): (TYPE TITLE STATE), `none' or `asking'.")
+
+(defvar-local toy/markdown-github-slug 'unknown)
+
+(defvar-local toy/markdown-opened-link nil
+  "The overlay of the GitHub link that the cursor is on, which shows the link itself.")
+
+(defun toy/github-topic-in-forge (owner name number)
+  "The topic NUMBER of OWNER/NAME in Forge's database as (TYPE TITLE STATE), or nil."
+  (when-let* ((db (toy/forge-sqlite)))
+    (seq-some
+     (lambda (type)
+       (when-let* ((row (car (sqlite-select
+                              db (format "SELECT t.title, t.state, %s FROM %s t
+                                          JOIN repository r ON t.repository = r.id
+                                          WHERE r.githost = ? AND r.owner = ? AND r.name = ?
+                                            AND t.number = ?"
+                                         (if (eq type 'pullreq) "t.draft_p" "NULL") type)
+                              ;; Forge stores the printed forms of its values
+                              (append (mapcar #'prin1-to-string (list "github.com" owner name))
+                                      (list number))))))
+         (pcase-let ((`(,title ,state ,draft) row))
+           (list type (read title)
+                 (if (and (equal state "open") (equal draft "t")) 'draft (intern state))))))
+     '(issue pullreq))))
+
+(defun toy/github-topic-from-api (topic)
+  "The (TYPE TITLE STATE) of TOPIC, an issue of GitHub's REST API, which pull requests are too."
+  (let-alist topic
+    (if .pull_request
+        (list 'pullreq .title (cond (.pull_request.merged_at 'merged)
+                                    ((equal .state "closed") 'rejected)
+                                    (.draft 'draft)
+                                    (t 'open)))
+      (list 'issue .title (cond ((equal .state "open") 'open)
+                                ((equal .state_reason "not_planned") 'unplanned)
+                                ((equal .state_reason "duplicate") 'duplicate)
+                                (t 'completed))))))
+
+(defun toy/github-ask-topic (key)
+  "Ask `gh' for the topic of KEY, (OWNER NAME NUMBER), then show the links to it."
+  (puthash key 'asking toy/github-topics)
+  (pcase-let ((`(,owner ,name ,number) key))
+    (make-process
+     :name "gh-topic"
+     :buffer (generate-new-buffer " *gh-topic*")
+     :connection-type 'pipe
+     :stderr null-device
+     :command (list "gh" "api" (format "repos/%s/%s/issues/%d" owner name number))
+     :sentinel
+     (lambda (proc _event)
+       (unless (process-live-p proc)
+         (let ((topic (and (eq 0 (process-exit-status proc))
+                           (with-current-buffer (process-buffer proc)
+                             (goto-char (point-min))
+                             (ignore-errors
+                               (json-parse-buffer :object-type 'alist
+                                                  :null-object nil :false-object nil))))))
+           (kill-buffer (process-buffer proc))
+           (puthash key (if topic (toy/github-topic-from-api topic) 'none) toy/github-topics)
+           (when topic
+             (dolist (buffer (buffer-list))
+               (with-current-buffer buffer
+                 (when (memq #'toy/markdown-github-links jit-lock-functions)
+                   (toy/markdown-github-links (point-min) (point-max))))))))))))
+
+(defun toy/github-topic (owner name number)
+  "The topic NUMBER of OWNER/NAME as (TYPE TITLE STATE), or nil while `gh' is asked for it."
+  (or (toy/github-topic-in-forge owner name number)
+      (let ((key (list owner name number)))
+        (pcase (gethash key toy/github-topics)
+          ('nil (toy/github-ask-topic key) nil)
+          ((and topic (pred consp)) topic)))))
+
+(defun toy/markdown-github-slug ()
+  (when (eq toy/markdown-github-slug 'unknown)
+    (setq toy/markdown-github-slug
+          (ignore-errors (and (require 'magit-git nil t) (magit-toplevel) (toy/github-slug)))))
+  toy/markdown-github-slug)
+
+(defun toy/github-link-string (owner name number topic comment)
+  "How the link to TOPIC, NUMBER of OWNER/NAME, shows: as GitHub shows it."
+  (pcase-let* ((`(,type ,title ,state) topic)
+               (`(,icon ,face) (alist-get (cons type state) toy/github-topic-icons nil nil #'equal))
+               (glyph (if icon (nerd-icons-octicon icon :face face) "")))
+    (concat glyph " " (propertize title 'face 'markdown-link-face) " "
+            (propertize (if (equal (list owner name) (toy/markdown-github-slug))
+                            (format "#%d" number)
+                          (format "%s/%s#%d" owner name number))
+                        'face 'shadow)
+            (if comment (propertize " (comment)" 'face 'shadow) ""))))
+
+(defun toy/markdown-github-links (beg end)
+  "Show the bare links to issues and pull requests on GitHub from BEG to END as GitHub does."
+  (let ((pt (point)))
+    (save-excursion
+      (setq beg (progn (goto-char beg) (line-beginning-position))
+            end (progn (goto-char end) (line-end-position)))
+      (dolist (ov (overlays-in beg end))
+        (when (overlay-get ov 'toy/github-link)
+          (delete-overlay ov)))
+      (when markdown-hide-markup
+        (require 'nerd-icons)
+        (goto-char beg)
+        (while (re-search-forward toy/forge-topic-link-regexp end t)
+          (let* ((link-beg (match-beginning 0))
+                 (link-end (1- (match-end 0)))
+                 (owner (match-string-no-properties 1))
+                 (name (match-string-no-properties 2))
+                 (number (string-to-number (match-string 3)))
+                 (comment (progn (goto-char link-end)
+                                 (when (looking-at "#[^][:space:]()<>]+")
+                                   (setq link-end (match-end 0))))))
+            (goto-char link-end)
+            (unless (or (and (eq (char-before link-beg) ?\() (eq (char-before (1- link-beg)) ?\]))
+                        (markdown-code-block-at-pos link-beg)
+                        (markdown-inline-code-at-pos-p link-beg))
+              (when-let* ((topic (toy/github-topic owner name number)))
+                (let ((ov (make-overlay link-beg link-end nil t nil)))
+                  (overlay-put ov 'evaporate t)
+                  (overlay-put ov 'toy/github-link
+                               (toy/github-link-string owner name number topic comment))
+                  (if (and (<= link-beg pt) (< pt link-end))
+                      (setq toy/markdown-opened-link ov)
+                    (overlay-put ov 'display (overlay-get ov 'toy/github-link))))))))))))
+
+(defun toy/markdown-open-github-link ()
+  "Show the GitHub link that the cursor is on as itself, and the one shown before as GitHub does."
+  (let ((ov (seq-find (lambda (ov) (overlay-get ov 'toy/github-link))
+                      (overlays-in (point) (1+ (point))))))
+    (unless (eq ov toy/markdown-opened-link)
+      (when (and toy/markdown-opened-link (overlay-buffer toy/markdown-opened-link))
+        (overlay-put toy/markdown-opened-link 'display
+                     (overlay-get toy/markdown-opened-link 'toy/github-link)))
+      (when ov
+        (overlay-put ov 'display nil))
+      (setq toy/markdown-opened-link ov))))
 #+END_SRC
 
 *** Mermaid
