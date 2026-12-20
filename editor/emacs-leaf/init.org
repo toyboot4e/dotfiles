@@ -416,7 +416,6 @@ Here's =leaf.el= setup and bundled =autoload= and the bundled/sorted =load-path=
     (delq nil (mapcar (lambda (dir) (and (file-directory-p dir) dir))
                       (file-expand-wildcards (expand-file-name "packages/*.el" user-emacs-directory))))
     "Clones of our packages under packages/, named NAME.el, each a repository of its own that dotfiles ignores.
-Other clones there, such as of a package to send a pull request to, stay off `load-path'.
 They go in front of the bundle's builds of them, so that edits apply before they are pushed and fetched,
 but behind the builtin dirs, which `require' probes more often.")
   (defun toy/load-path-builtins-first ()

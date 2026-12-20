@@ -23,3 +23,5 @@ Sessions.vim
 
 # our Emacs packages, each a repository of its own
 editor/emacs-leaf/packages/*/
+# clones of others' Emacs packages, to send pull requests from; Emacs does not load them
+editor/emacs-leaf/upstream/
