@@ -176,6 +176,11 @@ hex-vocabulary:
 [private]
 alias hv := hex-vocabulary
 
+# lists code-sign clones that apps left behind when they did not quit cleanly; `--fix` deletes them
+[macos]
+doctor *args:
+    bun macos/doctor.ts {{args}}
+
 # remove `plover.cfg` to avoid home-manager conflict
 rm:
     #!/usr/bin/env -S bash -euE
