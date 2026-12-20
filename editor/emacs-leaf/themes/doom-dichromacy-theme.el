@@ -129,8 +129,11 @@ Can be an integer to determine the exact padding."
    ;;;; doom-modeline
    (doom-modeline-bar :background blue)
    ;;;; diff-mode <built-in>
-   (diff-refine-added   :foreground (doom-darken green 0.2) :background (doom-blend green bg 0.3))
-   (diff-refine-removed :foreground (doom-darken red   0.2) :background (doom-blend red   bg 0.3))
+   ;; Dark text on a light tint: the palette's mid-tones as text on grey fall below 4.5:1
+   (diff-added          :foreground (doom-darken green 0.5) :background (doom-blend green bg 0.12) :extend t)
+   (diff-removed        :foreground (doom-darken red   0.5) :background (doom-blend red   bg 0.12) :extend t)
+   (diff-refine-added   :foreground (doom-darken green 0.6) :background (doom-blend green bg 0.3))
+   (diff-refine-removed :foreground (doom-darken red   0.6) :background (doom-blend red   bg 0.3))
    ;;;; ediff <built-in>
    (ediff-current-diff-A        :foreground red   :background (doom-lighten red 0.8))
    (ediff-current-diff-B        :foreground green :background (doom-lighten green 0.8))
