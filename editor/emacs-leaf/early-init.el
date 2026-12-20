@@ -10,7 +10,7 @@
 ;; Delete a stale init.elc or .elc of a package under packages/: `load' would prefer it over a newer
 ;; .el.
 (dolist (el (cons (expand-file-name "init.el" user-emacs-directory)
-                  (file-expand-wildcards (expand-file-name "packages/*/*.el" user-emacs-directory))))
+                  (file-expand-wildcards (expand-file-name "packages/*.el/[!.]*.el" user-emacs-directory))))
   (let ((elc (concat el "c")))
     (when (and (file-exists-p elc) (file-newer-than-file-p el elc))
       (delete-file elc))))

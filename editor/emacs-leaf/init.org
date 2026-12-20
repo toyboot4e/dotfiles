@@ -193,14 +193,14 @@ Load =init.elc=, otherwise [[./early-init.el][early-init.el]] may have deleted t
                 "--batch" "--init-directory" ,user-emacs-directory
                 "-l" "early-init.el" "-l" "byte-compile-env.el"
                 "-f" "batch-byte-compile" "init.el"
-                ,@(file-expand-wildcards "packages/*/*.el")))))
+                ,@(file-expand-wildcards "packages/*.el/[!.]*.el")))))
 
 (add-hook 'emacs-startup-hook
           (lambda ()
             (unless (and (file-exists-p (expand-file-name "init.elc" user-emacs-directory))
                          (seq-every-p (lambda (el) (file-exists-p (concat el "c")))
                                       (file-expand-wildcards
-                                       (expand-file-name "packages/*/*.el" user-emacs-directory))))
+                                       (expand-file-name "packages/*.el/[!.]*.el" user-emacs-directory))))
               (toy/compile-init-async))))
 #+END_SRC
 
@@ -414,8 +414,9 @@ Here's =leaf.el= setup and bundled =autoload= and the bundled/sorted =load-path=
         (prin1 (mapcar (lambda (pkg) (nth 1 pkg)) flat) (current-buffer)))))
   (defconst toy/local-package-dirs
     (delq nil (mapcar (lambda (dir) (and (file-directory-p dir) dir))
-                      (file-expand-wildcards (expand-file-name "packages/*" user-emacs-directory))))
-    "Clones of our packages under packages/, each a repository of its own that dotfiles ignores.
+                      (file-expand-wildcards (expand-file-name "packages/*.el" user-emacs-directory))))
+    "Clones of our packages under packages/, named NAME.el, each a repository of its own that dotfiles ignores.
+Other clones there, such as of a package to send a pull request to, stay off `load-path'.
 They go in front of the bundle's builds of them, so that edits apply before they are pushed and fetched,
 but behind the builtin dirs, which `require' probes more often.")
   (defun toy/load-path-builtins-first ()
