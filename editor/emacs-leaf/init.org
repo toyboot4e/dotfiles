@@ -4235,6 +4235,8 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
 
 ** Markdown
 
+={= and =}= move to the next blank line as in Vim, past list items too, as they do in org.
+
 #+BEGIN_SRC elisp
 (leaf markdown-mode
   :commands (markdown-mode gfm-mode)
@@ -4249,7 +4251,12 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
    ;; TODO: Do it for org-ai only
    (markdown-fontify-code-blocks-natively . t))
   :config
-  (toy/evil-bind-outline-levels 'markdown-mode 'markdown-mode-map))
+  (toy/evil-bind-outline-levels 'markdown-mode 'markdown-mode-map)
+  ;; Not evil-collection's `markdown-forward-paragraph', which stops at every list item
+  (with-eval-after-load 'evil
+    (evil-define-key '(normal visual) markdown-mode-map
+      "{" #'evil-backward-paragraph
+      "}" #'evil-forward-paragraph)))
 #+END_SRC
 
 *** Mermaid
