@@ -1,6 +1,11 @@
 # Shared between macOS and NixOS
 { pkgs, ... }:
 {
+  programs.direnv = {
+    enable = true;
+    nix-direnv.enable = true;
+  };
+
   home.packages = with pkgs; [
     # --------------------------------------------------------------------------------
     # Terminal
@@ -11,8 +16,6 @@
     alacritty
 
     # dev env
-    direnv
-    nix-direnv
     # mise
 
     # commands

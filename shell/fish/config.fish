@@ -11,10 +11,6 @@ status --is-interactive; and source ~/dotfiles/shell/fish/interactive.fish
 set -q GHCUP_INSTALL_BASE_PREFIX[1]; or set GHCUP_INSTALL_BASE_PREFIX $HOME
 set -gx PATH $HOME/.cabal/bin $HOME/.ghcup/bin $PATH # ghcup-env
 
-if command -sq direnv
-    _source_init direnv hook fish
-end
-
 # `home-manager` session variables
 # <https://rycee.gitlab.io/home-manager/index.html#_why_are_the_session_variables_not_set>
 
