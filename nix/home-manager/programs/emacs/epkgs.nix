@@ -106,4 +106,8 @@ in
     pname = "evil-block-ghost";
     packageRequires = [ epkgs.evil ];
   })
+  (local {
+    pname = "forge-guard";
+    packageRequires = [ epkgs.forge ];
+  })
 ]
