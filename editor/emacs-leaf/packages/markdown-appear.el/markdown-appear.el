@@ -64,34 +64,25 @@ The text around point that has one of them, or hidden markup, makes up the eleme
         (apply fn args))
     (apply fn args)))
 
-(defun markdown-appear--keep-fences (fn matcher last)
-  "Fontify the next code block with FN, MATCHER and LAST, then show its fence lines.
-FN hides them along with the markup."
-  (if (not (and markdown-appear-mode markdown-appear-keep-code-fences))
-      (funcall fn matcher last)
-    (let (block)
-      (prog1 (funcall fn (lambda (limit)
-                           (when (funcall matcher limit)
-                             (setq block (cons (match-beginning 0) (match-end 0)))
-                             t))
-                      last)
-        (when block
-          (save-excursion
-            (pcase-let* ((`(,start . ,end) block)
-                         (bol-prev (progn (goto-char start)
-                                          (if (bolp)
-                                              (line-beginning-position 0)
-                                            (line-beginning-position))))
-                         (eol-next (progn (goto-char end)
-                                          (if (bolp)
-                                              (line-beginning-position 2)
-                                            (line-beginning-position 3)))))
-              (remove-list-of-text-properties bol-prev start '(invisible))
-              (remove-list-of-text-properties end eol-next '(invisible)))))))))
+(defconst markdown-appear--fence-properties
+  '(markdown-gfm-block-begin markdown-gfm-block-end markdown-tilde-fence-begin markdown-tilde-fence-end)
+  "The text properties that `markdown-mode' marks the fence lines of code blocks with.")
+
+(defun markdown-appear--show-fences (limit)
+  "Show the fence lines from point to LIMIT, which `markdown-mode' hides with the markup.
+A font-lock matcher that runs after those of `markdown-mode', and matches nothing."
+  (when markdown-appear-keep-code-fences
+    (while (< (point) limit)
+      (let ((bol (point))
+            (eol (line-end-position)))
+        (when (seq-some (lambda (prop) (text-property-not-all bol eol prop nil))
+                        markdown-appear--fence-properties)
+          (remove-list-of-text-properties bol (min (1+ eol) (point-max)) '(invisible))))
+      (forward-line 1)))
+  nil)
 
 (advice-add 'markdown-fontify-headings :around #'markdown-appear--keep-heading-markup)
 (advice-add 'markdown-fontify-list-items :around #'markdown-appear--keep-list-markup)
-(advice-add 'markdown-fontify-code-blocks-generic :around #'markdown-appear--keep-fences)
 
 (defun markdown-appear--inline-p (pos)
   "Whether POS is in an inline element or its markup."
@@ -134,9 +125,11 @@ FN hides them along with the markup."
       (setq markdown-appear--hid-markup t)
       (markdown-toggle-markup-hiding 1))
     (add-hook 'post-command-hook #'markdown-appear--show-at-point nil t)
+    (font-lock-add-keywords nil '((markdown-appear--show-fences)) 'append)
     (font-lock-flush))
    (t
     (remove-hook 'post-command-hook #'markdown-appear--show-at-point t)
+    (font-lock-remove-keywords nil '((markdown-appear--show-fences)))
     (when markdown-appear--overlay
       (delete-overlay markdown-appear--overlay)
       (setq markdown-appear--overlay nil))
