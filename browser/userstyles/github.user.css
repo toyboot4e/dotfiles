@@ -1,0 +1,29 @@
+/* ==UserStyle==
+@name         GitHub sticky comment header
+@namespace    dotfiles
+@version      1.0.0
+@description  Keep each comment's header (⋯ → Edit) and avatar in view while scrolling
+@license      MIT
+==/UserStyle== */
+
+@-moz-document domain("github.com") {
+  /* 60px: GitHub's sticky PR title bar */
+  .timeline-comment-header {
+    position: sticky;
+    top: 60px;
+    z-index: 20;
+  }
+
+  /* the avatar is absolutely positioned, so stretch it over the comment and stick its child */
+  .TimelineItem.js-comment-container > .TimelineItem-avatar {
+    top: 0;
+    bottom: 0;
+    pointer-events: none;
+  }
+
+  .TimelineItem.js-comment-container > .TimelineItem-avatar > * {
+    position: sticky;
+    top: 60px;
+    pointer-events: auto;
+  }
+}

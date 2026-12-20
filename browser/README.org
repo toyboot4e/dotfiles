@@ -7,7 +7,7 @@ qutebrowser is my choice.
 - =about:config=
   - =toolkit.legacyUserProfileCustomizations.stylesheets=: =true=
   - =sidebar.revamp=: =false= for hiding sidebar icons
-- Place a symlink to =userChrome.css= in the proper path:
+- Place a symlink to the =chrome= directory in the proper path:
   - Linux: =~/.mozilla/firefox/*.default/chrome=
   - macOS: =~/Library/Application Support/Firefox/Profiles/*.default/chrome=
 - [[https://addons.mozilla.org/ja/firefox/addon/vimium-ff/][Vimium-FF]]
@@ -17,6 +17,15 @@ qutebrowser is my choice.
   - Tree Behavior (see also: [[https://github.com/piroor/treestyletab/issues/3555]])
     - [ ] When a new tree appears, collapse others automatically
     - [ ] When a tab gets focus, expand its tree and collapse others automatically
+
+** User styles
+
+=userstyles/*.user.css= are shared by Firefox and Chrome.
+
+- Firefox: =chrome/userContent.css= imports them through the =chrome/userstyles= symlink (restart to apply)
+- Chrome: [[https://chromewebstore.google.com/detail/stylus/clngdbkpkpeebahjckkjfobafhncgmne][Stylus]]
+  - Extension details: enable /Allow access to file URLs/
+  - Open =file:///Users/mp/dotfiles/browser/userstyles/github.user.css= → /Install style/ with /Live reload/ checked
 
 ** Vimuium settings
 
