@@ -60,6 +60,11 @@ outer.top = [{ monitor.'built-in' = 0 }, 34]
 if.app-id = 'org.gnu.Emacs'
 run = 'layout floating'
 
+# Emacs of the Nix profile runs bin/emacs outside Emacs.app, so its windows have no bundle id
+[[on-window-detected]]
+if.app-name-regex-substring = '^emacs'
+run = 'layout floating'
+
 # Apps (Launchpad) dismisses itself when AeroSpace tiles/resizes its overlay
 [[on-window-detected]]
 if.app-id = 'com.apple.apps.launcher'
