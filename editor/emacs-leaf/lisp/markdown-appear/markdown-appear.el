@@ -8,13 +8,11 @@
 
 ;;; Commentary:
 
-;; `markdown-appear-mode' hides the markup of a `markdown-mode' buffer and
-;; shows that of the inline element at point, such as **bold**, `code' or a
-;; link, as `org-appear' does for Org.
+;; `markdown-appear-mode' hides the markup of a `markdown-mode' buffer and shows that of the inline element at point,
+;; such as **bold**, `code' or a link, as `org-appear' does for Org.
 ;;
-;; Headings, list markers and code block fences can keep their markup while
-;; the rest hides: see `markdown-appear-keep-headings',
-;; `markdown-appear-keep-list-markers' and `markdown-appear-keep-code-fences'.
+;; Headings, list markers and code block fences can keep their markup while the rest hides: see
+;; `markdown-appear-keep-headings', `markdown-appear-keep-list-markers' and `markdown-appear-keep-code-fences'.
 
 ;;; Code:
 
@@ -42,8 +40,7 @@
     markdown-plain-url-face markdown-link-title-face markdown-reference-face
     markdown-footnote-marker-face markdown-highlighting-face markdown-line-break-face)
   "The faces of inline elements and of their markup.
-The text around point that has one of them, or hidden markup, makes up the
-element whose markup shows."
+The text around point that has one of them, or hidden markup, makes up the element whose markup shows."
   :type '(repeat face))
 
 (defvar markdown-appear-mode)

@@ -8,11 +8,9 @@
 
 ;;; Commentary:
 
-;; `magit-log-lanes-mode' draws the graph of Magit's logs with Unicode, as
-;; lazygit does: commits as `magit-log-lanes-node', merges as
-;; `magit-log-lanes-merge', and lanes that bend with box-drawing characters.
-;; The graph is laid out from the parents of each commit rather than taken
-;; from git, whose rows that only shift lanes go.
+;; `magit-log-lanes-mode' draws the graph of Magit's logs with Unicode, as lazygit does: commits as
+;; `magit-log-lanes-node', merges as `magit-log-lanes-merge', and lanes that bend with box-drawing characters. The graph
+;; is laid out from the parents of each commit rather than taken from git, whose rows that only shift lanes go.
 
 ;;; Code:
 
@@ -57,8 +55,8 @@
 
 (defun magit-log-lanes--draw-graph (first-parent)
   "Replace git's graph after point with one laid out from parents, as lazygit does.
-Git's rows that only shift lanes go; each remaining graph becomes spaces, which
-the washer's regexps match, with its glyphs in the `magit-log-lanes' property."
+Git's rows that only shift lanes go; each remaining graph becomes spaces, which the washer's regexps match, with its
+glyphs in the `magit-log-lanes' property."
   (let ((pipes nil)                   ; Lanes leaving the last row: (slot . hash), by slot
         (lanes "")                    ; Their graph on a row without a commit
         rows)
@@ -101,8 +99,8 @@ the washer's regexps match, with its glyphs in the `magit-log-lanes' property."
             (dolist (slot ends)
               (add slot 1)
               (span slot pos))
-            ;; A merge's other parent joins a lane that leads to it with no lane between,
-            ;; or takes the leftmost slot that no lane holds, or an ending lane's slot
+            ;; A merge's other parent joins a lane that leads to it with no lane between, or takes the leftmost slot
+            ;; that no lane holds, or an ending lane's slot
             (cl-loop
              for p in parents
              for first = t then nil
@@ -123,8 +121,8 @@ the washer's regexps match, with its glyphs in the `magit-log-lanes' property."
                       (aset taken j t)
                       (add j 2)
                       (span pos j)))))
-            ;; Other lanes go on, shifting left over the slots that nothing crosses, and
-            ;; joining the lane on their left when it leads to the same commit
+            ;; Other lanes go on, shifting left over the slots that nothing crosses, and joining the lane on their left
+            ;; when it leads to the same commit
             (pcase-dolist (`(,slot . ,h) continuing)
               (let ((s slot))
                 (unless (memq slot pinned)

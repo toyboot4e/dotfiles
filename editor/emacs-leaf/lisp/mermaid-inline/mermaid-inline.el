@@ -8,16 +8,13 @@
 
 ;;; Commentary:
 
-;; `mermaid-inline-mode' shows the mermaid blocks of a Markdown or Org buffer
-;; as the images that a Mermaid CLI renders, and the code of the block that
-;; the cursor enters, as `org-fragtog' does for LaTeX.  A new or edited block
-;; renders once the cursor is off it.  An Org block with :file is left to
-;; `ob-mermaid', whose result shows as an image.
+;; `mermaid-inline-mode' shows the mermaid blocks of a Markdown or Org buffer as the images that a Mermaid CLI renders,
+;; and the code of the block that the cursor enters, as `org-fragtog' does for LaTeX.  A new or edited block renders
+;; once the cursor is off it.  An Org block with :file is left to `ob-mermaid', whose result shows as an image.
 ;;
-;; Images are cached by their code, theme and scale in
-;; `mermaid-inline-cache-directory'.  `mermaid-inline-show-function' and
-;; `mermaid-inline-hide-function' show them in other ways than an overlay
-;; with an image, such as with a terminal's graphics protocol.
+;; Images are cached by their code, theme and scale in `mermaid-inline-cache-directory'.  `mermaid-inline-show-function'
+;; and `mermaid-inline-hide-function' show them in other ways than an overlay with an image, such as with a terminal's
+;; graphics protocol.
 
 ;;; Code:
 
@@ -39,8 +36,7 @@
 
 (defcustom mermaid-inline-show-function #'mermaid-inline-show-image
   "A function that shows the PNG file over the text from BEG to END.
-It is called with BEG, END and the file, and returns the overlays it shows the
-image with."
+It is called with BEG, END and the file, and returns the overlays it shows the image with."
   :type 'function)
 
 (defcustom mermaid-inline-hide-function #'delete-overlay
@@ -160,8 +156,7 @@ A monospace cell is 0.6 em wide."
                     (mermaid-inline--show beg end png))))))))))))
 
 (defun mermaid-inline--after-change (beg end _length)
-  ;; The preview of a deleted block stays as an empty overlay, and would pass for the preview
-  ;; of a block inserted there
+  ;; The preview of a deleted block stays as an empty overlay, and would pass for the preview of a block inserted there
   (dolist (ov (mermaid-inline--overlays beg end))
     (when (= (overlay-start ov) (overlay-end ov))
       (mermaid-inline--remove ov)))

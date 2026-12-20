@@ -8,11 +8,9 @@
 
 ;;; Commentary:
 
-;; `evil-block-ghost-insert' inserts into the first line of a Visual Block,
-;; and shows what is typed on its other lines as you type, like multiple
-;; cursors.  Text typed at the end of the line goes to the end of every line.
-;; The edit applies to the other lines on leaving Insert state, as one undo
-;; step.  Bind it in place of `evil-insert':
+;; `evil-block-ghost-insert' inserts into the first line of a Visual Block, and shows what is typed on its other lines
+;; as you type, like multiple cursors.  Text typed at the end of the line goes to the end of every line. The edit
+;; applies to the other lines on leaving Insert state, as one undo step.  Bind it in place of `evil-insert':
 ;;
 ;;   (keymap-set evil-visual-state-map "I" #'evil-block-ghost-insert)
 
@@ -52,8 +50,8 @@ Elsewhere, `evil-insert'."
             (forward-line 1)
             (move-to-column col)
             (push (make-overlay (point) (line-end-position)) ghosts)))
-        ;; Let insertion types place what is typed at a shared position: text typed at the
-        ;; column lands between `:mid-beg' and `:mid-end', at the line end after `:orig-end'
+        ;; Let insertion types place what is typed at a shared position: text typed at the column lands between
+        ;; `:mid-beg' and `:mid-end', at the line end after `:orig-end'
         (setq evil-block-ghost--template
               (list :mid-beg (copy-marker pt) :mid-end (copy-marker pt t)
                     :orig-end (and (< pt lend) (copy-marker lend))

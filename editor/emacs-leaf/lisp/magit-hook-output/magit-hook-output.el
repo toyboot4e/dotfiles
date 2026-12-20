@@ -8,13 +8,11 @@
 
 ;;; Commentary:
 
-;; `magit-hook-output-watch' shows the output that the hooks of a running
-;; commit print, such as pre-commit's, in a full-width band near the top of
-;; the frame, redrawn in place as a terminal would.  The band closes as the
-;; message buffer opens, and stays up until the next key if the commit fails.
+;; `magit-hook-output-watch' shows the output that the hooks of a running commit print, such as pre-commit's, in a
+;; full-width band near the top of the frame, redrawn in place as a terminal would.  The band closes as the message
+;; buffer opens, and stays up until the next key if the commit fails.
 ;;
-;; Call it with the process of a commit, such as from an advice around
-;; `magit-run-git-with-editor':
+;; Call it with the process of a commit, such as from an advice around `magit-run-git-with-editor':
 ;;
 ;;   (define-advice magit-run-git-with-editor (:filter-return (process) hooks)
 ;;     (when (processp process)
@@ -81,8 +79,8 @@
 
 (defun magit-hook-output--feed (string)
   "Draw STRING into the rows as a terminal would.
-A hook may redraw its progress in place: move the cursor up over its rows and
-erase each, then print them anew, all inside a synchronized update."
+A hook may redraw its progress in place: move the cursor up over its rows and erase each, then print them anew, all
+inside a synchronized update."
   (let* ((s (concat magit-hook-output--pending string))
          (end (or (string-match "\\(?:\e\\(?:\\[[?0-9;]*\\)?\\|\r\\)\\'" s) (length s)))
          (start 0))
