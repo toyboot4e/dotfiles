@@ -38,6 +38,36 @@ src.git = "https://github.com/yibie/org-include-inline"
 src.branch = "main"
 fetch.github = "yibie/org-include-inline"
 
+[emacs-evil-block-ghost]
+src.git = "https://github.com/toyboot4e/evil-block-ghost.el"
+src.branch = "main"
+fetch.github = "toyboot4e/evil-block-ghost.el"
+
+[emacs-forge-guard]
+src.git = "https://github.com/toyboot4e/forge-guard.el"
+src.branch = "main"
+fetch.github = "toyboot4e/forge-guard.el"
+
+[emacs-magit-hook-output]
+src.git = "https://github.com/toyboot4e/magit-hook-output.el"
+src.branch = "main"
+fetch.github = "toyboot4e/magit-hook-output.el"
+
+[emacs-magit-log-lanes]
+src.git = "https://github.com/toyboot4e/magit-log-lanes.el"
+src.branch = "main"
+fetch.github = "toyboot4e/magit-log-lanes.el"
+
+[emacs-markdown-appear]
+src.git = "https://github.com/toyboot4e/markdown-appear.el"
+src.branch = "main"
+fetch.github = "toyboot4e/markdown-appear.el"
+
+[emacs-mermaid-inline]
+src.git = "https://github.com/toyboot4e/mermaid-inline.el"
+src.branch = "main"
+fetch.github = "toyboot4e/mermaid-inline.el"
+
 [plover-harri-numbers]
 src.git = "https://github.com/StenoHarri/Harri_numbers"
 src.branch = "main"

@@ -20,3 +20,6 @@ Sessions.vim
 
 # ghostty, written by terminal/ghostty/disco.sh
 /terminal/ghostty/shader
+
+# our Emacs packages, each a repository of its own
+editor/emacs-leaf/packages/*/

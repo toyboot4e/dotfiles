@@ -21,17 +21,6 @@ let
       inherit (sources."emacs-${src}") src;
       version = "0-unstable-${sources."emacs-${src}".date}";
     };
-  # A package of this repository, under editor/emacs-leaf/packages/
-  local =
-    {
-      pname,
-      packageRequires ? [ ],
-    }:
-    epkgs.melpaBuild {
-      inherit pname packageRequires;
-      src = ../../../../editor/emacs-leaf/packages + "/${pname}.el";
-      version = "0.1.0";
-    };
 in
 [
   epkgs.ox-qmd
@@ -92,22 +81,33 @@ in
     pname = "org-include-inline";
     src = "org-include-inline";
   })
-  (local {
+  # Ours: init.org loads their clones under editor/emacs-leaf/packages/ ahead of these builds
+  (fromSource {
     pname = "markdown-appear";
+    src = "markdown-appear";
     packageRequires = [ epkgs.markdown-mode ];
   })
-  (local { pname = "mermaid-inline"; })
-  (local { pname = "magit-hook-output"; })
-  (local {
+  (fromSource {
+    pname = "mermaid-inline";
+    src = "mermaid-inline";
+  })
+  (fromSource {
+    pname = "magit-hook-output";
+    src = "magit-hook-output";
+  })
+  (fromSource {
     pname = "magit-log-lanes";
+    src = "magit-log-lanes";
     packageRequires = [ epkgs.magit ];
   })
-  (local {
+  (fromSource {
     pname = "evil-block-ghost";
+    src = "evil-block-ghost";
     packageRequires = [ epkgs.evil ];
   })
-  (local {
+  (fromSource {
     pname = "forge-guard";
+    src = "forge-guard";
     packageRequires = [ epkgs.forge ];
   })
 ]

@@ -1,4 +1,46 @@
 {
+    "emacs-evil-block-ghost": {
+        "cargoLock": null,
+        "date": "2026-12-20",
+        "extract": null,
+        "name": "emacs-evil-block-ghost",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "toyboot4e",
+            "repo": "evil-block-ghost.el",
+            "rev": "5d91695ffeaf292e4b2d0b9a8e42ddafa22c63f7",
+            "sha256": "sha256-Jf0FDKr9HVRLtYrcLCjRfC0aAd+mDEDgTszGkEcTwb0=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "5d91695ffeaf292e4b2d0b9a8e42ddafa22c63f7"
+    },
+    "emacs-forge-guard": {
+        "cargoLock": null,
+        "date": "2026-12-20",
+        "extract": null,
+        "name": "emacs-forge-guard",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "toyboot4e",
+            "repo": "forge-guard.el",
+            "rev": "1e1cf164c8bd23d0b4dcb519ee6997f61875f481",
+            "sha256": "sha256-c1ZGOMps1PUOKT8fMKp3Bwp5/RzAi3jtD0SSdFWQ3hI=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "1e1cf164c8bd23d0b4dcb519ee6997f61875f481"
+    },
     "emacs-kitty-graphics": {
         "cargoLock": null,
         "date": "2026-11-08",
@@ -61,6 +103,90 @@
             "type": "github"
         },
         "version": "ba967468c41ac9647dae7fcc7e0f430a6d77a36f"
+    },
+    "emacs-magit-hook-output": {
+        "cargoLock": null,
+        "date": "2026-12-20",
+        "extract": null,
+        "name": "emacs-magit-hook-output",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "toyboot4e",
+            "repo": "magit-hook-output.el",
+            "rev": "41a070e3783cd300cc0a1e978e2eddee0c32171e",
+            "sha256": "sha256-MzojUfj6peTk1h34jb/DxIl3s9gnb+JcK4WlkqNYFAQ=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "41a070e3783cd300cc0a1e978e2eddee0c32171e"
+    },
+    "emacs-magit-log-lanes": {
+        "cargoLock": null,
+        "date": "2026-12-20",
+        "extract": null,
+        "name": "emacs-magit-log-lanes",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "toyboot4e",
+            "repo": "magit-log-lanes.el",
+            "rev": "b8a172c9005dbdd6c76fcd30e3ca06eccea5372c",
+            "sha256": "sha256-Qlf1KchX6l5ziONheHrHb846KKbFZ8Bh9pgT1XzLdsU=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "b8a172c9005dbdd6c76fcd30e3ca06eccea5372c"
+    },
+    "emacs-markdown-appear": {
+        "cargoLock": null,
+        "date": "2026-12-20",
+        "extract": null,
+        "name": "emacs-markdown-appear",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "toyboot4e",
+            "repo": "markdown-appear.el",
+            "rev": "2c58c8402d388e82b5003a1907c5834e2f709773",
+            "sha256": "sha256-hJVFaO0VoXhFZEUsUMWg4IxpFrnY/JXYCAEKoSo2Af4=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "2c58c8402d388e82b5003a1907c5834e2f709773"
+    },
+    "emacs-mermaid-inline": {
+        "cargoLock": null,
+        "date": "2026-12-20",
+        "extract": null,
+        "name": "emacs-mermaid-inline",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "toyboot4e",
+            "repo": "mermaid-inline.el",
+            "rev": "ae0d29d474788fc9508d67d14971c8e04ed57961",
+            "sha256": "sha256-vPVSHePvHEHTmvfBhLoI7AmdZVfwvmUyPn+lz4oDK/o=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "ae0d29d474788fc9508d67d14971c8e04ed57961"
     },
     "emacs-org-include-inline": {
         "cargoLock": null,

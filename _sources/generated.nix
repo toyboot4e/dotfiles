@@ -6,6 +6,30 @@
   dockerTools,
 }:
 {
+  emacs-evil-block-ghost = {
+    pname = "emacs-evil-block-ghost";
+    version = "5d91695ffeaf292e4b2d0b9a8e42ddafa22c63f7";
+    src = fetchFromGitHub {
+      owner = "toyboot4e";
+      repo = "evil-block-ghost.el";
+      rev = "5d91695ffeaf292e4b2d0b9a8e42ddafa22c63f7";
+      fetchSubmodules = false;
+      sha256 = "sha256-Jf0FDKr9HVRLtYrcLCjRfC0aAd+mDEDgTszGkEcTwb0=";
+    };
+    date = "2026-12-20";
+  };
+  emacs-forge-guard = {
+    pname = "emacs-forge-guard";
+    version = "1e1cf164c8bd23d0b4dcb519ee6997f61875f481";
+    src = fetchFromGitHub {
+      owner = "toyboot4e";
+      repo = "forge-guard.el";
+      rev = "1e1cf164c8bd23d0b4dcb519ee6997f61875f481";
+      fetchSubmodules = false;
+      sha256 = "sha256-c1ZGOMps1PUOKT8fMKp3Bwp5/RzAi3jtD0SSdFWQ3hI=";
+    };
+    date = "2026-12-20";
+  };
   emacs-kitty-graphics = {
     pname = "emacs-kitty-graphics";
     version = "7f3a3a187d01e464920248651bccd6094bdd8bf5";
@@ -41,6 +65,54 @@
       sha256 = "sha256-pqHXH9vNc7KVuvxEgRBvYI4WWYQ4hBkjzeAZyviQ48A=";
     };
     date = "2026-07-23";
+  };
+  emacs-magit-hook-output = {
+    pname = "emacs-magit-hook-output";
+    version = "41a070e3783cd300cc0a1e978e2eddee0c32171e";
+    src = fetchFromGitHub {
+      owner = "toyboot4e";
+      repo = "magit-hook-output.el";
+      rev = "41a070e3783cd300cc0a1e978e2eddee0c32171e";
+      fetchSubmodules = false;
+      sha256 = "sha256-MzojUfj6peTk1h34jb/DxIl3s9gnb+JcK4WlkqNYFAQ=";
+    };
+    date = "2026-12-20";
+  };
+  emacs-magit-log-lanes = {
+    pname = "emacs-magit-log-lanes";
+    version = "b8a172c9005dbdd6c76fcd30e3ca06eccea5372c";
+    src = fetchFromGitHub {
+      owner = "toyboot4e";
+      repo = "magit-log-lanes.el";
+      rev = "b8a172c9005dbdd6c76fcd30e3ca06eccea5372c";
+      fetchSubmodules = false;
+      sha256 = "sha256-Qlf1KchX6l5ziONheHrHb846KKbFZ8Bh9pgT1XzLdsU=";
+    };
+    date = "2026-12-20";
+  };
+  emacs-markdown-appear = {
+    pname = "emacs-markdown-appear";
+    version = "2c58c8402d388e82b5003a1907c5834e2f709773";
+    src = fetchFromGitHub {
+      owner = "toyboot4e";
+      repo = "markdown-appear.el";
+      rev = "2c58c8402d388e82b5003a1907c5834e2f709773";
+      fetchSubmodules = false;
+      sha256 = "sha256-hJVFaO0VoXhFZEUsUMWg4IxpFrnY/JXYCAEKoSo2Af4=";
+    };
+    date = "2026-12-20";
+  };
+  emacs-mermaid-inline = {
+    pname = "emacs-mermaid-inline";
+    version = "ae0d29d474788fc9508d67d14971c8e04ed57961";
+    src = fetchFromGitHub {
+      owner = "toyboot4e";
+      repo = "mermaid-inline.el";
+      rev = "ae0d29d474788fc9508d67d14971c8e04ed57961";
+      fetchSubmodules = false;
+      sha256 = "sha256-vPVSHePvHEHTmvfBhLoI7AmdZVfwvmUyPn+lz4oDK/o=";
+    };
+    date = "2026-12-20";
   };
   emacs-org-include-inline = {
     pname = "emacs-org-include-inline";
