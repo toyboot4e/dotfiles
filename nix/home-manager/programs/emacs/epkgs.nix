@@ -21,6 +21,17 @@ let
       inherit (sources."emacs-${src}") src;
       version = "0-unstable-${sources."emacs-${src}".date}";
     };
+  # A package of this repository, under editor/emacs-leaf/lisp/
+  local =
+    {
+      pname,
+      packageRequires ? [ ],
+    }:
+    epkgs.melpaBuild {
+      inherit pname packageRequires;
+      src = ../../../../editor/emacs-leaf/lisp + "/${pname}";
+      version = "0.1.0";
+    };
 in
 [
   epkgs.ox-qmd

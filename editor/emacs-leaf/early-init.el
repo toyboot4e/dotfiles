@@ -7,11 +7,13 @@
 
 (setq package-enable-at-startup nil)
 
-;; Delete a stale init.elc: `load' would prefer it over a newer tangled init.el.
-(let ((elc (expand-file-name "init.elc" user-emacs-directory)))
-  (when (and (file-exists-p elc)
-             (file-newer-than-file-p (expand-file-name "init.el" user-emacs-directory) elc))
-    (delete-file elc)))
+;; Delete a stale init.elc or .elc of a package under lisp/: `load' would prefer it over a newer
+;; .el.
+(dolist (el (cons (expand-file-name "init.el" user-emacs-directory)
+                  (file-expand-wildcards (expand-file-name "lisp/*/*.el" user-emacs-directory))))
+  (let ((elc (concat el "c")))
+    (when (and (file-exists-p elc) (file-newer-than-file-p el elc))
+      (delete-file elc))))
 
 ;; Load bytecode instead of native code until startup ends: on macOS, dlopen of
 ;; an .eln costs far more than reading its .elc, so this halves startup.
