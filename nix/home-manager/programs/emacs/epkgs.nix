@@ -92,4 +92,8 @@ in
     pname = "org-include-inline";
     src = "org-include-inline";
   })
+  (local {
+    pname = "markdown-appear";
+    packageRequires = [ epkgs.markdown-mode ];
+  })
 ]

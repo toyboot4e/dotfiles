@@ -4331,84 +4331,15 @@ The builtin =treesit= reads the grammars that Nix installs (=treesit-grammars.wi
 
 *** Markup hiding
 
-Markdown buffers hide their markup, as =org-appear= does for org: the inline element that the cursor is on, such as =**bold**=, =`code`= or a link, shows its markup. Headings keep their =#=, list items their =-=, and code blocks their fences. Forge renders posts with hooks delayed, so its topic buffers keep their markup.
+Markdown buffers hide their markup, and the inline element that the cursor is on, such as =**bold**=, =`code`= or a link, shows its markup, as =org-appear= does for org: [[./lisp/markdown-appear/markdown-appear.el][markdown-appear]]. Headings keep their =#=, list items their =-=, and code blocks their fences. Forge renders posts with hooks delayed, so its topic buffers keep their markup.
 
 #+BEGIN_SRC elisp
-(defconst toy/markdown-inline-faces
-  '(markdown-markup-face markdown-bold-face markdown-italic-face markdown-strike-through-face
-    markdown-inline-code-face markdown-link-face markdown-missing-link-face markdown-url-face
-    markdown-plain-url-face markdown-link-title-face markdown-reference-face
-    markdown-footnote-marker-face markdown-highlighting-face markdown-line-break-face)
-  "The faces of inline elements and of their markup.")
-
-(defvar-local toy/markdown-shown nil
-  "The overlay that shows the markup of the inline element at point.")
-
-(defun toy/markdown-keep-markup (fn &rest args)
-  (let ((markdown-hide-markup nil))
-    (apply fn args)))
-
-(defun toy/markdown-show-fences (fn matcher last)
-  "Fontify the next code block with FN, then show its fence lines, which FN hides."
-  (let (block)
-    (prog1 (funcall fn (lambda (limit)
-                         (when (funcall matcher limit)
-                           (setq block (cons (match-beginning 0) (match-end 0)))
-                           t))
-                    last)
-      (when block
-        (save-excursion
-          (pcase-let* ((`(,start . ,end) block)
-                       (bol-prev (progn (goto-char start)
-                                        (if (bolp) (line-beginning-position 0) (line-beginning-position))))
-                       (eol-next (progn (goto-char end)
-                                        (if (bolp) (line-beginning-position 2) (line-beginning-position 3)))))
-            (remove-list-of-text-properties bol-prev start '(invisible))
-            (remove-list-of-text-properties end eol-next '(invisible))))))))
-
-(with-eval-after-load 'markdown-mode
-  (advice-add 'markdown-fontify-headings :around #'toy/markdown-keep-markup)
-  (advice-add 'markdown-fontify-list-items :around #'toy/markdown-keep-markup)
-  (advice-add 'markdown-fontify-code-blocks-generic :around #'toy/markdown-show-fences))
-
-(defun toy/markdown-inline-p (pos)
-  "Whether POS is in an inline element or its markup."
-  (or (memq 'markdown-markup (ensure-list (get-text-property pos 'invisible)))
-      (seq-some (lambda (face) (memq face toy/markdown-inline-faces))
-                (ensure-list (get-text-property pos 'face)))))
-
-(defun toy/markdown-show-markup-at-point ()
-  "Show the markup of the inline element at point, and hide that of the one shown before."
-  (let* ((bol (line-beginning-position))
-         (eol (line-end-position))
-         (pos (progn
-                (when jit-lock-mode
-                  (jit-lock-fontify-now bol (min (1+ eol) (point-max))))
-                (cond ((toy/markdown-inline-p (point)) (point))
-                      ((and (> (point) bol) (toy/markdown-inline-p (1- (point))))
-                       (1- (point)))))))
-    (if (not pos)
-        (when toy/markdown-shown
-          (delete-overlay toy/markdown-shown))
-      (let ((beg pos)
-            (end (1+ pos)))
-        (while (and (> beg bol) (toy/markdown-inline-p (1- beg)))
-          (cl-decf beg))
-        (while (and (< end eol) (toy/markdown-inline-p end))
-          (cl-incf end))
-        (unless toy/markdown-shown
-          (setq toy/markdown-shown (make-overlay beg end))
-          ;; Overlays win over text properties, and this symbol is not in the invisibility spec
-          (overlay-put toy/markdown-shown 'invisible 'toy-markdown-shown))
-        (move-overlay toy/markdown-shown beg end (current-buffer))))))
-
-(defun toy/markdown-hide-markup ()
-  (markdown-toggle-markup-hiding 1)
-  (add-hook 'post-command-hook #'toy/markdown-show-markup-at-point nil t)
-  (jit-lock-register #'toy/markdown-github-links)
-  (add-hook 'post-command-hook #'toy/markdown-open-github-link nil t))
-
-(add-hook 'markdown-mode-hook #'toy/markdown-hide-markup)
+(leaf markdown-appear
+  :ensure nil
+  :hook (markdown-mode-hook . markdown-appear-mode)
+  :custom ((markdown-appear-keep-headings . t)
+           (markdown-appear-keep-list-markers . t)
+           (markdown-appear-keep-code-fences . t)))
 #+END_SRC
 
 *** GitHub links
@@ -4569,6 +4500,12 @@ While markup hides, a bare link to an issue or a pull request on GitHub shows as
                   (if (and (<= link-beg pt) (< pt link-end))
                       (setq toy/markdown-opened-link ov)
                     (overlay-put ov 'display (overlay-get ov 'toy/github-link))))))))))))
+
+(defun toy/markdown-show-github-links ()
+  (jit-lock-register #'toy/markdown-github-links)
+  (add-hook 'post-command-hook #'toy/markdown-open-github-link nil t))
+
+(add-hook 'markdown-mode-hook #'toy/markdown-show-github-links)
 
 (defun toy/markdown-open-github-link ()
   "Show the GitHub link that the cursor is on as itself, and the one shown before as GitHub does."
