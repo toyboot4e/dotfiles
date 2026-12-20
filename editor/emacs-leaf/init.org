@@ -3129,6 +3129,64 @@ Forge loads library by library after magit, once Emacs has been idle for a secon
           forge-post-directory (expand-file-name "forge/posts/" (xdg-data-home))))
 #+END_SRC
 
+*** Edits don't overwrite upstream changes
+
+Forge sends an edited issue, pull request or comment as is, so it overwrites any change made upstream since the last pull, such as one made in the browser ([[https://github.com/magit/forge/issues/146][magit/forge#146]]: GitHub can't refuse a stale write). So on GitHub, submitting an edit first fetches the post again. If its title or body differs from what the edit started from, the upstream change shows as a diff, and Forge asks before overwriting it. Declining keeps the draft: merge the change into it and submit again. A change made between that fetch and the write is still lost, and so is one pulled before resuming a draft.
+
+#+BEGIN_SRC elisp
+(defvar-local toy/forge--edit-base nil
+  "Title and body of the post being edited, as they were when the edit began.")
+
+(defun toy/forge--post-text (title body)
+  (cons (and title (string-trim title))
+        (string-trim (forge--sanitize-string body))))
+
+(defun toy/forge--post-text-string (text)
+  (concat (and (car text) (concat "# " (car text) "\n\n")) (cdr text) "\n"))
+
+(defun toy/forge-record-edit-base ()
+  (when (eq forge--submit-post-function #'forge--submit-edit-post)
+    (let ((post forge--buffer-post-object))
+      (setq toy/forge--edit-base
+            (toy/forge--post-text (and (forge--childp post 'forge-topic) (oref post title))
+                                  (oref post body))))))
+
+(defun toy/forge--upstream-text (post)
+  (let ((topic-p (forge--childp post 'forge-topic)))
+    (let-alist (forge-rest post "GET" (if topic-p
+                                          "/repos/:owner/:repo/issues/:number"
+                                        "/repos/:owner/:repo/issues/comments/:number"))
+      (toy/forge--post-text (and topic-p .title) .body))))
+
+(defun toy/forge--show-upstream-change (base upstream)
+  (require 'diff)
+  (let ((old (generate-new-buffer " *forge edit base*"))
+        (new (generate-new-buffer " *forge upstream*")))
+    (unwind-protect
+        (progn
+          (with-current-buffer old (insert (toy/forge--post-text-string base)))
+          (with-current-buffer new (insert (toy/forge--post-text-string upstream)))
+          (display-buffer (diff-no-select old new "-u" t
+                                          (get-buffer-create "*Forge upstream change*"))))
+      (kill-buffer old)
+      (kill-buffer new))))
+
+(with-eval-after-load 'forge-post
+  (add-hook 'forge-edit-post-hook #'toy/forge-record-edit-base)
+
+  (define-advice forge--submit-edit-post (:before (repo post) toy/check-upstream)
+    (when (and toy/forge--edit-base
+               (forge-github-repository-p repo)
+               (seq-some (lambda (class) (object-of-class-p post class))
+                         '(forge-issue forge-pullreq forge-issue-post forge-pullreq-post)))
+      (let ((upstream (toy/forge--upstream-text post)))
+        (unless (equal upstream toy/forge--edit-base)
+          (toy/forge--show-upstream-change toy/forge--edit-base upstream)
+          (unless (yes-or-no-p "This post changed upstream since the edit began.  Overwrite it? ")
+            (setq toy/forge--edit-base upstream)
+            (user-error "Not sent: merge the upstream change into the draft, then submit again")))))))
+#+END_SRC
+
 *** Token from =gh=
 
 Ghub, Forge's API client, reads its token from auth-source. When there is none, it takes the one =gh= is logged in with.
