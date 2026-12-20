@@ -2679,13 +2679,12 @@ The visit replays the second half, and shows the usage at once instead of after 
 
 **** Hook output
 
-Show pre-commit hook's output in a full-width band a quarter of the way down the frame, redrawn in place as a terminal would: [[./lisp/magit-hook-output/magit-hook-output.el][magit-hook-output]]. It closes as the message buffer opens, and stays up until the next key if the commit fails.
+Show the output of the commit hooks in =*magit-hook-output*= at the bottom while they run: [[./lisp/magit-hook-output/magit-hook-output.el][magit-hook-output]]. Its window closes as the message buffer opens, and stays when the commit fails. Through the pipe that the commit runs with, hk prints a line for each change of a step, which the buffer folds back into a row for each step, as hk shows on a terminal.
 
 #+BEGIN_SRC elisp
 (leaf magit-hook-output
   :ensure nil
-  :commands magit-hook-output-watch
-  :custom (magit-hook-output-title . " hk ⚓️ "))
+  :commands magit-hook-output-watch)
 #+END_SRC
 
 **** Frames

@@ -97,10 +97,7 @@ in
     packageRequires = [ epkgs.markdown-mode ];
   })
   (local { pname = "mermaid-inline"; })
-  (local {
-    pname = "magit-hook-output";
-    packageRequires = [ epkgs.posframe ];
-  })
+  (local { pname = "magit-hook-output"; })
   (local {
     pname = "magit-log-lanes";
     packageRequires = [ epkgs.magit ];
