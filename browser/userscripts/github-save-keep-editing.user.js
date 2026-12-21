@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub: save comment and keep editing
 // @namespace    dotfiles
-// @version      0.1.0
+// @version      0.2.0
 // @description  Ctrl/Cmd+S saves the comment being edited, then reopens the editor at the same caret
 // @match        https://github.com/*
 // @run-at       document-idle
@@ -11,7 +11,7 @@
 (() => {
   'use strict';
 
-  const SAVE_LABEL = /^(update comment|update|save)$/i;
+  const SAVE_LABEL = /^(update comment|update|save|save changes)$/i;
   const MENU_LABEL = /actions|options|more/i;
   const ANCHOR_ID = /^(issue|issuecomment|discussion_r|discussioncomment|pullrequestreview)-\d+$/;
   const TIMEOUT = 10000;
@@ -80,28 +80,42 @@
     ta.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
+  // The comment header with the edit trigger can be hidden while editing, so it is looked up again after the save from
+  // the textarea's old ancestors, deepest first.
+  function rootFinder(ta) {
+    const chain = [];
+    let anchor = null;
+    for (let a = ta.parentElement; a; a = a.parentElement) {
+      chain.push(a);
+      if (!anchor && ANCHOR_ID.test(a.id)) anchor = a.id;
+    }
+    return () => {
+      const live = anchor && document.getElementById(anchor);
+      if (live && editTriggerIn(live)) return live;
+      return chain.find((a) => a.isConnected && editTriggerIn(a)) || null;
+    };
+  }
+
   let busy = false;
 
   window.addEventListener(
     'keydown',
     async (e) => {
-      if (busy || e.key.toLowerCase() !== 's' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
+      if (e.key.toLowerCase() !== 's' || !(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
       const ta = e.target;
       if (!(ta instanceof HTMLTextAreaElement)) return;
-      const [editor, save] = ancestorWith(ta, saveButtonIn);
-      if (!save) return;
-      const [container] = ancestorWith(editor, (a) => editTriggerIn(a, editor));
-      if (!container) return;
       e.preventDefault();
       e.stopPropagation();
+      if (busy) return;
+      const [, save] = ancestorWith(ta, saveButtonIn);
+      if (!save) {
+        console.warn('[save-keep-editing] no Update comment button around this textarea');
+        return;
+      }
 
       busy = true;
       try {
-        const anchor = (() => {
-          for (let a = ta; a; a = a.parentElement) if (ANCHOR_ID.test(a.id)) return a.id;
-          return null;
-        })();
-        const currentRoot = () => (container.isConnected ? container : anchor && document.getElementById(anchor));
+        const currentRoot = rootFinder(ta);
         const state = {
           value: ta.value,
           start: ta.selectionStart,
@@ -132,4 +146,5 @@
     },
     true,
   );
+  console.debug('[save-keep-editing] loaded');
 })();
