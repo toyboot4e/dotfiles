@@ -106,7 +106,8 @@ in
       "google-chrome"
       "karabiner-elements"
       "mediosz/tap/swipeaerospace"
-      "nikitabobko/tap/aerospace"
+      # 0.22.x rebinds force-assigned workspaces on every command (AeroSpace discussion 2457)
+      "nikitabobko/tap/aerospace@0.21.3"
       "session-manager-plugin"
       # "qt-creator"
       # "qutebrowser"
