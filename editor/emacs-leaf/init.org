@@ -2841,9 +2841,9 @@ A topic or a comment without text shows /No description provided./, dimmed, as G
       (funcall fn post))))
 #+END_SRC
 
-*** Images of drafts
+*** Files of drafts
 
-=C-c u= in a draft uploads its images that link to local files, such as those that =C-c C-i= inserts, through the browser: [[./packages/forge-browser-upload.el/forge-browser-upload.el][forge-browser-upload]]. Paste into a comment box of the page that opens, and copy what GitHub inserted: the local links become GitHub's.
+=C-c u= in a draft uploads the local files that its images and links name, such as those that =C-c C-i= inserts or =[notes](notes.md)=, through the browser: [[./packages/forge-browser-upload.el/forge-browser-upload.el][forge-browser-upload]]. Paste into a comment box of the page that opens, and copy what GitHub inserted: the local links become GitHub's.
 
 #+BEGIN_SRC elisp
 (leaf forge-browser-upload
