@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         GitHub: save comment and keep editing
 // @namespace    dotfiles
-// @version      0.2.0
-// @description  Ctrl/Cmd+S saves the comment being edited, then reopens the editor at the same caret
+// @version      0.3.0
+// @description  Ctrl/Cmd+S saves the comment being edited, then reopens the editor at the same caret. Pins Cancel / Update comment to the bottom of the window.
 // @match        https://github.com/*
 // @run-at       document-idle
 // @grant        none
@@ -95,6 +95,25 @@
       return chain.find((a) => a.isConnected && editTriggerIn(a)) || null;
     };
   }
+
+  // Done here, not in the user style, because CSS cannot match a button by its label and the React UI hashes its class
+  // names. The bar is lifted to the editor's child so that sticky has the whole editor to travel in.
+  function pinActions(ta) {
+    const [, save] = ancestorWith(ta, saveButtonIn);
+    if (!save) return;
+    let bar = save;
+    while (bar.parentElement && !bar.parentElement.contains(ta)) bar = bar.parentElement;
+    Object.assign(bar.style, {
+      position: 'sticky',
+      bottom: '0',
+      zIndex: '1',
+      background: 'var(--bgColor-default, var(--color-canvas-default))',
+    });
+  }
+
+  document.addEventListener('focusin', (e) => {
+    if (e.target instanceof HTMLTextAreaElement) pinActions(e.target);
+  });
 
   let busy = false;
 
