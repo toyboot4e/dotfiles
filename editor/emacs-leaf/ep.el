@@ -18,7 +18,8 @@
           (rename-file socket pool)
           ;; with-editor points git's emacsclient at `server-name'
           (setq server-name pool)
-          (add-hook 'after-make-frame-functions #'ep--adopt))
+          ;; Last, after spacious-padding's, which takes colors from the initial frame
+          (add-hook 'after-make-frame-functions #'ep--adopt 90))
       (delete-file socket)
       (ep-quit))))
 
@@ -81,15 +82,31 @@ It runs before the client's files are visited."
     ;; `my-fix-default-bg' makes the background transparent for one frame only
     (when (memq 'my-fix-default-bg (bound-and-true-p after-load-theme-hook))
       (add-hook 'server-after-make-frame-hook #'my-fix-default-bg))
-    (add-hook 'server-after-make-frame-hook #'ep--copy-frame-colors)))
+    ;; Before the first redisplay of FRAME: `server-after-make-frame-hook' comes after the
+    ;; client's files are visited, and not at all from the minibuffer
+    (with-selected-frame frame
+      (ep--copy-frame-colors))))
 
 (defun ep--copy-frame-colors ()
   "Copy face colors again, from the client frame.
 At load time they were copied from the daemon's initial frame, which has no terminal and so no
 colors: faces there take the fallback of their specs."
+  (when (bound-and-true-p spacious-padding-mode)
+    (spacious-padding-set-faces))
   (when (fboundp 'centaur-tabs-headline-match)
     (centaur-tabs-headline-match)
     (toy/centaur-tabs-underline)))
+
+(defun ep--create-tty-frame (create &rest args)
+  "Call CREATE with ARGS without redisplay.
+A new tty frame has the faces of the initial frame (black line numbers, a dark tab line) until
+`ep--adopt' recolors it, last in `after-make-frame-functions'. The terminal setup and
+kitty-graphics before it query the terminal and redisplay while they wait for the answer, which
+under load takes long enough to show those faces."
+  (let ((inhibit-redisplay t))
+    (apply create args)))
+
+(advice-add 'server-create-tty-frame :around #'ep--create-tty-frame)
 
 (defun ep-start ()
   "Open dired on the directory bin/em ran in, as a plain start without arguments does."
