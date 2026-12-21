@@ -5972,6 +5972,29 @@ Add the followings to the org file header:
 \\DeclareRobustCommand\\%s{\\ifmmode\\text{\\text%s}\\else\\text%s\\fi}"
                                        logo logo logo logo logo))
                              '("TeX" "LaTeX")))))
+  ;; Treat the LaTeX in the parameters of `#+BEGIN_DETAILS $x$' as a fragment. Org's preview,
+  ;; `org-fragtog' and `kitty-graphics' all look for fragments through `org-element-context'
+  (declare-function org-element--parse-objects "org-element")
+  (define-advice org-element-context (:around (fn &rest args) toy/block-parameters)
+    (let ((context (apply fn args))
+          (pos (point)))
+      (or (and (org-element-type-p context 'special-block)
+               (save-excursion
+                 (goto-char (org-element-post-affiliated context))
+                 (and (let ((case-fold-search t))
+                        (looking-at "[ \t]*#\\+begin_[^ \t\n]+[ \t]+"))
+                      (<= (match-end 0) pos (line-end-position))
+                      (org-element-map
+                          (org-element--parse-objects (match-end 0) (line-end-position) nil
+                                                      (org-element-restriction 'paragraph)
+                                                      context)
+                          'latex-fragment
+                        (lambda (frag)
+                          (and (<= (org-element-begin frag) pos)
+                               (< pos (org-element-end frag))
+                               frag))
+                        nil t))))
+          context)))
   (declare-function kitty-graphics--org-clear-latex-preview "kitty-graphics")
   ;; `kitty-graphics' draws a preview with overlays besides the one that org deletes
   (define-advice org-clear-latex-preview (:before (&optional beg end) toy/kitty-graphics)
