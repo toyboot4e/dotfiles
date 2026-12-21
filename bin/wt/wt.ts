@@ -14,7 +14,8 @@ import { basename, dirname, join, resolve } from "node:path";
 const USAGE = `usage:
   wt                    pick a worktree and cd to it
   wt <branch> [start]   cd to the branch's worktree or create one; a new branch starts from start, default the later of origin's HEAD and its local branch
-  wt -d|-D [target]     delete a worktree by branch, folder or path, or pick one; -D also force-deletes its branch
+  wt -d|-D [target]     delete a worktree by branch, folder or path, or pick one; -d lists wt.copy files that differ
+                        from main's and drops them on y, -D drops all changes and force-deletes the branch
   wt -s [-a]            list newer wt.copy files in main, then on y copy them into this worktree, or every worktree
   wt -u                 list this worktree's newer wt.copy files, then on y upload them to main and every other worktree`;
 
@@ -147,14 +148,11 @@ async function apply(copies: Copy[]) {
   }
 }
 
-async function confirm(main: string, from: string, copies: Copy[]): Promise<boolean> {
-  if (copies.length === 0) return false;
-  const short = (p: string) => p.replace(dirname(main) + "/", "");
-  for (const to of new Set(copies.map((c) => c.to))) {
-    console.error(`${short(from)} -> ${short(to)}`);
-    for (const c of copies) if (c.to === to) console.error(`  ${c.file}`);
-  }
-  process.stderr.write(`wt: copy ${copies.length} file${copies.length === 1 ? "" : "s"}? [y/N] `);
+const plural = (n: number) => `${n} file${n === 1 ? "" : "s"}`;
+const short = (main: string, p: string) => p.replace(dirname(main) + "/", "");
+
+async function ask(question: string): Promise<boolean> {
+  process.stderr.write(`wt: ${question} [y/N] `);
   let answer = "";
   for await (const line of console) {
     answer = line;
@@ -163,6 +161,15 @@ async function confirm(main: string, from: string, copies: Copy[]): Promise<bool
   if (/^y(es)?$/i.test(answer.trim())) return true;
   say("aborted");
   return false;
+}
+
+async function confirm(main: string, from: string, copies: Copy[]): Promise<boolean> {
+  if (copies.length === 0) return false;
+  for (const to of new Set(copies.map((c) => c.to))) {
+    console.error(`${short(main, from)} -> ${short(main, to)}`);
+    for (const c of copies) if (c.to === to) console.error(`  ${c.file}`);
+  }
+  return ask(`copy ${plural(copies.length)}?`);
 }
 
 async function transfer(main: string, from: string, targets: string[]) {
@@ -242,19 +249,22 @@ async function create(branch: string, start: string[], trees: Worktree[]): Promi
   return dir;
 }
 
-// Copies block `git worktree remove` as untracked files; only those identical to main's are safe to drop
+// Copies block `git worktree remove` as untracked files; those differing from main's are dropped only on y
 async function dropCopies(main: string, dir: string) {
   const copies = await copyable(await copyPatterns(main), dir);
-  for (const file of copies) {
-    const original = join(main, file);
-    if (!existsSync(original) || !readFileSync(original).equals(readFileSync(join(dir, file)))) {
-      throw new Fail(`${join(dir, file)} differs from main's (wt -u keeps it, wt -D drops it)`);
-    }
-  }
   const dirty = lines(await git(dir, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"))
     .map((l) => l.slice(3))
     .filter((f) => !copies.includes(f));
   if (dirty.length > 0) throw new Fail(`${dir} has changes (wt -D to delete anyway):\n${dirty.join("\n")}`);
+  const differing = copies.filter((file) => {
+    const original = join(main, file);
+    return !existsSync(original) || !readFileSync(original).equals(readFileSync(join(dir, file)));
+  });
+  if (differing.length > 0) {
+    console.error(`${short(main, dir)} differs from ${short(main, main)} (wt -u uploads)`);
+    for (const file of differing) console.error(`  ${file}${existsSync(join(main, file)) ? "" : " (not in main)"}`);
+    if (!(await ask(`drop ${plural(differing.length)}?`))) throw new Fail("");
+  }
   for (const file of copies) rmSync(join(dir, file));
 }
 

@@ -258,12 +258,29 @@ test("delete refuses a dirty worktree unless forced by path", () => {
   expect(sh(main, "git", "branch", "--list", "feat/a")).toBe("");
 });
 
-test("delete refuses a worktree whose copy was edited", () => {
+test("delete lists edited copies and keeps the worktree unless confirmed", () => {
   const dir = wt(main, "feat/a").out;
   write(join(dir, ".envrc"), "A=9\n");
-  const r = wt(main, "-d", "feat/a");
+  write(join(dir, "conf", "new.toml"), "n\n");
+  const r = wtIn("\n", main, "-d", "feat/a");
   expect(r.code).toBe(1);
-  expect(r.err).toContain("differs from main's");
+  expect(r.err).toContain("app-ws/feat-a differs from app (wt -u uploads)\n  .envrc\n  conf/new.toml (not in main)\n");
+  expect(r.err).toContain("drop 2 files? [y/N]");
+  expect(r.err).toContain("aborted");
+  expect(readFileSync(join(dir, ".envrc"), "utf8")).toBe("A=9\n");
+  const yes = wtIn("y\n", main, "-d", "feat/a");
+  expect(yes.code).toBe(0);
+  expect(existsSync(dir)).toBe(false);
+  expect(sh(main, "git", "branch", "--list", "feat/a")).toBe("");
+});
+
+test("delete refuses a dirty worktree before asking about edited copies", () => {
+  const dir = wt(main, "feat/a").out;
+  write(join(dir, ".envrc"), "A=9\n");
+  write(join(dir, "dirty"), "x");
+  const r = wtIn("y\n", main, "-d", "feat/a");
+  expect(r.code).toBe(1);
+  expect(r.err).not.toContain("[y/N]");
   expect(readFileSync(join(dir, ".envrc"), "utf8")).toBe("A=9\n");
 });
 
