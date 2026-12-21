@@ -29,6 +29,7 @@ in
           bitwarden
           tree-style-tab
           vimium
+          violentmonkey
         ];
         # Seeds storage.local only once per profile; Firefox migrates it into IndexedDB.
         # Vimium reads storage.sync, so restore ../../../../browser/firefox/vimium-options.json

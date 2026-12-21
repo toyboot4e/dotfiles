@@ -2,6 +2,8 @@
 // @name         GitHub: save comment and keep editing
 // @namespace    dotfiles
 // @version      0.3.0
+// @downloadURL  https://raw.githubusercontent.com/toyboot4e/dotfiles/main/browser/userscripts/github-save-keep-editing.user.js
+// @updateURL    https://raw.githubusercontent.com/toyboot4e/dotfiles/main/browser/userscripts/github-save-keep-editing.user.js
 // @description  Ctrl/Cmd+S saves the comment being edited, then reopens the editor at the same caret. Pins Cancel / Update comment to the bottom of the window.
 // @match        https://github.com/*
 // @run-at       document-idle
