@@ -14,8 +14,8 @@ import { basename, dirname, join, resolve } from "node:path";
 const USAGE = `usage:
   wt                    pick a worktree and cd to it
   wt <branch> [start]   cd to the branch's worktree or create one; a new branch starts from start, default the later of origin's HEAD and its local branch
-  wt -d|-D [target]     delete a worktree by branch, folder or path, or pick one; -d lists wt.copy files that differ
-                        from main's and drops them on y, -D drops all changes and force-deletes the branch
+  wt -d|-D [target]     delete a worktree by branch, folder or path, or pick one; -d lists changes and wt.copy files
+                        that differ from main's and drops them on y, -D drops them unasked and force-deletes the branch
   wt -s [-a]            list newer wt.copy files in main, then on y copy them into this worktree, or every worktree
   wt -u                 list this worktree's newer wt.copy files, then on y upload them to main and every other worktree`;
 
@@ -249,23 +249,28 @@ async function create(branch: string, start: string[], trees: Worktree[]): Promi
   return dir;
 }
 
-// Copies block `git worktree remove` as untracked files; those differing from main's are dropped only on y
-async function dropCopies(main: string, dir: string) {
+// Changes and copies differing from main's are listed and dropped only on y; copies block `git worktree remove`
+// as untracked files, so they are deleted here. Returns whether the remove must be forced past the changes
+async function dropChanges(main: string, dir: string): Promise<boolean> {
   const copies = await copyable(await copyPatterns(main), dir);
   const dirty = lines(await git(dir, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"))
-    .map((l) => l.slice(3))
-    .filter((f) => !copies.includes(f));
-  if (dirty.length > 0) throw new Fail(`${dir} has changes (wt -D to delete anyway):\n${dirty.join("\n")}`);
+    .filter((l) => !copies.includes(l.slice(3)));
   const differing = copies.filter((file) => {
     const original = join(main, file);
     return !existsSync(original) || !readFileSync(original).equals(readFileSync(join(dir, file)));
   });
-  if (differing.length > 0) {
-    console.error(`${short(main, dir)} differs from ${short(main, main)} (wt -u uploads)`);
-    for (const file of differing) console.error(`  ${file}${existsSync(join(main, file)) ? "" : " (not in main)"}`);
-    if (!(await ask(`drop ${plural(differing.length)}?`))) throw new Fail("");
+  if (dirty.length > 0) {
+    console.error(`${short(main, dir)} has changes`);
+    for (const line of dirty) console.error(`  ${line}`);
   }
+  if (differing.length > 0) {
+    console.error(`${short(main, dir)} has wt.copy files that differ from ${short(main, main)} (wt -u uploads)`);
+    for (const file of differing) console.error(`  ${file}${existsSync(join(main, file)) ? "" : " (not in main)"}`);
+  }
+  const n = dirty.length + differing.length;
+  if (n > 0 && !(await ask(`drop ${n} change${n === 1 ? "" : "s"} and delete the worktree?`))) throw new Fail("");
   for (const file of copies) rmSync(join(dir, file));
+  return dirty.length > 0;
 }
 
 // perf: rm of a worktree with node_modules and .venv takes tens of seconds, so the folder is renamed
@@ -280,7 +285,7 @@ async function unregister(main: string, tree: Worktree, force: boolean) {
     if (!(await run("git", "-C", main, "worktree", "remove", ...(force ? ["--force"] : []), tree.path))) throw new Fail("");
     return;
   }
-  // The folder is already gone, so --force only skips git's cleanliness check, which dropCopies ran unless -D
+  // The folder is already gone, so --force only skips git's cleanliness check, which dropChanges ran unless -D
   if (!(await run("git", "-C", main, "worktree", "remove", "--force", tree.path))) {
     renameSync(parked, tree.path);
     throw new Fail("");
@@ -305,11 +310,11 @@ async function remove(force: boolean, target: string | undefined, trees: Worktre
   }
 
   if (tree.locked) throw new Fail(`${tree.path} is locked (git worktree unlock it first)`);
-  if (!force) await dropCopies(main, tree.path);
+  const dirty = force || (await dropChanges(main, tree.path));
   const cwd = process.cwd();
   const inside = cwd === tree.path || cwd.startsWith(tree.path + "/");
   if (inside) process.chdir(main);
-  await unregister(main, tree, force);
+  await unregister(main, tree, dirty);
   say(`removed ${tree.path}`);
   if (tree.branch) {
     if (force) await run("git", "-C", main, "branch", "-D", tree.branch);
