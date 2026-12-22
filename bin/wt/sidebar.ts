@@ -355,12 +355,22 @@ const fifo = () => join(tmpdir(), `wt-sidebar-${process.pid}.fifo`);
 let shared = DEFAULT_WIDTH;
 const widthIn = (window: Window) => Math.min(shared, Math.floor(window.width / 2));
 
+/** The layout of each window without the sidebar, and with it: while that one stands, hiding brings the other back */
+const layouts = new Map<string, { before: string; shown: string }>();
+/** A layout also tells the active pane, which may have changed since. */
+const unfocused = (layout: string) => layout.replaceAll(',"a":true', "");
+
 async function addPane(window: Window, scene: ReturnType<typeof survey>) {
   const width = widthIn(window);
-  const made = await tmux(
+  const layout = ["display", "-p", "-t", window.id, "#{window_layout}"];
+  const out = await tmux(
+    ...[...layout, ";"],
     ...["split-window", "-dhf", "-l", `${width}`, "-P", "-F", "#{pane_id} #{pane_tty} #{pane_height}"],
-    ...["-t", window.id, "-c", "/", "bash", "-c", READ_KEYS, fifo()],
+    ...["-t", window.id, "-c", "/", "bash", "-c", READ_KEYS, fifo(), ";"],
+    ...layout,
   );
+  const [before, made, shown] = out.split("\n");
+  layouts.set(window.id, { before: unfocused(before), shown: unfocused(shown) });
   const [id, tty, height] = made.split(" ");
   // perf: before anything else, so that it does not show up empty
   paint(tty, draw(scene.projects, scene.others, { width, height: +height }, scene.currentOf(window)).text);
@@ -368,9 +378,13 @@ async function addPane(window: Window, scene: ReturnType<typeof survey>) {
 }
 
 async function removePane(pane: Pane) {
-  const next = without(await layoutOf(pane.window), pane.id);
-  await tmux("kill-pane", "-t", pane.id);
-  if (next) await tmux("select-layout", "-t", pane.window, JSON.stringify(next));
+  const now = await tmux("display", "-p", "-t", pane.window, "#{window_layout}");
+  const known = layouts.get(pane.window);
+  layouts.delete(pane.window);
+  const next = known?.shown === unfocused(now) ? known.before : JSON.stringify(without(JSON.parse(now), pane.id));
+  // In one go, so that programs are resized once
+  const restore = next === "null" ? [] : [";", "select-layout", "-t", pane.window, next];
+  await tmux("kill-pane", "-t", pane.id, ...restore);
 }
 
 /** Each window's width and panes at the last look, to tell a sidebar resized by hand from one tmux rescaled */
@@ -670,6 +684,7 @@ async function daemon() {
     stopping = true;
     wake();
   });
+  await tmux("set", "-g", "@wt_sidebar_version", version());
   await tmux("set", "-g", "@wt_sidebar_pid", `${process.pid}`, ";", "set", "-g", "@wt_pick_rows", rowsDir());
 
   while (!stopping) {
@@ -706,8 +721,17 @@ function alive(pid: string): boolean {
   }
 }
 
+/** Of the code, so that reloading the tmux configuration replaces a daemon that runs an older one */
+const version = () =>
+  Bun.hash(["sidebar.ts", "pick.ts", "wt.ts"].map((f) => readFileSync(join(import.meta.dir, f), "utf8")).join("")).toString(36);
+
 async function start() {
-  if (alive(await option("@wt_sidebar_pid"))) return;
+  if (alive(await option("@wt_sidebar_pid"))) {
+    if ((await option("@wt_sidebar_version")) === version()) return;
+    const on = await option("@wt_sidebar_on");
+    await stop();
+    await tmux("set", "-g", "@wt_sidebar_on", on);
+  }
   const poke = `wait-for -S ${CHANNEL}`;
   await tmux(
     ...HOOKS.flatMap((hook) => ["set-hook", "-g", hook, poke, ";"]),
@@ -724,7 +748,7 @@ async function stop() {
   const pid = await option("@wt_sidebar_pid");
   if (alive(pid)) process.kill(+pid, "SIGTERM");
   for (let i = 0; i < 60 && alive(pid); i++) await sleep(50);
-  const options = ["@wt_sidebar_pid", "@wt_sidebar_on", "@wt_pick_rows", "@resurrect-hook-post-save-layout"];
+  const options = ["@wt_sidebar_pid", "@wt_sidebar_version", "@wt_sidebar_on", "@wt_pick_rows", "@resurrect-hook-post-save-layout"];
   await tmux(
     ...options.flatMap((name) => ["set", "-gu", name, ";"]),
     ...HOOKS.flatMap((hook) => ["set-hook", "-gu", hook, ";"]),
