@@ -2,7 +2,7 @@
 // Picks a worktree among all the repositories, or a window outside them, and goes to its window or opens one.
 //   wt-pick                 in a pane
 //   wt-pick PANE CLIENT     in a popup: the client shows the window of each row behind it, and returns on cancel
-//   wt-pick --list [WINDOW] print the rows with the columns that take longer: changes and age
+//   wt-pick --list [WINDOW] print what takes longer too: changes, age and the unopened repositories
 // The current window comes first, then the rows whose agent waits or has finished. Repositories not open in tmux come
 // last.
 
@@ -10,8 +10,8 @@ import { $ } from "bun";
 import { statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { green, grey, lavender, mint, red } from "../../tool/tmux/palette";
-import { BOLD, fg, go, listWindows, owner, type Pane, Repos, RESET, type Row, rowsOf, tmux, truncate, type Window, windowOf } from "./sidebar";
-import { type Worktree, worktrees } from "./wt";
+import { BOLD, fg, go, listWindows, owner, type Pane, readWorktrees, reposOf, RESET, type Row, rowsOf, tmux, truncate, type Window, windowOf } from "./sidebar";
+import type { Worktree } from "./wt";
 
 /** Known a moment after the rest */
 export type Details = { added?: number; removed?: number; age?: string };
@@ -80,7 +80,7 @@ export function entries(repos: Worktree[][], windows: Window[], from?: string): 
 async function ghqRepos(): Promise<Worktree[][]> {
   const list = (await $`ghq list -p`.quiet().nothrow()).stdout.toString().split("\n").filter(Boolean);
   const mains = list.filter((dir) => statSync(join(dir, ".git"), { throwIfNoEntry: false })?.isDirectory());
-  return Promise.all(mains.map((dir) => worktrees(dir).catch(() => [])));
+  return mains.map(readWorktrees);
 }
 
 async function details(repos: Worktree[][], all: Entry[]) {
@@ -114,7 +114,8 @@ const pad = (s: string, width: number) => s + " ".repeat(Math.max(0, width - Bun
 /** A header line, then one per entry. Path, window and pane come first, for the preview and the choice. */
 export function format(all: Entry[]): string {
   const column = (cells: string[], max: number) => Math.min(max, Math.max(...cells.map((c) => Bun.stringWidth(c))));
-  const project = column(["PROJECT", ...all.map((e) => e.project)], 24);
+  // Fixed, as longer names may still come with the unopened repositories
+  const project = 24;
   const label = column(["WORKTREE", ...all.map((e) => e.label)], 64);
   const line = (cells: string[]) => cells.join("  ");
   const header = line([
@@ -144,12 +145,11 @@ const ACK = join(import.meta.dir, "../../tool/claude/hooks/tmux-agent.sh");
 
 if (import.meta.main) {
   const [pane = process.env.TMUX_PANE ?? "", client] = Bun.argv.slice(2);
-  const known = ghqRepos();
   const windows = [...(await listWindows()).values()];
-  const cache = new Repos();
-  const paths = new Set(windows.flatMap((w) => w.panes.filter((p) => !p.sidebar).map((p) => p.path)));
-  const opened = await Promise.all([...paths].map((path) => cache.of(path)));
-  const byMain = new Map([...opened, ...(await known)].filter((t) => t.length > 0).map((t) => [t[0].path, t]));
+  const opened = reposOf(windows.flatMap((w) => w.panes.filter((p) => !p.sidebar).map((p) => p.path))).values();
+  // perf: ghq takes longer than all the rest
+  const known = pane === "--list" ? await ghqRepos() : [];
+  const byMain = new Map([...known, ...opened].filter((t) => t.length > 0).map((t) => [t[0].path, t]));
   const repos = [...byMain.values()];
   const origin = pane === "--list" ? client : pane && (await windowOf(pane));
   const all = entries(repos, windows, origin);

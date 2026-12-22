@@ -9,11 +9,21 @@
 // Agent marks come from the pane option @agent, set by tool/claude/hooks/tmux-agent.sh.
 
 import { $ } from "bun";
-import { closeSync, constants, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  existsSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { darkGreen, green, grey, lavender, mint, pastelGreen, red } from "../../tool/tmux/palette";
-import { type Worktree, worktrees } from "./wt";
+import type { Worktree } from "./wt";
 
 const USAGE = `usage:
   wt-sidebar [toggle|on|off]
@@ -25,7 +35,6 @@ const MIN_WIDTH = 12;
 const MIN_WINDOW_WIDTH = 90;
 const TITLE = "wt-sidebar";
 const TICK_MS = 1000;
-const LIST_TTL_MS = 3000;
 
 const HOOKS = [
   "after-new-window",
@@ -393,34 +402,63 @@ async function repair(window: Window): Promise<boolean> {
   return true;
 }
 
-export class Repos {
-  #dirs = new Map<string, { dir: Promise<string | null>; at: number }>();
-  #trees = new Map<string, { trees: Promise<Worktree[]>; at: number }>();
+const read = (...path: string[]) => {
+  try {
+    return readFileSync(join(...path), "utf8").trim();
+  } catch {
+    return undefined;
+  }
+};
 
-  /** The same array for every path of a repository, while it is fresh. */
-  async of(path: string): Promise<Worktree[]> {
-    let known = this.#dirs.get(path);
-    if (!known || (Date.now() - known.at > LIST_TTL_MS && !(await known.dir))) {
-      known = { dir: commonDir(path), at: Date.now() };
-      this.#dirs.set(path, known);
+/** The main checkout of the repository holding the path, and its git directory. */
+function findRepo(path: string): { main: string; git: string } | undefined {
+  for (let dir = path; ; dir = dirname(dir)) {
+    const dotGit = join(dir, ".git");
+    if (existsSync(join(dotGit, "HEAD"))) return { main: dir, git: dotGit };
+    const link = read(dotGit)?.match(/^gitdir: (.+)/)?.[1];
+    if (link) {
+      const own = resolve(dir, link);
+      const common = read(own, "commondir");
+      // A submodule has a git directory elsewhere but is not a linked worktree
+      if (!common) return { main: dir, git: own };
+      const git = resolve(own, common);
+      return { main: dirname(git), git };
     }
-    const dir = await known.dir;
-    if (!dir) return [];
-    let list = this.#trees.get(dir);
-    if (!list || Date.now() - list.at > LIST_TTL_MS) {
-      list = { trees: worktrees(dir).catch(() => []), at: Date.now() };
-      this.#trees.set(dir, list);
-    }
-    return list.trees;
+    if (dir === dirname(dir)) return undefined;
   }
 }
 
-async function commonDir(path: string): Promise<string | null> {
-  const r = await $`git -C ${path} rev-parse --path-format=absolute --git-common-dir`.quiet().nothrow();
-  return r.exitCode === 0 ? r.stdout.toString().trim() : null;
+/** Like `git worktree list`. perf: reads git's files, as starting git for each repository took most of the time. */
+export function readWorktrees(path: string): Worktree[] {
+  const repo = findRepo(path);
+  if (!repo) return [];
+  const { main, git } = repo;
+  const branch = (dir: string) => read(dir, "HEAD")?.match(/^ref: refs\/heads\/(.+)/)?.[1] ?? "";
+  const names = existsSync(join(git, "worktrees")) ? readdirSync(join(git, "worktrees")) : [];
+  const linked = names.flatMap((name) => {
+    const dir = join(git, "worktrees", name);
+    const dotGit = read(dir, "gitdir");
+    if (!dotGit) return [];
+    return [{ path: dirname(resolve(dir, dotGit)), branch: branch(dir), locked: existsSync(join(dir, "locked")) }];
+  });
+  linked.sort((a, b) => (a.path < b.path ? -1 : 1));
+  return [{ path: main, branch: branch(git), locked: false }, ...linked];
 }
 
-const repos = new Repos();
+/** The worktrees of the repository holding each path. Paths of one repository share the array. */
+export function reposOf(paths: Iterable<string>): Map<string, Worktree[]> {
+  const byMain = new Map<string, Worktree[]>();
+  const byPath = new Map<string, Worktree[]>();
+  for (const path of paths) {
+    if (byPath.has(path)) continue;
+    const main = findRepo(path)?.main;
+    const trees = (main && byMain.get(main)) || readWorktrees(path);
+    if (main) byMain.set(main, trees);
+    byPath.set(path, trees);
+  }
+  return byPath;
+}
+
 const frames = new Map<string, string>();
 /** When each window was last on screen, to pick among several of one worktree */
 const seen = new Map<string, number>();
@@ -446,8 +484,7 @@ let focusNext: string | undefined;
 
 async function redraw(windows: Map<string, Window>) {
   const content = [...windows.values()].flatMap((w) => w.panes.filter((p) => !p.sidebar));
-  const treesAt = new Map<string, Worktree[]>();
-  await Promise.all([...new Set(content.map((p) => p.path))].map(async (p) => treesAt.set(p, await repos.of(p))));
+  const treesAt = reposOf(content.map((p) => p.path));
   const projects = [...new Set(treesAt.values())]
     .filter((trees) => trees.length > 0)
     .map((trees) => ({ name: basename(trees[0].path), rows: rowsOf(trees, content) }))

@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { entries, shortAge } from "./pick";
-import { type Cell, cleanSave, draw, fit, label, owner, proportion, type Pane, type Row, type Window, without } from "./sidebar";
+import { type Cell, cleanSave, draw, fit, label, owner, proportion, readWorktrees, type Pane, type Row, type Window, without } from "./sidebar";
 
 const pane = (I: string, x: number, w: number, y = 0, h = 20): Cell => ({ t: "p", x, y, w, h, I });
 const plain = (s: string) => Bun.stripANSI(s.replace(/\x1b\[\?\d+[hl]/g, "")).split("\r\n");
@@ -149,6 +149,17 @@ beforeAll(() => {
 afterAll(() => {
   Bun.spawnSync(["tmux", "kill-server"], { env });
   rmSync(root, { recursive: true, force: true });
+});
+
+test("readWorktrees agrees with git", async () => {
+  const { worktrees } = await import("./wt");
+  sh("git", "-C", "repo", "worktree", "add", "-q", "--detach", "../elsewhere");
+  sh("git", "-C", "repo", "worktree", "lock", "../elsewhere");
+  const expected = await worktrees(join(root, "repo"));
+  expect(expected).toHaveLength(4);
+  for (const dir of ["repo", "repo-ws/feat-a", "elsewhere"]) expect(readWorktrees(join(root, dir))).toEqual(expected);
+  expect(readWorktrees(root)).toEqual([]);
+  sh("git", "-C", "repo", "worktree", "remove", "-f", "-f", "../elsewhere");
 });
 
 test("the sidebar follows windows, repairs itself and leaves no trace", async () => {
