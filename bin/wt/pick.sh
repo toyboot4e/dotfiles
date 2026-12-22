@@ -25,7 +25,7 @@ choice=$(
     --color='light,fg+:-1,bg+:#dcefe6,gutter:-1,pointer:#469c76,prompt:#469c76,header:#888888' \
     --bind='ctrl-f:page-down,ctrl-b:page-up' \
     --bind="ctrl-l:execute-silent:w={2}; tmux switch-client -c '$client' -t \"\${w:-$origin}\"" \
-    --bind="load:unbind(load)+bg-transform('$here/pick.ts' --refresh '$origin' '$rows')" <"$rows"
+    --bind="load:unbind(load)+bg-transform('$here/pick.ts' --refresh '$origin' '$rows')+bg-transform('$here/pick.ts' --prs '$origin' '$rows')" <"$rows"
 )
 path=${choice%%"$tab"*}
 window=${choice#*"$tab"}

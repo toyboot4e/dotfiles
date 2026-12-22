@@ -720,7 +720,7 @@ function alive(pid: string): boolean {
 
 /** Of the code, so that reloading the tmux configuration replaces a daemon that runs an older one */
 const version = () =>
-  Bun.hash(["sidebar.ts", "pick.ts", "wt.ts", "../../tool/tmux/palette.ts"].map((f) => readFileSync(join(import.meta.dir, f), "utf8")).join("")).toString(36);
+  Bun.hash(["sidebar.ts", "pick.ts", "prs.ts", "wt.ts", "../../tool/tmux/palette.ts"].map((f) => readFileSync(join(import.meta.dir, f), "utf8")).join("")).toString(36);
 
 async function start() {
   if (alive(await option("@wt_sidebar_pid"))) {

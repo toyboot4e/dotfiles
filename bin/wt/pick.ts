@@ -1,16 +1,17 @@
 #!/usr/bin/env bun
 // The rows of the worktree picker (pick.sh): the worktrees of all the repositories, and the windows outside them.
 //   pick.ts WINDOW                  print them for a picker opened from the window
+//   pick.ts --prs WINDOW FILE       the same for pull requests, which take seconds
 //   pick.ts --refresh WINDOW FILE   look up what takes longer (changes, age, unopened repositories) for this and later
 //                                   runs, and print the fzf action to update a picker showing the file if it differs
 // The current window comes first, then the rows whose agent waits or has finished. Repositories not open in tmux come
 // last.
 
 import { $ } from "bun";
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { green, grey, lavender, mint, red } from "../../tool/tmux/palette";
+import { green, grey, lavender, mint, red, yellow } from "../../tool/tmux/palette";
 import {
   BOLD,
   fg,
@@ -26,10 +27,11 @@ import {
   truncate,
   type Window,
 } from "./sidebar";
+import { fetchPrs, type Pr } from "./prs";
 import type { Worktree } from "./wt";
 
 /** Known a moment after the rest */
-export type Details = { added?: number; removed?: number; age?: string };
+export type Details = { added?: number; removed?: number; age?: string; pr?: Pr };
 export type Entry = Row & { project: string; branch: string; pane?: string; open: boolean; current: boolean } & Details;
 
 const STATES: Record<string, { rank: number; text: string; color: string }> = {
@@ -128,6 +130,16 @@ const SELECTED = "#dcefe6";
 
 const pad = (s: string, width: number) => s + " ".repeat(Math.max(0, width - Bun.stringWidth(s)));
 
+const CI_MARKS = { pass: fg(green) + "✓", fail: fg(red) + "✗", pending: fg(yellow) + "●" };
+
+function drawPr(pr?: Pr): string {
+  if (!pr) return "";
+  const number = fg(grey) + `#${pr.number}` + RESET;
+  if (pr.state === "MERGED") return `${number} ${fg(lavender)}merged${RESET}`;
+  if (pr.state === "CLOSED") return `${number} ${fg(grey)}closed${RESET}`;
+  return [number, pr.ci && CI_MARKS[pr.ci] + RESET, pr.draft && `${fg(grey)}draft${RESET}`].filter(Boolean).join(" ");
+}
+
 /** A header line, then one per entry. Path, window and pane come first, for the preview and the choice. */
 export function format(all: Entry[]): string {
   const column = (cells: string[], max: number) => Math.min(max, Math.max(...cells.map((c) => Bun.stringWidth(c))));
@@ -137,7 +149,7 @@ export function format(all: Entry[]): string {
   const line = (cells: string[]) => cells.join("  ");
   const header = line([
     ...[pad("STATUS", 9), pad("PROJECT", project), pad("WORKTREE", label)],
-    ...[pad("CHANGES", 11), "AGE"],
+    ...[pad("PR", 14), pad("CHANGES", 11), "AGE"],
   ]);
   const rows = all.map((e) => {
     const s = state(e);
@@ -147,6 +159,7 @@ export function format(all: Entry[]): string {
       s ? fg(s.color) + BOLD + pad(s.text, 9) + RESET : fg(green) + pad(e.current ? "  here" : "", 9) + RESET,
       fg(grey) + pad(truncate(e.project, project), project) + RESET,
       s ? fg(s.color) + BOLD + name + RESET : e.window ? BOLD + name + RESET : fg(grey) + name + RESET,
+      pad(drawPr(e.pr), 14),
       pad(changes.filter(Boolean).join(" "), 11),
       fg(grey) + (e.age ?? "") + RESET,
     ]);
@@ -169,18 +182,38 @@ export function picture(rows: string): string {
   return `\x1b[?1049h\x1b[?25l\x1b[?7l${placed.join("")}\x1b[?7h`;
 }
 
-/** What --refresh found the last time. */
-type Cache = { repos: string[]; details: Record<string, Details> };
+/** What --refresh and --prs found the last time, the latter by the path of the worktree. */
+type Cache = { repos: string[]; details: Record<string, Details>; prs: Record<string, Pr> };
 
-const CACHE = join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "wt-pick.json");
+const cacheFile = (name: string) => join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), name);
+const DETAILS = cacheFile("wt-pick.json");
+const PRS = cacheFile("wt-prs.json");
+const PRS_TTL_MS = 30_000;
 
-export function readCache(): Cache {
+function load<T>(file: string, otherwise: T): T {
   try {
-    return JSON.parse(readFileSync(CACHE, "utf8"));
+    return JSON.parse(readFileSync(file, "utf8"));
   } catch {
-    return { repos: [], details: {} };
+    return otherwise;
   }
 }
+
+/** In one go, as the daemon may be reading. */
+function save(file: string, value: unknown) {
+  mkdirSync(dirname(file), { recursive: true });
+  const part = `${file}.${process.pid}`;
+  writeFileSync(part, JSON.stringify(value));
+  renameSync(part, file);
+}
+
+export const readCache = (): Cache => ({
+  ...load<Omit<Cache, "prs">>(DETAILS, { repos: [], details: {} }),
+  prs: load(PRS, {}),
+});
+
+/** The worktree may have changed branches since. */
+const withPr = (e: Entry, prs: Cache["prs"]): Entry =>
+  prs[e.path]?.branch === e.branch ? { ...e, pr: prs[e.path] } : e;
 
 function collect(windows: Window[], unopened: string[], from: string) {
   const opened = reposOf(windows.flatMap((w) => w.panes.filter((p) => !p.sidebar).map((p) => p.path))).values();
@@ -191,27 +224,64 @@ function collect(windows: Window[], unopened: string[], from: string) {
 
 export function rowsFor(windows: Window[], from: string, cache: Cache): string {
   const { all } = collect(windows, cache.repos, from);
-  return format(all.map((e) => ({ ...e, ...cache.details[e.path] })));
+  return format(all.map((e) => withPr({ ...e, ...cache.details[e.path] }, cache.prs)));
+}
+
+/** Among several windows of a worktree, keep to the ones shown. */
+function keepWindows(shown: string) {
+  for (const line of shown.split("\n")) seen.set(line.split("\t")[1], 1);
+}
+
+function replaceRows(file: string, rows: string) {
+  writeFileSync(`${file}.new`, rows);
+  console.log(`reload-sync(cat '${file}.new')`);
 }
 
 async function refresh(from: string, file: string) {
   const shown = readFileSync(file, "utf8");
-  // Among several windows of a worktree, keep to the ones shown
-  for (const line of shown.split("\n")) seen.set(line.split("\t")[1], 1);
+  keepWindows(shown);
   const [windows, unopened] = await Promise.all([listWindows(), ghqRepos()]);
   const { repos, all } = collect([...windows.values()], unopened, from);
   await details(repos, all);
   const found = all.map(({ path, added, removed, age }) => [path, { added, removed, age }]);
-  mkdirSync(dirname(CACHE), { recursive: true });
-  writeFileSync(CACHE, JSON.stringify({ repos: unopened, details: Object.fromEntries(found) } satisfies Cache));
-  const rows = format(all);
-  if (rows === shown) return;
-  writeFileSync(`${file}.new`, rows);
-  console.log(`reload-sync(cat '${file}.new')`);
+  save(DETAILS, { repos: unopened, details: Object.fromEntries(found) });
+  const { prs } = readCache();
+  const rows = format(all.map((e) => withPr(e, prs)));
+  if (rows !== shown) replaceRows(file, rows);
+}
+
+async function savePrs() {
+  const { repos } = collect([...(await listWindows()).values()], await ghqRepos(), "");
+  const asked = repos.map((trees) => ({
+    path: trees[0].path,
+    // The main checkout is mostly on a branch without a pull request
+    trees: trees.filter((t, i) => t.branch && (i > 0 || !["main", "master"].includes(t.branch))),
+  }));
+  const found = await fetchPrs(asked.map(({ path, trees }) => ({ path, branches: trees.map((t) => t.branch) })));
+  const prs = asked.flatMap(({ trees }, i) => trees.map((t) => [t.path, found[i].get(t.branch)] as const));
+  save(PRS, Object.fromEntries(prs.filter(([, pr]) => pr)));
+}
+
+async function refreshPrs(from: string, file: string) {
+  const age = Date.now() - (statSync(PRS, { throwIfNoEntry: false })?.mtimeMs ?? 0);
+  if (age < PRS_TTL_MS) return;
+  keepWindows(readFileSync(file, "utf8"));
+  const before = JSON.stringify(readCache().prs);
+  // On its own, so that it finishes even if the picker is closed first
+  const fetching = Bun.spawn([process.execPath, import.meta.path, "--save-prs"], {
+    stdio: ["ignore", "ignore", "ignore"],
+    detached: true,
+  });
+  await fetching.exited;
+  const cache = readCache();
+  if (JSON.stringify(cache.prs) !== before)
+    replaceRows(file, rowsFor([...(await listWindows()).values()], from, cache));
 }
 
 if (import.meta.main) {
   const [first, ...rest] = Bun.argv.slice(2);
   if (first === "--refresh") await refresh(rest[0], rest[1]);
+  else if (first === "--prs") await refreshPrs(rest[0], rest[1]);
+  else if (first === "--save-prs") await savePrs();
   else process.stdout.write(rowsFor([...(await listWindows()).values()], first, readCache()));
 }

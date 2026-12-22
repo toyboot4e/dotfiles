@@ -24,6 +24,7 @@ Plugins are installed by home-manager (=nix/home-manager/programs/fish=). It gen
 | ~S-Tab~ | Complete with fzf                                                       | fzf                 |
 
 ~wt <branch> [base]~ creates a worktree at =<repo>-ws/<branch>= beside the main checkout and moves into it.
+~wt -m~ lists the worktrees whose pull request is merged, ~wt -m -d~ picks which to delete and ~wt -m -a~ deletes them all.
 
 ~wt-sidebar~ (=C-] t= in tmux) toggles a sidebar of the projects open in tmux, with Claude Code's marks and all the
 worktrees of the current one. A click goes to a row's window, or opens one. When focused: =j= =k= for rows, =C-f= =C-b=
