@@ -26,7 +26,8 @@ Plugins are installed by home-manager (=nix/home-manager/programs/fish=). It gen
 ~wt <branch> [base]~ creates a worktree at =<repo>-ws/<branch>= beside the main checkout and moves into it.
 
 ~wt-sidebar~ (=C-] t= in tmux) toggles a sidebar of the projects open in tmux, with Claude Code's marks and all the
-worktrees of the current one. A click goes to a row's window, or opens one. When focused: =j= =k= for rows, =h= =l= for projects, =Enter= to go and =q= to leave. =C-] g= picks among all of them and the
+worktrees of the current one. A click goes to a row's window, or opens one. When focused: =j= =k= for rows, =C-f= =C-b=
+=C-d= =C-u= for pages, =h= =l= for projects, =Enter= to go and =q= to leave. =C-] g= picks among all of them and the
 repositories of ghq.
 
 ** Path

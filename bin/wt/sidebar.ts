@@ -546,6 +546,7 @@ function redraw(windows: Map<string, Window>) {
 async function press(pane: string, key: string) {
   const targets = (targetsOf.get(pane) ?? []).filter((t) => t !== null);
   const at = targets.findIndex((t) => keyOf(t) === selected.get(pane));
+  const page = targetsOf.get(pane)?.length ?? 0;
   const move = (to: number) => {
     const target = targets[Math.min(Math.max(to, 0), targets.length - 1)];
     if (target) selected.set(pane, keyOf(target)!);
@@ -558,10 +559,15 @@ async function press(pane: string, key: string) {
     const last = inside.toSorted((a, b) => (seen.get(b.window ?? "") ?? 0) - (seen.get(a.window ?? "") ?? 0))[0];
     if (last) move(targets.indexOf(last));
   };
+  // C-f, C-b, C-d and C-u arrive as control characters
   if (key === "j") move(at + 1);
   else if (key === "k") move(at - 1);
   else if (key === "h") jump(-1);
   else if (key === "l") jump(1);
+  else if (key === "\x06") move(at + page);
+  else if (key === "\x02") move(at - page);
+  else if (key === "\x04") move(at + Math.ceil(page / 2));
+  else if (key === "\x15") move(at - Math.ceil(page / 2));
   else if (key === "g") move(0);
   else if (key === "G") move(targets.length - 1);
   else if (key === "q") await leave(pane);

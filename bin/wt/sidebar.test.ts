@@ -197,6 +197,12 @@ test("the sidebar follows windows, repairs itself and leaves no trace", async ()
   await until("the selection after j", () => /▌ feat-/.test(screen("one")));
   tmux("send-keys", "-t", bar("one")!.id, "Up");
   await until("the selection after an arrow", () => /▌repo/.test(screen("one")));
+  for (const [down, up] of [["C-f", "C-b"], ["C-d", "C-u"]]) {
+    tmux("send-keys", "-t", bar("one")!.id, down);
+    await until(`the selection after ${down}`, () => !/▌repo/.test(screen("one")) && /▌/.test(screen("one")));
+    tmux("send-keys", "-t", bar("one")!.id, up);
+    await until(`the selection after ${up}`, () => /▌repo/.test(screen("one")));
+  }
   tmux("send-keys", "-t", bar("one")!.id, "l");
   await until("the selection in the next project", () => /▌ three/.test(screen("one")));
   tmux("send-keys", "-t", bar("one")!.id, "Left");
