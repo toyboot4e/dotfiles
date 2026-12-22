@@ -115,7 +115,7 @@ const pad = (s: string, width: number) => s + " ".repeat(Math.max(0, width - Bun
 export function format(all: Entry[]): string {
   const column = (cells: string[], max: number) => Math.min(max, Math.max(...cells.map((c) => Bun.stringWidth(c))));
   const project = column(["PROJECT", ...all.map((e) => e.project)], 24);
-  const label = column(["WORKTREE", ...all.map((e) => e.label)], 48);
+  const label = column(["WORKTREE", ...all.map((e) => e.label)], 64);
   const line = (cells: string[]) => cells.join("  ");
   const header = line([
     ...[pad("STATUS", 9), pad("PROJECT", project), pad("WORKTREE", label)],
