@@ -291,7 +291,9 @@
               tab-line-exclude t
               window-size-fixed 'width)
   (setq-local show-trailing-whitespace nil
-              global-hl-line-mode nil)
+              global-hl-line-mode nil
+              ;; Font lock would take away the faces of the rows
+              font-lock-unfontify-region-function #'ignore)
   (display-line-numbers-mode -1))
 
 (with-eval-after-load 'evil
