@@ -4,19 +4,11 @@
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { darkGreen, green, grey, lavender, mint, pastelGreen, red, yellow } from "./palette";
 
 const bin = "~/dotfiles/tool/tmux/bin";
 const fzfWindow = "~/.config/tmux/plugins/tmux-fzf/scripts/window.sh";
 const here = '-c "#{pane_current_path}"';
-
-const red = "#d9534f";
-const mint = "#1fb5a8";
-const lavender = "#9b86d9";
-const grey = "#888888";
-const green = "#469c76";
-const pastelGreen = "#9fd8bc";
-const darkGreen = "#1e4a36";
-const yellow = "#ccaa00";
 
 // Claude Code agents set the pane option @agent (tool/claude/hooks/tmux-agent.sh)
 const busy = anyPane("busy");
