@@ -10,12 +10,15 @@ import { $ } from "bun";
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { fetchPrs } from "./prs";
 
 const USAGE = `usage:
   wt                    pick a worktree and cd to it
   wt <branch> [start]   cd to the branch's worktree or create one; a new branch starts from start, default the later of origin's HEAD and its local branch
   wt -d|-D [target]     delete a worktree by branch, folder or path, or pick one; -d lists changes and wt.copy files
                         that differ from main's and drops them on y, -D drops them unasked and force-deletes the branch
+  wt -m [-d|-a]         list the worktrees whose pull request is merged; -d picks which to delete, -a deletes them all on y;
+                        ones with changes, unmerged commits or an open tmux pane are only listed
   wt -s [-a]            list newer wt.copy files in main, then on y copy them into this worktree, or every worktree
   wt -u                 list this worktree's newer wt.copy files, then on y upload them to main and every other worktree`;
 
@@ -249,9 +252,7 @@ async function create(branch: string, start: string[], trees: Worktree[]): Promi
   return dir;
 }
 
-// Changes and copies differing from main's are listed and dropped only on y; copies block `git worktree remove`
-// as untracked files, so they are deleted here. Returns whether the remove must be forced past the changes
-async function dropChanges(main: string, dir: string): Promise<boolean> {
+async function inspect(main: string, dir: string) {
   const copies = await copyable(await copyPatterns(main), dir);
   const dirty = lines(await git(dir, "status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none"))
     .filter((l) => !copies.includes(l.slice(3)));
@@ -259,6 +260,13 @@ async function dropChanges(main: string, dir: string): Promise<boolean> {
     const original = join(main, file);
     return !existsSync(original) || !readFileSync(original).equals(readFileSync(join(dir, file)));
   });
+  return { copies, dirty, differing };
+}
+
+// Changes and copies differing from main's are listed and dropped only on y; copies block `git worktree remove`
+// as untracked files, so they are deleted here. Returns whether the remove must be forced past the changes
+async function dropChanges(main: string, dir: string): Promise<boolean> {
+  const { copies, dirty, differing } = await inspect(main, dir);
   if (dirty.length > 0) {
     console.error(`${short(main, dir)} has changes`);
     for (const line of dirty) console.error(`  ${line}`);
@@ -324,6 +332,80 @@ async function remove(force: boolean, target: string | undefined, trees: Worktre
   return inside ? main : undefined;
 }
 
+type Merged = { tree: Worktree; pr: number; blockers: string[] };
+
+/** The linked worktrees whose pull request is merged, and what speaks against deleting each unasked. */
+async function merged(main: string, linked: Worktree[]): Promise<Merged[]> {
+  const [prs] = await fetchPrs([{ path: main, branches: linked.map((t) => t.branch).filter(Boolean) }]).catch((e) => {
+    throw new Fail(e.message);
+  });
+  const panes = lines((await $`tmux list-panes -a -F ${"#{pane_current_path}"}`.quiet().nothrow()).stdout.toString());
+  const found = linked.map(async (tree) => {
+    const pr = prs.get(tree.branch);
+    if (pr?.state !== "MERGED") return [];
+    const { dirty, differing } = await inspect(main, tree.path);
+    const n = dirty.length + differing.length;
+    const head = (await git(tree.path, "rev-parse", "HEAD")).trim();
+    const pushed = head === pr.head || (await gitOk(main, "merge-base", "--is-ancestor", head, pr.head));
+    const blockers = [
+      n > 0 && `${n} change${n === 1 ? "" : "s"}`,
+      !pushed && "commits not in the pull request",
+      panes.some((p) => p === tree.path || p.startsWith(`${tree.path}/`)) && "open in tmux",
+      tree.locked && "locked",
+    ].filter((b) => b !== false);
+    return [{ tree, pr: pr.number, blockers }];
+  });
+  return (await Promise.all(found)).flat();
+}
+
+async function pickMerged(main: string, all: Merged[]): Promise<Merged[]> {
+  const fzf = Bun.spawn(
+    [
+      ...["fzf", "--multi", "--layout=reverse", "--delimiter=\t", "--with-nth=2..", "--prompt=delete> "],
+      ...["--bind=load:select-all", "--header=Tab: keep or delete  Enter: delete the marked ones"],
+      ...["--preview", "git -C {1} log --oneline --color=always -15"],
+    ],
+    { stdin: "pipe", stdout: "pipe", stderr: "inherit" },
+  );
+  fzf.stdin.write(all.map((m) => `${m.tree.path}\t${short(main, m.tree.path)}\t#${m.pr}\n`).join(""));
+  fzf.stdin.end();
+  const picked = new Set(lines(await new Response(fzf.stdout).text()).map((l) => l.split("\t")[0]));
+  return all.filter((m) => picked.has(m.tree.path));
+}
+
+async function cleanUp(mode: string | undefined, trees: Worktree[]): Promise<string | undefined> {
+  if (mode !== undefined && mode !== "-d" && mode !== "-a") throw new Fail(`unknown option ${mode}\n${USAGE}`);
+  const main = trees[0].path;
+  const all = await merged(main, trees.slice(1));
+  if (all.length === 0) {
+    say("no worktree has a merged pull request");
+    return;
+  }
+  const ready = all.filter((m) => m.blockers.length === 0);
+  const width = Math.max(...all.map((m) => short(main, m.tree.path).length));
+  for (const m of [...ready, ...all.filter((m) => m.blockers.length > 0)]) {
+    const why = m.blockers.length > 0 ? `  kept: ${m.blockers.join(", ")}` : "";
+    console.error(`${short(main, m.tree.path).padEnd(width)}  #${m.pr}${why}`);
+  }
+  if (mode === undefined) return;
+  if (ready.length === 0) throw new Fail("none can be deleted safely (wt -d deletes one)");
+  if (mode === "-a" && !(await ask(`delete ${ready.length} worktree${ready.length === 1 ? "" : "s"} and branches?`)))
+    throw new Fail("");
+  const chosen = mode === "-a" ? ready : await pickMerged(main, ready);
+  const cwd = process.cwd();
+  const inside = chosen.some(({ tree }) => cwd === tree.path || cwd.startsWith(`${tree.path}/`));
+  if (inside) process.chdir(main);
+  for (const { tree } of chosen) {
+    // They equal main's
+    for (const file of (await inspect(main, tree.path)).copies) rmSync(join(tree.path, file));
+    await unregister(main, tree, false);
+    // Not -d: git does not see a squashed branch as merged
+    await git(main, "branch", "-D", tree.branch);
+    say(`removed ${tree.path} and its branch`);
+  }
+  return inside ? main : undefined;
+}
+
 async function wt(argv: string[]): Promise<string | undefined> {
   const [cmd, ...rest] = argv;
   if (cmd === "-h" || cmd === "--help") {
@@ -344,6 +426,8 @@ async function wt(argv: string[]): Promise<string | undefined> {
     case "-d":
     case "-D":
       return remove(cmd === "-D", rest[0], trees);
+    case "-m":
+      return cleanUp(rest[0], trees);
     case "-s":
       await transfer(main, main, (rest[0] === "-a" ? linked : [await current(trees)]).map((t) => t.path));
       return;

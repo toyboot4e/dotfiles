@@ -360,3 +360,47 @@ test("wt.copy patterns are added once to the exclude file every worktree shares"
   for (const p of [".envrc", "Justfile", "conf/*.toml", "notes.md"]) expect(exclude.split("\n").filter((l) => l === p)).toHaveLength(1);
   expect(readdirSync(join(main, ".git", "worktrees", "feat-a")).includes("info")).toBe(false);
 });
+
+/** Answers for the branches in the order of their paths, which is how wt asks. */
+function fakeGh(nodes: (object | null)[]) {
+  const r0 = Object.fromEntries(nodes.map((n, i) => [`b${i}`, { nodes: n ? [n] : [] }]));
+  writeFileSync(join(root, "bin", "gh"), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify({ data: { r0 } })}\nEOF\n`);
+  chmodSync(join(root, "bin", "gh"), 0o755);
+  writeFileSync(join(root, "bin", "tmux"), "#!/bin/sh\nexit 1\n");
+  chmodSync(join(root, "bin", "tmux"), 0o755);
+}
+const pr = (branch: string, state: string, headRefOid: string) => ({
+  number: 7,
+  state,
+  isDraft: false,
+  headRefName: branch,
+  headRefOid,
+  commits: { nodes: [] },
+});
+
+test("-m lists merged worktrees and -m -a deletes the safe ones with their branches", () => {
+  for (const b of ["m1", "m2-dirty", "m3-ahead", "open"]) {
+    expect(wt(main, b).code).toBe(0);
+    sh(`${main}-ws/${b}`, "git", "commit", "-q", "--allow-empty", "-m", b);
+  }
+  const head = (b: string) => sh(main, "git", "rev-parse", b);
+  const heads = ["m1", "m2-dirty", "m3-ahead", "open"].map(head);
+  sh(`${main}-ws/m3-ahead`, "git", "commit", "-q", "--allow-empty", "-m", "later");
+  write(`${main}-ws/m2-dirty/new`, "x");
+  sh(main, "git", "config", "remote.origin.url", "git@github.com:o/r.git");
+  fakeGh([pr("m1", "MERGED", heads[0]), pr("m2-dirty", "MERGED", heads[1]), pr("m3-ahead", "MERGED", heads[2]), pr("open", "OPEN", heads[3])]);
+
+  const listed = wt(main, "-m");
+  expect(listed.code).toBe(0);
+  expect(listed.err).toMatch(/m1 +#7\n/);
+  expect(listed.err).toMatch(/m2-dirty +#7 +kept: 1 change\n/);
+  expect(listed.err).toMatch(/m3-ahead +#7 +kept: commits not in the pull request\n/);
+  expect(listed.err).not.toContain("open");
+  expect(existsSync(`${main}-ws/m1`)).toBe(true);
+
+  expect(wtIn("n\n", main, "-m", "-a").code).toBe(1);
+  expect(existsSync(`${main}-ws/m1`)).toBe(true);
+  expect(wtIn("y\n", main, "-m", "-a").code).toBe(0);
+  expect(readdirSync(`${main}-ws`).filter((d) => d !== ".trash").sort()).toEqual(["m2-dirty", "m3-ahead", "open"]);
+  expect(sh(main, "git", "branch", "--list", "m1")).toBe("");
+});
