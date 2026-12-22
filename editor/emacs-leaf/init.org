@@ -2062,11 +2062,15 @@ Text in place of an image moves the lines below it."
 
 ** Worktrees
 
-The sidebar and the dashboard of git worktrees, as those of tmux ([[../../bin/wt]]), with a tab for each worktree: [[./wt.el]].
+The sidebar and the dashboard of git worktrees, as those of tmux ([[../../bin/wt]]), with a tab for each worktree: [[./packages/wt.el/wt.el][wt]].
 
 #+BEGIN_SRC elisp
-(dolist (command '(wt-sidebar wt-sidebar-focus wt-dashboard wt-claude))
-  (autoload command (expand-file-name "wt.el" user-emacs-directory) nil t))
+(leaf wt
+  :ensure nil
+  :commands (wt-sidebar wt-sidebar-focus wt-dashboard wt-claude)
+  :config
+  (setopt wt-save-command
+          (list (expand-file-name "../../bin/wt/pick.ts" (file-truename user-emacs-directory)) "--save")))
 #+END_SRC
 
 ** neotree

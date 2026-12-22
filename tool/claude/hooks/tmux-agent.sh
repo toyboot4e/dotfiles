@@ -23,7 +23,7 @@ if [ "$1" = ack ]; then
   exit 0
 fi
 
-# Claude in a terminal of Emacs (editor/emacs-leaf/wt.el)
+# Claude in a terminal of Emacs (editor/emacs-leaf/packages/wt.el)
 if [ -n "$WT_AGENT_FILE" ]; then
   cat >/dev/null
   case $1 in
