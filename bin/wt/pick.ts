@@ -1,16 +1,31 @@
 #!/usr/bin/env bun
-// Picks a worktree among all the repositories, or a window outside them, and goes to its window or opens one.
-//   wt-pick                 in a pane
-//   wt-pick PANE CLIENT     in a popup: the client shows the window of each row behind it, and returns on cancel
-//   wt-pick --list [WINDOW] print what takes longer too: changes, age and the unopened repositories
+// The rows of the worktree picker (pick.sh): the worktrees of all the repositories, and the windows outside them.
+//   pick.ts WINDOW                  print them for a picker opened from the window
+//   pick.ts --refresh WINDOW FILE   look up what takes longer (changes, age, unopened repositories) for this and later
+//                                   runs, and print the fzf action to update a picker showing the file if it differs
 // The current window comes first, then the rows whose agent waits or has finished. Repositories not open in tmux come
 // last.
 
 import { $ } from "bun";
-import { statSync } from "node:fs";
-import { basename, join } from "node:path";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
 import { green, grey, lavender, mint, red } from "../../tool/tmux/palette";
-import { BOLD, fg, go, listWindows, owner, type Pane, readWorktrees, reposOf, RESET, type Row, rowsOf, tmux, truncate, type Window, windowOf } from "./sidebar";
+import {
+  BOLD,
+  fg,
+  listWindows,
+  owner,
+  type Pane,
+  readWorktrees,
+  reposOf,
+  RESET,
+  type Row,
+  rowsOf,
+  seen,
+  truncate,
+  type Window,
+} from "./sidebar";
 import type { Worktree } from "./wt";
 
 /** Known a moment after the rest */
@@ -77,10 +92,9 @@ export function entries(repos: Worktree[][], windows: Window[], from?: string): 
 }
 
 /** Every repository known to ghq. It also lists the linked worktrees, whose .git is a file. */
-async function ghqRepos(): Promise<Worktree[][]> {
+async function ghqRepos(): Promise<string[]> {
   const list = (await $`ghq list -p`.quiet().nothrow()).stdout.toString().split("\n").filter(Boolean);
-  const mains = list.filter((dir) => statSync(join(dir, ".git"), { throwIfNoEntry: false })?.isDirectory());
-  return mains.map(readWorktrees);
+  return list.filter((dir) => statSync(join(dir, ".git"), { throwIfNoEntry: false })?.isDirectory());
 }
 
 async function details(repos: Worktree[][], all: Entry[]) {
@@ -108,6 +122,9 @@ export function shortAge(relative: string): string {
   const [, n, unit] = /^(\d+) (second|minute|hour|day|week|month|year)/.exec(relative) ?? [];
   return n ? n + { second: "s", minute: "m", hour: "h", day: "d", week: "w", month: "mo", year: "y" }[unit]! : "";
 }
+
+/** The background of the selected row, as in pick.sh */
+const SELECTED = "#dcefe6";
 
 const pad = (s: string, width: number) => s + " ".repeat(Math.max(0, width - Bun.stringWidth(s)));
 
@@ -138,53 +155,63 @@ export function format(all: Entry[]): string {
   return [`\t\t\t${header}`, ...rows].join("\n");
 }
 
-/** Without the trailing blank lines, for `follow` */
-const SCREEN = `[ -n {3} ] && tmux capture-pane -ep -t {3} | sed -e :a -e '/^[[:space:]]*$/{$d;N;ba' -e '}'`;
+/** What fzf is about to draw (see pick.sh), for the moment it takes to start. */
+export function picture(rows: string): string {
+  const [header, ...lines] = rows.split("\n", 100).map((line) => line.split("\t")[3]);
+  const color = (code: number, hex: string) =>
+    `\x1b[${code};2;${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(";")}m`;
+  const highlight = color(48, SELECTED);
+  const shown = [`${fg(grey)}  ${header}`, ...lines.map((line, i) =>
+    i === 0 ? `${highlight}${fg(green)}▌ ${RESET}${highlight}${line.replaceAll(RESET, RESET + highlight)}` : `  ${line}`,
+  )];
+  // From the bottom up: the lines below the edge land on the last one, where the right one then replaces them
+  const placed = shown.map((line, i) => `\x1b[${i + 2};1H${line}\x1b[K${RESET}`).reverse();
+  return `\x1b[?1049h\x1b[?25l\x1b[?7l${placed.join("")}\x1b[?7h`;
+}
 
-const ACK = join(import.meta.dir, "../../tool/claude/hooks/tmux-agent.sh");
+/** What --refresh found the last time. */
+type Cache = { repos: string[]; details: Record<string, Details> };
+
+const CACHE = join(process.env.XDG_CACHE_HOME ?? join(homedir(), ".cache"), "wt-pick.json");
+
+export function readCache(): Cache {
+  try {
+    return JSON.parse(readFileSync(CACHE, "utf8"));
+  } catch {
+    return { repos: [], details: {} };
+  }
+}
+
+function collect(windows: Window[], unopened: string[], from: string) {
+  const opened = reposOf(windows.flatMap((w) => w.panes.filter((p) => !p.sidebar).map((p) => p.path))).values();
+  const all = [...opened, ...unopened.map(readWorktrees)].filter((trees) => trees.length > 0);
+  const repos = [...new Map(all.map((trees) => [trees[0].path, trees])).values()];
+  return { repos, all: entries(repos, windows, from) };
+}
+
+export function rowsFor(windows: Window[], from: string, cache: Cache): string {
+  const { all } = collect(windows, cache.repos, from);
+  return format(all.map((e) => ({ ...e, ...cache.details[e.path] })));
+}
+
+async function refresh(from: string, file: string) {
+  const shown = readFileSync(file, "utf8");
+  // Among several windows of a worktree, keep to the ones shown
+  for (const line of shown.split("\n")) seen.set(line.split("\t")[1], 1);
+  const [windows, unopened] = await Promise.all([listWindows(), ghqRepos()]);
+  const { repos, all } = collect([...windows.values()], unopened, from);
+  await details(repos, all);
+  const found = all.map(({ path, added, removed, age }) => [path, { added, removed, age }]);
+  mkdirSync(dirname(CACHE), { recursive: true });
+  writeFileSync(CACHE, JSON.stringify({ repos: unopened, details: Object.fromEntries(found) } satisfies Cache));
+  const rows = format(all);
+  if (rows === shown) return;
+  writeFileSync(`${file}.new`, rows);
+  console.log(`reload-sync(cat '${file}.new')`);
+}
 
 if (import.meta.main) {
-  const [pane = process.env.TMUX_PANE ?? "", client] = Bun.argv.slice(2);
-  const windows = [...(await listWindows()).values()];
-  const opened = reposOf(windows.flatMap((w) => w.panes.filter((p) => !p.sidebar).map((p) => p.path))).values();
-  // perf: ghq takes longer than all the rest
-  const known = pane === "--list" ? await ghqRepos() : [];
-  const byMain = new Map([...known, ...opened].filter((t) => t.length > 0).map((t) => [t[0].path, t]));
-  const repos = [...byMain.values()];
-  const origin = pane === "--list" ? client : pane && (await windowOf(pane));
-  const all = entries(repos, windows, origin);
-  if (pane === "--list") {
-    await details(repos, all);
-    console.log(format(all));
-    process.exit(0);
-  }
-  // The hook that acknowledges agents in visited windows ignores the ones only passed by
-  if (client) await tmux("set", "-g", "@wt_pick_pid", `${process.pid}`);
-  const show = `w={2}; tmux switch-client -c ${$.escape(client ?? "")} -t "\${w:-${origin}}"`;
-  const fzf = Bun.spawn(
-    [
-      ...["fzf", "--ansi", "--reverse", "--delimiter=\t", "--with-nth=4", "--header-lines=1", "--cycle"],
-      ...["--prompt=  ", "--pointer=▌", "--gutter= ", "--info=inline-right", "--highlight-line", "--no-separator"],
-      `--color=light,fg+:-1,bg+:#dcefe6,gutter:-1,pointer:${green},prompt:${green},header:${grey},border:${grey}`,
-      "--bind=ctrl-f:page-down,ctrl-b:page-up",
-      // In a popup the window itself is behind it
-      ...(client ? [] : ["--preview", SCREEN, "--preview-window=down,30%,border-top,follow"]),
-      ...(client ? [`--bind=focus:execute-silent:${show}`] : []),
-      // Show the rows at once, then swap in the ones with details
-      ...["--track", "--id-nth=1,2", `--bind=load:unbind(load)+reload-sync(${process.execPath} ${import.meta.path} --list ${$.escape(origin ?? "")})`],
-    ],
-    {
-      stdin: Buffer.from(format(all)),
-      stdout: "pipe",
-      stderr: "inherit",
-      // Runs the preview and the reload
-      env: { ...process.env, SHELL: "sh" },
-    },
-  );
-  const [path, window] = (await new Response(fzf.stdout).text()).split("\t");
-  if (client && window === undefined) await tmux("switch-client", "-c", client, "-t", origin!);
-  if (client) await tmux("set", "-gu", "@wt_pick_pid");
-  if (window === undefined) process.exit(0);
-  const to = await go({ path, window: window || undefined }, pane, client);
-  if (client) await $`${ACK} ack ${to}`.quiet().nothrow();
+  const [first, ...rest] = Bun.argv.slice(2);
+  if (first === "--refresh") await refresh(rest[0], rest[1]);
+  else process.stdout.write(rowsFor([...(await listWindows()).values()], first, readCache()));
 }

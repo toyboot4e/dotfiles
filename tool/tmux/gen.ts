@@ -83,7 +83,7 @@ const config: Config = {
 
     // Misc
     b: ["Toggle status bar", "set -g status"],
-    t: ["Toggle worktree sidebar", "run-shell -b '~/dotfiles/bin/wt-sidebar toggle'"],
+    t: ["Toggle worktree sidebar", 'set -gF @wt_sidebar_on "#{?@wt_sidebar_on,,1}"', "wait-for -S wt-sidebar"],
     p: ["Paste buffer", "paste-buffer"],
     "?": [
       "Show key bindings",
@@ -104,7 +104,7 @@ const config: Config = {
     // perf: several arguments run without the shell, and fish takes 50 ms to start
     g: [
       "Go to worktree",
-      `run-shell -C 'display-popup -E ${wide} -h 70% -T " worktrees " ~/dotfiles/bin/wt-pick "#{pane_id}" "#{client_name}"'`,
+      `run-shell -C 'display-popup -E ${wide} -h 70% -T " worktrees " ~/dotfiles/bin/wt/pick.sh "#{client_name}" "#{window_id}" "#{@wt_sidebar_pid}" "#{@wt_pick_rows}"'`,
     ],
     Space: ["Choose session", "choose-session -Z"],
     c: ["Copy mode", "copy-mode"],
@@ -122,6 +122,9 @@ const config: Config = {
 
   // Sent by the terminal for Cmd keys (terminal/ghostty/config), and work in any mode
   terminalKeys: { "\\e[900~": "g", "\\e[901~": "t" },
+
+  // The daemon of the worktree sidebar and picker
+  startup: "~/dotfiles/bin/wt-sidebar start",
 
   options: {
     "window-status-format": [
@@ -220,6 +223,7 @@ type Config = {
   modalExitKeys: Keys;
   /** Escape sequences and the modal key each stands for */
   terminalKeys: Record<string, string>;
+  startup: string;
   options: Record<string, string[]>;
   hooks: Record<string, string>;
 };
@@ -260,6 +264,8 @@ function render(c: Config) {
     ...Object.entries(c.options).map(([name, parts]) => `set -g ${name} ${quote(parts.join(""))}`),
     "",
     ...Object.entries(c.hooks).map(([name, shell]) => `set-hook -g ${name} ${quote(`run-shell -b "${shell}"`)}`),
+    "",
+    `run-shell -b ${quote(c.startup)}`,
     "",
   ].join("\n");
 }

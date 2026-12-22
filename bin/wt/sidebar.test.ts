@@ -171,7 +171,7 @@ test("the sidebar follows windows, repairs itself and leaves no trace", async ()
   tmux("set", "-p", "-t", two, "@agent", "wait");
   await until("the agent mark", () => /feat-a +!/.test(screen("one")));
 
-  sh(script, "click", bar("one")!.id, "2", "");
+  tmux("set", "-g", "@wt_sidebar_click", `${bar("one")!.id} 2 `, ";", "wait-for", "-S", "wt-sidebar");
   await until("a new window for the clicked worktree", () =>
     tmux("list-panes", "-a", "-F", "#{pane_current_path}").includes("/repo-ws/feat-b"),
   );
@@ -211,6 +211,10 @@ test("the sidebar follows windows, repairs itself and leaves no trace", async ()
   await until("no window with only a sidebar", () => !tmux("list-windows", "-F", "#W").includes("three"));
 
   sh(script, "off");
+  await until("no sidebar", () => tmux("list-panes", "-a", "-F", "#{@wt_sidebar}").trim() === "");
+  sh(script, "on");
+  await until("the sidebar again", () => bar("one") && bar("two"));
+  sh(script, "stop");
   expect(tmux("list-panes", "-a", "-F", "#{@wt_sidebar}").trim()).toBe("");
   expect(tmux("show-hooks", "-g")).not.toContain("wt_sidebar");
   expect(tmux("show", "-g")).not.toContain("wt_sidebar_pid");
