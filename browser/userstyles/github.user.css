@@ -1,7 +1,7 @@
 /* ==UserStyle==
 @name         GitHub sticky comment header
 @namespace    dotfiles
-@version      1.0.0
+@version      1.1.0
 @description  Keep each comment's header (⋯ → Edit) and avatar in view while scrolling
 @license      MIT
 ==/UserStyle== */
@@ -25,5 +25,13 @@
     position: sticky;
     top: 60px;
     pointer-events: auto;
+  }
+
+  /* issues: 56px and z-index 14 are GitHub's sticky issue title bar */
+  [data-testid="comment-header"],
+  [data-testid="issue-body"] [class*="IssueBodyHeaderContainer"] {
+    position: sticky;
+    top: calc(var(--base-sticky-header-height, 0px) + 56px);
+    z-index: 13;
   }
 }

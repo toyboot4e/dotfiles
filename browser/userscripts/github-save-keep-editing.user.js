@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub: save comment and keep editing
 // @namespace    dotfiles
-// @version      0.3.0
+// @version      0.4.0
 // @downloadURL  https://raw.githubusercontent.com/toyboot4e/dotfiles/main/browser/userscripts/github-save-keep-editing.user.js
 // @updateURL    https://raw.githubusercontent.com/toyboot4e/dotfiles/main/browser/userscripts/github-save-keep-editing.user.js
 // @description  Ctrl/Cmd+S saves the comment being edited, then reopens the editor at the same caret. Pins Cancel / Update comment to the bottom of the window.
@@ -16,6 +16,9 @@
   const SAVE_LABEL = /^(update comment|update|save|save changes)$/i;
   const MENU_LABEL = /actions|options|more/i;
   const ANCHOR_ID = /^(issue|issuecomment|discussion_r|discussioncomment|pullrequestreview)-\d+$/;
+  // The issue body's menu button is named through aria-labelledby, so MENU_LABEL cannot match it.
+  const ISSUE_MENU = '[data-testid="comment-header-hamburger"], [data-telemetry-action="issues.body.open_actions_menu"]';
+  const ISSUE_ROOT = '[data-testid^="timeline-row-border-"], [data-testid="issue-viewer-issue-container"]';
   const TIMEOUT = 10000;
 
   const visible = (el) => !!el && el.isConnected && el.getClientRects().length > 0;
@@ -49,6 +52,8 @@
     const ok = (el) => !(outside && outside.contains(el));
     const classic = [...root.querySelectorAll('.js-comment-edit-button')].find(ok);
     if (classic) return classic;
+    const issueMenu = [...root.querySelectorAll(ISSUE_MENU)].find((el) => ok(el) && visible(el));
+    if (issueMenu || root.matches(ISSUE_ROOT)) return issueMenu;
     return [...root.querySelectorAll('[aria-haspopup]')].find(
       (b) => ok(b) && visible(b) && MENU_LABEL.test(b.getAttribute('aria-label') || ''),
     );
@@ -85,6 +90,14 @@
   // The comment header with the edit trigger can be hidden while editing, so it is looked up again after the save from
   // the textarea's old ancestors, deepest first.
   function rootFinder(ta) {
+    // An issue has one row per comment, named after its node ID. There is no fallback to outer ancestors, which would
+    // find another comment's menu and put this text in its editor.
+    const row = ta.closest(ISSUE_ROOT);
+    if (row) {
+      const selector = `[data-testid="${CSS.escape(row.dataset.testid)}"]`;
+      return () => document.querySelector(selector);
+    }
+
     const chain = [];
     let anchor = null;
     for (let a = ta.parentElement; a; a = a.parentElement) {
