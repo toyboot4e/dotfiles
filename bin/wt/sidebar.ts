@@ -26,7 +26,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { grey, lavender, mint, pastelGreen, red } from "../../tool/tmux/palette";
+import { grey, lavender, lightGreen, mint, red } from "../../tool/tmux/palette";
 import type { Worktree } from "./wt";
 
 const USAGE = `usage:
@@ -200,9 +200,9 @@ function drawRow(row: Row, indent: string, current: boolean, selected: boolean, 
   );
   const name = indent + truncate(row.label, width - 3 - indent.length - marks.length);
   const gap = " ".repeat(width - 2 - Bun.stringWidth(name) - marks.length);
-  // The colors of the window tabs, but for the current row: a pastel background under the usual text
+  // The colors of the window tabs, but for the current row: a light background under the usual text
   const base = current
-    ? bg(pastelGreen) + BOLD
+    ? bg(lightGreen)
     : row.agents.includes("wait")
       ? fg(red) + BOLD
       : row.agents.includes("done")
