@@ -78,6 +78,7 @@ const config: Config = {
 
     // Misc
     b: ["Toggle status bar", "set -g status"],
+    t: ["Toggle worktree sidebar", "run-shell -b '~/dotfiles/bin/wt-sidebar toggle'"],
     p: ["Paste buffer", "paste-buffer"],
     "?": [
       "Show key bindings",

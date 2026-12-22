@@ -19,7 +19,7 @@ const USAGE = `usage:
   wt -s [-a]            list newer wt.copy files in main, then on y copy them into this worktree, or every worktree
   wt -u                 list this worktree's newer wt.copy files, then on y upload them to main and every other worktree`;
 
-type Worktree = { path: string; branch: string; locked: boolean };
+export type Worktree = { path: string; branch: string; locked: boolean };
 
 class Fail extends Error {}
 
@@ -44,8 +44,8 @@ async function run(...cmd: string[]): Promise<boolean> {
   return (await p.exited) === 0;
 }
 
-async function worktrees(): Promise<Worktree[]> {
-  const r = await $`git worktree list --porcelain`.quiet().nothrow();
+export async function worktrees(cwd = "."): Promise<Worktree[]> {
+  const r = await $`git -C ${cwd} worktree list --porcelain`.quiet().nothrow();
   if (r.exitCode !== 0) throw new Fail("not in a git repository");
   const list: Worktree[] = [];
   for (const line of lines(r.stdout.toString())) {
@@ -358,11 +358,13 @@ async function wt(argv: string[]): Promise<string | undefined> {
   }
 }
 
-try {
-  const dir = await wt(Bun.argv.slice(2));
-  if (dir) console.log(dir);
-} catch (e) {
-  if (!(e instanceof Fail)) throw e;
-  if (e.message) say(e.message);
-  process.exit(1);
+if (import.meta.main) {
+  try {
+    const dir = await wt(Bun.argv.slice(2));
+    if (dir) console.log(dir);
+  } catch (e) {
+    if (!(e instanceof Fail)) throw e;
+    if (e.message) say(e.message);
+    process.exit(1);
+  }
 }

@@ -1,0 +1,689 @@
+#!/usr/bin/env bun
+// A tmux sidebar at the right edge of every window, listing the projects open in tmux: all the worktrees of the
+// window's own repository, those with a window of the others, then the windows outside any repository.
+//
+// One daemon polls tmux and draws into the terminals of all the panes, which only run a small shell loop that sends
+// their keys back through a fifo. The daemon also repairs what tmux commands do to them (missing, misplaced, rescaled,
+// left alone in a window), so the hooks only wake it up and carry no logic.
+//
+// Agent marks come from the pane option @agent, set by tool/claude/hooks/tmux-agent.sh.
+
+import { $ } from "bun";
+import { closeSync, constants, openSync, readFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { darkGreen, green, grey, lavender, mint, pastelGreen, red } from "../../tool/tmux/palette";
+import { type Worktree, worktrees } from "./wt";
+
+const USAGE = `usage:
+  wt-sidebar [toggle|on|off]
+  wt-sidebar click PANE ROW CLIENT   (mouse binding) go to the worktree on that row
+  wt-sidebar clean-save FILE         (tmux-resurrect hook) drop the sidebars from a saved session`;
+
+const DEFAULT_WIDTH = 30;
+const MIN_WIDTH = 12;
+const MIN_WINDOW_WIDTH = 90;
+const TITLE = "wt-sidebar";
+const TICK_MS = 1000;
+const LIST_TTL_MS = 3000;
+
+const HOOKS = [
+  "after-new-window",
+  "after-new-session",
+  "after-split-window",
+  "after-kill-pane",
+  "pane-exited",
+  "window-resized",
+  "window-layout-changed",
+  "window-pane-changed",
+  "session-window-changed",
+  "client-session-changed",
+].map((name) => `${name}[90]`);
+
+// $0 is the fifo. An arrow key arrives as ESC and two more characters
+const READ_KEYS = `
+trap '' INT QUIT TSTP
+stty -echo -icanon
+while IFS= read -rsn1 key; do
+  if [ "$key" = $'\\e' ]; then
+    IFS= read -rsn2 -t1 rest
+    case $rest in '[A' | OA) key=k ;; '[B' | OB) key=j ;; '[C' | OC) key=l ;; '[D' | OD) key=h ;; *) key=q ;; esac
+  fi
+  printf '%s %s\\n' "$TMUX_PANE" "\${key:-enter}" >"$0"
+done`;
+
+const sleep = Bun.sleep;
+
+// `-u`: without a UTF-8 locale tmux would print non-ASCII paths as underscores
+export async function tmux(...args: string[]): Promise<string> {
+  const r = await $`tmux -u ${args}`.quiet().nothrow();
+  if (r.exitCode !== 0) throw new Error(`tmux ${args[0]}: ${r.stderr.toString().trim()}`);
+  return r.stdout.toString().replace(/\n$/, "");
+}
+
+const option = (name: string) => tmux("show", "-gqv", name);
+
+// --------------------------------------------------------------------------------
+// Layouts (the JSON form of tmux 3.8)
+// --------------------------------------------------------------------------------
+
+export type Cell = {
+  t: "p" | "h" | "v";
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  c?: Cell[];
+  /** Pane id */
+  I?: string;
+  /** Only on floating panes, which sit outside the tiling */
+  z?: number;
+};
+export type Layout = { V: number; L: Cell };
+
+const tiled = (cell: Cell) => (cell.c ?? []).filter((c) => c.z === undefined);
+
+/** Splits total cells, less the borders between them, in proportion to sizes. */
+export function proportion(sizes: number[], total: number): number[] {
+  const available = total - (sizes.length - 1);
+  const sum = sizes.reduce((a, b) => a + b, 0);
+  const out = sizes.map((size) => Math.max(1, Math.floor((size * available) / sum)));
+  let rest = available - out.reduce((a, b) => a + b, 0);
+  for (let i = 0; rest > 0; i = (i + 1) % out.length, rest--) out[i]++;
+  return out;
+}
+
+function place(cell: Cell, x: number, y: number, w: number, h: number) {
+  Object.assign(cell, { x, y, w, h });
+  if (cell.t === "p") return;
+  const horizontal = cell.t === "h";
+  const children = tiled(cell);
+  const sizes = proportion(
+    children.map((c) => (horizontal ? c.w : c.h)),
+    horizontal ? w : h,
+  );
+  let offset = horizontal ? x : y;
+  children.forEach((child, i) => {
+    if (horizontal) place(child, offset, y, sizes[i], h);
+    else place(child, x, offset, w, sizes[i]);
+    offset += sizes[i] + 1;
+  });
+}
+
+/** Gives the sidebar, the last column, its width back and scales the rest. Null when it is not the last column. */
+export function fit({ V, L }: Layout, sidebar: string, width: number): Layout | null {
+  const root = structuredClone(L);
+  const columns = tiled(root);
+  const last = columns.at(-1);
+  if (root.t !== "h" || last?.I !== sidebar || columns.length < 2) return null;
+  const content: Cell = { ...root, c: columns.slice(0, -1) };
+  place(content, root.x, root.y, root.w - width - 1, root.h);
+  place(last, root.x + root.w - width, root.y, width, root.h);
+  return { V, L: root };
+}
+
+/** The layout once the sidebar is gone. Null when it is not a column of its own. */
+export function without({ V, L }: Layout, sidebar: string): Layout | null {
+  const root = structuredClone(L);
+  if (root.t !== "h" || !tiled(root).some((c) => c.I === sidebar)) return null;
+  root.c = root.c!.filter((c) => c.I !== sidebar);
+  // tmux has no split with a single child
+  const next = root.c.length === 1 ? root.c[0] : root;
+  place(next, root.x, root.y, root.w, root.h);
+  return { V, L: next };
+}
+
+// --------------------------------------------------------------------------------
+// Rows
+// --------------------------------------------------------------------------------
+
+export type Row = { label: string; path: string; window?: string; agents: string[] };
+/** A repository, its main checkout first, then the worktrees with a window, then the idle ones. */
+export type Project = { name: string; rows: Row[] };
+/** What a click on a line does: go to the window, or open one at the path. */
+type Target = { path: string; window?: string; section?: number } | null;
+
+/** Rows of windows outside any repository have no path. */
+const keyOf = ({ path, window }: { path: string; window?: string }) => path || window;
+
+export function label(main: string, path: string): string {
+  const ws = `${main}-ws/`;
+  return path.startsWith(ws) ? path.slice(ws.length) : basename(path);
+}
+
+/** The innermost worktree holding the path. */
+export function owner(trees: Worktree[], path: string): Worktree | undefined {
+  return trees
+    .filter((t) => path === t.path || path.startsWith(`${t.path}/`))
+    .sort((a, b) => b.path.length - a.path.length)[0];
+}
+
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(";");
+export const fg = (hex: string) => `\x1b[38;2;${rgb(hex)}m`;
+const bg = (hex: string) => `\x1b[48;2;${rgb(hex)}m`;
+export const RESET = "\x1b[0m";
+export const BOLD = "\x1b[1m";
+
+const MARKS: [state: string, mark: string, color: string][] = [
+  ["busy", "●", lavender],
+  ["done", "✓", mint],
+  ["wait", "!", red],
+];
+
+export function truncate(s: string, width: number): string {
+  if (Bun.stringWidth(s) <= width) return s;
+  let out = "";
+  for (const ch of s) {
+    if (Bun.stringWidth(out + ch) > width - 1) break;
+    out += ch;
+  }
+  return `${out}…`;
+}
+
+function drawRow(row: Row, indent: string, current: boolean, selected: boolean, width: number): string {
+  const marks = MARKS.flatMap(([state, mark, color]) =>
+    row.agents.filter((a) => a === state).map(() => ({ mark, color })),
+  );
+  const name = indent + truncate(row.label, width - 3 - indent.length - marks.length);
+  const gap = " ".repeat(width - 2 - Bun.stringWidth(name) - marks.length);
+  const busy = row.agents.includes("busy");
+  // The colors of the window tabs
+  const base = current
+    ? busy
+      ? bg(pastelGreen) + fg(darkGreen)
+      : bg(green) + fg("#ffffff")
+    : row.agents.includes("wait")
+      ? fg(red) + BOLD
+      : row.agents.includes("done")
+        ? fg(mint) + BOLD
+        : row.window
+          ? indent
+            ? ""
+            : BOLD
+          : fg(grey);
+  const drawn = marks.map(({ mark, color }) => (current ? mark : fg(color) + mark)).join("");
+  return `${base}${selected ? "▌" : " "}${name}${gap}${drawn} ${RESET}`;
+}
+
+type Size = { width: number; height: number };
+type Line = { section: number; indent: string; row?: Row; text?: string };
+
+function layOut(projects: Project[], others: Row[], height: number, current?: string): Line[] {
+  const blocks = projects.map(({ rows }, section) => {
+    const expanded = rows.some((r) => keyOf(r) === current);
+    return rows
+      .filter((r, i) => expanded || i === 0 || r.window)
+      .map((row, i): Line => ({ section, indent: i === 0 ? "" : " ", row }));
+  });
+  if (others.length > 0) {
+    const section = projects.length;
+    blocks.push([
+      { section, indent: "", text: "other" },
+      ...others.map((row): Line => ({ section, indent: " ", row })),
+    ]);
+  }
+  // Single lines stack up, larger blocks stand apart
+  const lines = blocks.flatMap((block, i) =>
+    i > 0 && (block.length > 1 || blocks[i - 1].length > 1) ? [{ section: -1, indent: "" }, ...block] : block,
+  );
+  // Idle worktrees make room, so that everything open stays in sight
+  const excess = lines.length - height;
+  const idle = lines.filter((l) => l.row && l.indent && !l.row.window && keyOf(l.row) !== current);
+  if (excess > 0 && idle.length > 0) {
+    const dropped = new Set(idle.slice(-(excess + 1)));
+    const first = lines.findIndex((l) => dropped.has(l));
+    lines[first] = { section: -1, indent: " ", text: `+${dropped.size} more` };
+    return lines.filter((l) => !dropped.has(l)).slice(0, height);
+  }
+  return lines.slice(0, height);
+}
+
+/** The current and selected rows are given by path, or by window outside repositories. */
+export function draw(
+  projects: Project[],
+  others: Row[],
+  { width, height }: Size,
+  current?: string,
+  selected?: string,
+) {
+  const laid = layOut(projects, others, height, current);
+  const lines = laid.map(({ row, indent, text }) => {
+    if (!row) return text ? `${fg(grey)} ${indent}${text}${RESET}` : "";
+    return drawRow(row, indent, keyOf(row) === current, keyOf(row) === selected, width);
+  });
+  const targets = laid.map(({ row, section }): Target => row ? { path: row.path, window: row.window, section } : null);
+  // On the alternate screen tmux cuts the lines of a shrinking pane instead of wrapping them.
+  // Hide the cursor and stop wrapping, then draw over the old frame line by line: clearing first would flicker
+  const text = `\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[H${lines.map((l) => `${l}\x1b[K`).join("\r\n")}\x1b[J`;
+  return { text, targets };
+}
+
+// --------------------------------------------------------------------------------
+// Daemon
+// --------------------------------------------------------------------------------
+
+export type Pane = {
+  id: string;
+  window: string;
+  path: string;
+  agent: string;
+  tty: string;
+  active: boolean;
+  /** Active before the current one */
+  last: boolean;
+  sidebar: boolean;
+  left: number;
+  width: number;
+  height: number;
+};
+export type Window = { id: string; name: string; width: number; zoomed: boolean; visible: boolean; panes: Pane[] };
+
+const FIELDS = [
+  "pane_id",
+  "window_id",
+  "window_width",
+  "window_zoomed_flag",
+  "window_active",
+  "session_attached",
+  "pane_tty",
+  "pane_active",
+  "pane_last",
+  "pane_left",
+  "pane_width",
+  "pane_height",
+  "@wt_sidebar",
+  "@agent",
+  "window_name",
+  "pane_current_path",
+];
+
+export async function listWindows(): Promise<Map<string, Window>> {
+  const out = await tmux("list-panes", "-a", "-F", FIELDS.map((f) => `#{${f}}`).join("\t"));
+  const windows = new Map<string, Window>();
+  for (const line of out.split("\n")) {
+    const [id, wid, width, zoomed, shown, attached, tty, active, last, left, w, h, sidebar, agent, name, path] = line.split("\t");
+    const window = windows.get(wid) ?? { id: wid, name, width: +width, zoomed: zoomed === "1", visible: false, panes: [] };
+    windows.set(wid, window);
+    if (shown === "1" && attached !== "0") window.visible = true;
+    // Windows linked to several sessions are listed once for each
+    if (window.panes.some((p) => p.id === id)) continue;
+    window.panes.push({
+      id,
+      window: wid,
+      path,
+      agent,
+      tty,
+      active: active === "1",
+      last: last === "1",
+      sidebar: sidebar === "1",
+      left: +left,
+      width: +w,
+      height: +h,
+    });
+  }
+  return windows;
+}
+
+const layoutOf = async (window: string): Promise<Layout> =>
+  JSON.parse(await tmux("display", "-p", "-t", window, "#{window_layout}"));
+
+const fifo = () => join(tmpdir(), `wt-sidebar-${process.pid}.fifo`);
+
+/** The width shared by all the sidebars */
+let shared = DEFAULT_WIDTH;
+const widthIn = (window: Window) => Math.min(shared, Math.floor(window.width / 2));
+
+async function addPane(window: Window) {
+  const size = `${widthIn(window)}`;
+  const id = await tmux(
+    ...["split-window", "-dhf", "-l", size, "-P", "-F", "#{pane_id}", "-t", window.id, "-c", "/"],
+    ...["bash", "-c", READ_KEYS, fifo()],
+  );
+  await tmux("set", "-p", "-t", id, "@wt_sidebar", "1", ";", "select-pane", "-t", id, "-T", TITLE);
+}
+
+async function removePane(pane: Pane) {
+  const next = without(await layoutOf(pane.window), pane.id);
+  await tmux("kill-pane", "-t", pane.id);
+  if (next) await tmux("select-layout", "-t", pane.window, JSON.stringify(next));
+}
+
+/** Each window's width and panes at the last look, to tell a sidebar resized by hand from one tmux rescaled */
+const shapes = new Map<string, string>();
+/** Whether this tick took over a new width: the other windows then follow it instead of setting theirs */
+let resized = false;
+
+/** Repairs one window. Returns whether its panes changed. */
+async function repair(window: Window): Promise<boolean> {
+  const bars = window.panes.filter((p) => p.sidebar);
+  const content = window.panes.filter((p) => !p.sidebar);
+  if (content.length === 0) {
+    await tmux("kill-window", "-t", window.id);
+    return true;
+  }
+  // Changing the layout would unzoom it
+  if (window.zoomed) return false;
+
+  const [bar, ...extra] = bars;
+  if (!bar) {
+    if (window.width < MIN_WINDOW_WIDTH) return false;
+    await addPane(window);
+    return true;
+  }
+  if (extra.length > 0 || window.width < MIN_WINDOW_WIDTH) {
+    await removePane(extra[0] ?? bar);
+    return true;
+  }
+  const shape = [window.width, ...window.panes.map((p) => p.id)].join(" ");
+  const same = shapes.get(window.id) === shape;
+  shapes.set(window.id, shape);
+  const atEdge = bar.left + bar.width === window.width;
+  if (atEdge && bar.width === widthIn(window)) return false;
+  if (atEdge && same && !resized) {
+    resized = true;
+    shared = Math.max(MIN_WIDTH, bar.width);
+    await tmux("set", "-g", "@wt_sidebar_width", `${shared}`);
+    // Its own window may still need the limits
+    if (bar.width === widthIn(window)) return true;
+  }
+  const next = fit(await layoutOf(window.id), bar.id, widthIn(window));
+  // Swapped or rotated away from the edge
+  if (next) await tmux("select-layout", "-t", window.id, JSON.stringify(next));
+  else await removePane(bar);
+  return true;
+}
+
+export class Repos {
+  #dirs = new Map<string, { dir: Promise<string | null>; at: number }>();
+  #trees = new Map<string, { trees: Promise<Worktree[]>; at: number }>();
+
+  /** The same array for every path of a repository, while it is fresh. */
+  async of(path: string): Promise<Worktree[]> {
+    let known = this.#dirs.get(path);
+    if (!known || (Date.now() - known.at > LIST_TTL_MS && !(await known.dir))) {
+      known = { dir: commonDir(path), at: Date.now() };
+      this.#dirs.set(path, known);
+    }
+    const dir = await known.dir;
+    if (!dir) return [];
+    let list = this.#trees.get(dir);
+    if (!list || Date.now() - list.at > LIST_TTL_MS) {
+      list = { trees: worktrees(dir).catch(() => []), at: Date.now() };
+      this.#trees.set(dir, list);
+    }
+    return list.trees;
+  }
+}
+
+async function commonDir(path: string): Promise<string | null> {
+  const r = await $`git -C ${path} rev-parse --path-format=absolute --git-common-dir`.quiet().nothrow();
+  return r.exitCode === 0 ? r.stdout.toString().trim() : null;
+}
+
+const repos = new Repos();
+const frames = new Map<string, string>();
+/** When each window was last on screen, to pick among several of one worktree */
+const seen = new Map<string, number>();
+
+export function rowsOf(trees: Worktree[], panes: Pane[]): Row[] {
+  const main = trees[0].path;
+  const owned = Map.groupBy(panes, (p) => owner(trees, p.path));
+  const rows = trees.map((tree) => {
+    const here = owned.get(tree) ?? [];
+    const window: string | undefined = here
+      .map((p) => p.window)
+      .sort((a, b) => (seen.get(b) ?? 0) - (seen.get(a) ?? 0))[0];
+    return { label: label(main, tree.path), path: tree.path, window, agents: here.map((p) => p.agent).filter(Boolean) };
+  });
+  return [rows[0], ...rows.slice(1).filter((r) => r.window), ...rows.slice(1).filter((r) => !r.window)];
+}
+
+/** The selected path of each focused sidebar */
+const selected = new Map<string, string>();
+const targetsOf = new Map<string, Target[]>();
+/** The window whose sidebar takes the focus, once it has one */
+let focusNext: string | undefined;
+
+async function redraw(windows: Map<string, Window>) {
+  const content = [...windows.values()].flatMap((w) => w.panes.filter((p) => !p.sidebar));
+  const treesAt = new Map<string, Worktree[]>();
+  await Promise.all([...new Set(content.map((p) => p.path))].map(async (p) => treesAt.set(p, await repos.of(p))));
+  const projects = [...new Set(treesAt.values())]
+    .filter((trees) => trees.length > 0)
+    .map((trees) => ({ name: basename(trees[0].path), rows: rowsOf(trees, content) }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.rows[0].path.localeCompare(b.rows[0].path));
+  const inRepo = (p: Pane) => treesAt.get(p.path)!.length > 0;
+  const others = [...windows.values()]
+    .filter((w) => !w.panes.some((p) => !p.sidebar && inRepo(p)))
+    .map((w) => ({ label: w.name, path: "", window: w.id, agents: w.panes.map((p) => p.agent).filter(Boolean) }));
+
+  for (const window of windows.values()) {
+    const bar = window.panes.find((p) => p.sidebar);
+    const own = window.panes.filter((p) => !p.sidebar);
+    const focused = own.find((p) => p.active) ?? own.find((p) => p.last) ?? own[0];
+    if (!bar || !focused) continue;
+    const here = inRepo(focused) ? focused : own.find(inRepo);
+    const current = here ? owner(treesAt.get(here.path)!, here.path)?.path : window.id;
+    if (!bar.active) selected.delete(bar.id);
+    else if (!selected.has(bar.id)) selected.set(bar.id, current ?? "");
+    const { text, targets } = draw(projects, others, bar, current, selected.get(bar.id));
+    const json = JSON.stringify(targets);
+    const frame = `${bar.width}x${bar.height}${text}${json}`;
+    if (frames.get(bar.id) === frame) continue;
+    await tmux("set", "-p", "-t", bar.id, "@wt_sidebar_rows", json);
+    const tty = openSync(bar.tty, constants.O_WRONLY | constants.O_NOCTTY);
+    writeSync(tty, text);
+    closeSync(tty);
+    targetsOf.set(bar.id, targets);
+    frames.set(bar.id, frame);
+  }
+}
+
+async function press(pane: string, key: string) {
+  const targets = (targetsOf.get(pane) ?? []).filter((t) => t !== null);
+  const at = targets.findIndex((t) => keyOf(t) === selected.get(pane));
+  const move = (to: number) => {
+    const target = targets[Math.min(Math.max(to, 0), targets.length - 1)];
+    if (target) selected.set(pane, keyOf(target)!);
+  };
+  /** To the worktree last used in the previous or next project */
+  const jump = (step: number) => {
+    const sections = [...new Set(targets.map((t) => t.section))];
+    const to = sections[sections.indexOf(targets[at]?.section) + step];
+    const inside = targets.filter((t) => t.section === to);
+    const last = inside.toSorted((a, b) => (seen.get(b.window ?? "") ?? 0) - (seen.get(a.window ?? "") ?? 0))[0];
+    if (last) move(targets.indexOf(last));
+  };
+  if (key === "j") move(at + 1);
+  else if (key === "k") move(at - 1);
+  else if (key === "h") jump(-1);
+  else if (key === "l") jump(1);
+  else if (key === "g") move(0);
+  else if (key === "G") move(targets.length - 1);
+  else if (key === "q") await leave(pane);
+  else if (key === "enter" && targets[at]) {
+    const from = await windowOf(pane);
+    await leave(pane);
+    // On the window's own row, enter it
+    if (targets[at].window !== from) focusNext = await go(targets[at], pane);
+  }
+}
+
+async function tick() {
+  resized = false;
+  let windows = await listWindows();
+  // One repair can call for another, as after removing a misplaced pane
+  for (let round = 0; round < 3; round++) {
+    let changed = false;
+    for (const window of windows.values()) {
+      // Its panes may be gone by now
+      changed = (await repair(window).catch((e) => (console.error(String(e)), false))) || changed;
+    }
+    if (!changed) break;
+    windows = await listWindows();
+  }
+  if (focusNext) {
+    const window = windows.get(focusNext);
+    const bar = window?.panes.find((p) => p.sidebar);
+    focusNext = undefined;
+    // Focusing another pane would unzoom it
+    if (bar && !window!.zoomed) {
+      await tmux("select-pane", "-t", bar.id);
+      windows = await listWindows();
+    }
+  }
+  for (const window of windows.values()) if (window.visible) seen.set(window.id, Date.now());
+  await redraw(windows);
+}
+
+async function daemon() {
+  let wake = () => {};
+  let dirty = false;
+  let stopping = false;
+  const signal = () => {
+    dirty = true;
+    wake();
+  };
+  shared = +(await option("@wt_sidebar_width")) || DEFAULT_WIDTH;
+  await $`mkfifo ${fifo()}`;
+  // Opened for writing too, so that it does not end when the last writer closes it
+  const reader = Bun.spawn(["bash", "-c", 'exec cat <>"$0"', fifo()], { stdout: "pipe", stderr: "ignore" });
+  const keys: [pane: string, key: string][] = [];
+  (async () => {
+    const decoder = new TextDecoder();
+    let rest = "";
+    for await (const chunk of reader.stdout) {
+      const lines = (rest + decoder.decode(chunk, { stream: true })).split("\n");
+      rest = lines.pop()!;
+      for (const line of lines) keys.push(line.split(" ") as [string, string]);
+      signal();
+    }
+  })();
+  process.on("exit", () => {
+    reader.kill();
+    rmSync(fifo(), { force: true });
+  });
+  process.on("SIGUSR1", signal);
+  process.on("SIGTERM", () => {
+    stopping = true;
+    wake();
+  });
+  await tmux("set", "-g", "@wt_sidebar_pid", `${process.pid}`);
+
+  while (!stopping) {
+    dirty = false;
+    // Another daemon took over, or the server is gone
+    if ((await option("@wt_sidebar_pid").catch(() => "")) !== `${process.pid}`) return;
+    for (const [pane, key] of keys.splice(0)) await press(pane, key).catch((e) => console.error(String(e)));
+    await tick().catch((e) => console.error(String(e)));
+    if (dirty || stopping) continue;
+    await Promise.race([sleep(TICK_MS), new Promise<void>((resolve) => (wake = resolve))]);
+  }
+}
+
+// --------------------------------------------------------------------------------
+// Commands
+// --------------------------------------------------------------------------------
+
+function alive(pid: string): boolean {
+  try {
+    return pid !== "" && process.kill(+pid, 0);
+  } catch {
+    return false;
+  }
+}
+
+const sidebars = async () => [...(await listWindows()).values()].flatMap((w) => w.panes.filter((p) => p.sidebar));
+
+async function on() {
+  if (alive(await option("@wt_sidebar_pid"))) return;
+  const self = `${process.execPath} ${import.meta.path}`;
+  const poke = 'run-shell -b "kill -USR1 #{@wt_sidebar_pid} 2>/dev/null || true"';
+  for (const hook of HOOKS) await tmux("set-hook", "-g", hook, poke);
+  await tmux("set", "-g", "@resurrect-hook-post-save-layout", `${self} clean-save`);
+  await tmux(
+    ...["bind", "-n", "MouseDown1Pane", "if", "-F", "-t", "=", "#{@wt_sidebar}"],
+    `run-shell -b "${self} click #{pane_id} #{mouse_y} #{client_name}"`,
+    "select-pane -t = ; send-keys -M",
+  );
+  const log = openSync(join(tmpdir(), "wt-sidebar.log"), "w");
+  Bun.spawn([process.execPath, import.meta.path, "daemon"], { stdio: ["ignore", log, log], detached: true }).unref();
+}
+
+async function off() {
+  const pid = await option("@wt_sidebar_pid");
+  if (alive(pid)) process.kill(+pid, "SIGTERM");
+  for (let i = 0; i < 60 && alive(pid); i++) await sleep(50);
+  await tmux("set", "-gu", "@wt_sidebar_pid", ";", "set", "-gu", "@resurrect-hook-post-save-layout");
+  for (const hook of HOOKS) await tmux("set-hook", "-gu", hook);
+  // tmux's own default
+  await tmux("bind", "-n", "MouseDown1Pane", "select-pane", "-t", "=", "\\;", "send-keys", "-M");
+  for (const pane of await sidebars()) await removePane(pane);
+}
+
+export const windowOf = (pane: string) => tmux("display", "-p", "-t", pane, "#{window_id}");
+
+/** Focuses the pane used before the sidebar. */
+async function leave(pane: string) {
+  const window = await windowOf(pane);
+  // There is none when the sidebar was focused by the death of a pane
+  await tmux("select-pane", "-l", "-t", window).catch(() => tmux("select-pane", "-L", "-t", pane));
+}
+
+/** Returns the window it went to. */
+export async function go(target: NonNullable<Target>, pane: string, client?: string): Promise<string> {
+  const window = await windowOf(pane);
+  if (!target.window) return tmux("new-window", "-a", "-P", "-F", "#{window_id}", "-t", window, "-c", target.path);
+  const clients = (await tmux("list-clients", "-F", "#{client_name}\t#{window_id}")).split("\n");
+  const name = client ?? clients.map((l) => l.split("\t")).find(([, shown]) => shown === window)?.[0];
+  await tmux("switch-client", ...(name ? ["-c", name] : []), "-t", target.window);
+  return target.window;
+}
+
+async function click(pane: string, row: string, client: string) {
+  const targets: Target[] = JSON.parse((await tmux("show", "-pqv", "-t", pane, "@wt_sidebar_rows")) || "[]");
+  const target = targets[+row];
+  if (target) await go(target, pane, client || undefined);
+  else await tmux("select-pane", "-t", pane);
+}
+
+/** tmux-resurrect would restore the sidebars as shells. */
+export function cleanSave(save: string): string {
+  const field = { session: 1, window: 2, title: 6 };
+  const lines = save.split("\n").map((l) => l.split("\t"));
+  const isBar = (l: string[]) => l[0] === "pane" && l[field.title] === `${TITLE}`;
+  const key = (l: string[]) => `${l[field.session]}\t${l[field.window]}`;
+  const windows = new Set(lines.filter(isBar).map(key));
+  return lines
+    .filter((l) => !isBar(l))
+    .map((l) => {
+      if (l[0] !== "window" || !windows.has(key(l))) return l.join("\t");
+      return l
+        .map((value) => {
+          if (!value.startsWith("{")) return value;
+          const layout: Layout = JSON.parse(value);
+          const bar = tiled(layout.L).at(-1)?.I;
+          return JSON.stringify((bar && without(layout, bar)) || layout);
+        })
+        .join("\t");
+    })
+    .join("\n");
+}
+
+if (import.meta.main) {
+  const [cmd = "toggle", ...args] = Bun.argv.slice(2);
+  if (cmd === "on") await on();
+  else if (cmd === "off") await off();
+  else if (cmd === "toggle") {
+    if (alive(await option("@wt_sidebar_pid")) || (await sidebars()).length > 0) await off();
+    else await on();
+  } else if (cmd === "daemon") {
+    await daemon();
+    process.exit(0);
+  } else if (cmd === "click") await click(args[0], args[1], args[2]);
+  else if (cmd === "clean-save") writeFileSync(args[0], cleanSave(readFileSync(args[0], "utf8")));
+  else {
+    console.error(USAGE);
+    process.exit(1);
+  }
+}

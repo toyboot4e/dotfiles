@@ -1,0 +1,182 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Cell, cleanSave, draw, fit, label, owner, proportion, type Row, without } from "./sidebar";
+
+const pane = (I: string, x: number, w: number, y = 0, h = 20): Cell => ({ t: "p", x, y, w, h, I });
+const plain = (s: string) => Bun.stripANSI(s.replace(/\x1b\[\?\d+[hl]/g, "")).split("\r\n");
+
+test("proportion fills the total and keeps every size positive", () => {
+  expect(proportion([50, 50], 81)).toEqual([40, 40]);
+  expect(proportion([1, 200], 12).reduce((a, b) => a + b, 0)).toBe(11);
+  expect(Math.min(...proportion([1, 200], 12))).toBe(1);
+});
+
+test("fit restores the sidebar's width and scales the other columns", () => {
+  const L: Cell = { t: "h", x: 0, y: 0, w: 120, h: 20, c: [pane("%0", 0, 20), pane("%1", 21, 20), pane("%2", 42, 78)] };
+  const next = fit({ V: 2, L }, "%2", 30)!;
+  expect(next.L.c!.map((c) => [c.x, c.w])).toEqual([[0, 44], [45, 44], [90, 30]]);
+  expect(fit({ V: 2, L }, "%0", 30)).toBeNull();
+});
+
+test("without collapses a split left with one child", () => {
+  const stack: Cell = { t: "v", x: 0, y: 0, w: 89, h: 21, c: [pane("%0", 0, 89, 0, 10), pane("%1", 0, 89, 11, 10)] };
+  const L: Cell = { t: "h", x: 0, y: 0, w: 120, h: 21, c: [stack, pane("%2", 90, 30, 0, 21)] };
+  const next = without({ V: 2, L }, "%2")!;
+  expect(next.L.t).toBe("v");
+  expect(next.L.c!.map((c) => c.w)).toEqual([120, 120]);
+});
+
+test("label and owner go by path", () => {
+  expect(label("/g/repo", "/g/repo-ws/feat/a")).toBe("feat/a");
+  expect(label("/g/repo", "/elsewhere/x")).toBe("x");
+  const trees = ["/g/repo", "/g/repo/nested", "/g/repo-ws/a"].map((path) => ({ path, branch: "", locked: false }));
+  expect(owner(trees, "/g/repo/nested/src")?.path).toBe("/g/repo/nested");
+  expect(owner(trees, "/g/repo-ws/ab")).toBeUndefined();
+});
+
+const row = (label: string, window?: string, agents: string[] = []): Row => ({ label, path: `/${label}`, window, agents });
+
+test("draw expands the current project and keeps the open rows of the others", () => {
+  const projects = [
+    { name: "big", rows: [row("big"), row("open", "@1", ["busy"]), row("idle")] },
+    { name: "dots", rows: [row("dots", "@2")] },
+    { name: "hobby", rows: [row("hobby", "@3", ["wait"])] },
+  ];
+  const others = [{ label: "logs", path: "", window: "@4", agents: [] }];
+  const lines = (current: string) =>
+    plain(draw(projects, others, { width: 12, height: 20 }, current).text).map((l) => l.trimEnd());
+  expect(lines("/dots")).toEqual([" big", "  open    ●", "", " dots", " hobby    !", "", " other", "  logs"]);
+  expect(lines("/open")).toEqual([" big", "  open    ●", "  idle", "", " dots", " hobby    !", "", " other", "  logs"]);
+  const { targets } = draw(projects, others, { width: 12, height: 20 }, "/dots");
+  expect(targets[1]).toEqual({ path: "/open", window: "@1", section: 0 });
+  expect(targets[2]).toBeNull();
+  expect(targets[7]).toEqual({ path: "", window: "@4", section: 3 });
+});
+
+test("draw drops idle rows first when there is no room", () => {
+  const idle = ["a", "b", "c", "d"].map((l) => row(l));
+  const projects = [{ name: "big", rows: [row("big", "@1"), ...idle] }, { name: "dots", rows: [row("dots", "@2")] }];
+  const { text } = draw(projects, [], { width: 12, height: 6 }, "/big");
+  expect(plain(text).map((l) => l.trimEnd())).toEqual([" big", "  a", "  b", "  +2 more", "", " dots"]);
+});
+
+test("cleanSave drops sidebar panes and their column", () => {
+  const L: Cell = { t: "h", x: 0, y: 0, w: 120, h: 20, c: [pane("%0", 0, 89), pane("%2", 90, 30)] };
+  const save = [
+    "pane\ts\t0\t1\t:*\t0\ttitle\t:/x\t1\tfish\t:",
+    "pane\ts\t0\t1\t:*\t1\twt-sidebar\t:\t0\t\t:",
+    `window\ts\t0\t:name\t1\t:*\t${JSON.stringify({ V: 2, L })}\t:`,
+    "",
+  ].join("\n");
+  const out = cleanSave(save).split("\n");
+  expect(out).toHaveLength(3);
+  expect(JSON.parse(out[1].split("\t")[6]).L).toEqual(pane("%0", 0, 120));
+});
+
+// --------------------------------------------------------------------------------
+// Against a tmux server of its own
+// --------------------------------------------------------------------------------
+
+const script = join(import.meta.dir, "sidebar.ts");
+let root: string;
+let env: Record<string, string>;
+
+function sh(...cmd: string[]) {
+  const r = Bun.spawnSync(cmd, { cwd: root, env });
+  if (r.exitCode !== 0) throw new Error(`${cmd.join(" ")}: ${r.stderr}`);
+  return r.stdout.toString().trimEnd();
+}
+const tmux = (...args: string[]) => sh("tmux", ...args);
+const panes = (window: string) =>
+  tmux("list-panes", "-t", window, "-F", "#{pane_id} #{@wt_sidebar} #{pane_width} #{pane_active}")
+    .split("\n")
+    .map((l) => l.split(" "))
+    .map(([id, bar, width, active]) => ({ id, bar: bar === "1", width: +width, active: active === "1" }));
+const bar = (window: string) => panes(window).find((p) => p.bar);
+const screen = (window: string) => tmux("capture-pane", "-p", "-t", bar(window)!.id);
+
+async function until(what: string, ok: () => unknown) {
+  for (let i = 0; i < 80; i++) {
+    try {
+      if (ok()) return;
+    } catch {}
+    await Bun.sleep(50);
+  }
+  const log = readFileSync(join(root, "wt-sidebar.log"), "utf8");
+  throw new Error(`timed out: ${what}\n${log}\n${screen("one")}`);
+}
+
+beforeAll(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "wts-")));
+  const { TMUX: _, TMUX_PANE: __, ...rest } = process.env as Record<string, string>;
+  env = { ...rest, TMUX_TMPDIR: root, TMPDIR: root, GIT_CONFIG_GLOBAL: "/dev/null" };
+  sh("git", "init", "-q", "-b", "main", "repo");
+  sh("git", "-C", "repo", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "i");
+  sh("git", "-C", "repo", "worktree", "add", "-q", "../repo-ws/feat-a", "-b", "feat-a");
+  sh("git", "-C", "repo", "worktree", "add", "-q", "../repo-ws/feat-b", "-b", "feat-b");
+  writeFileSync(join(root, "conf"), "set -g default-shell /bin/sh\n");
+  tmux("-f", join(root, "conf"), "new-session", "-d", "-x", "150", "-y", "20", "-s", "t", "-n", "one", "-c", `${root}/repo`);
+  tmux("new-window", "-d", "-n", "two", "-c", `${root}/repo-ws/feat-a`);
+});
+
+afterAll(() => {
+  Bun.spawnSync(["tmux", "kill-server"], { env });
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("the sidebar follows windows, repairs itself and leaves no trace", async () => {
+  sh(script, "on");
+  await until("a sidebar in both windows", () => bar("one")?.width === 30 && bar("two")?.width === 30);
+  await until("the rows", () => / repo *\n  feat-a *\n  feat-b/.test(screen("one")));
+
+  const two = panes("two").find((p) => !p.bar)!.id;
+  tmux("set", "-p", "-t", two, "@agent", "wait");
+  await until("the agent mark", () => /feat-a +!/.test(screen("one")));
+
+  sh(script, "click", bar("one")!.id, "2", "");
+  await until("a new window for the clicked worktree", () =>
+    tmux("list-panes", "-a", "-F", "#{pane_current_path}").includes("/repo-ws/feat-b"),
+  );
+
+  tmux("new-window", "-d", "-n", "three", "-c", root);
+  await until("a sidebar in a new window", () => /repo *\n  feat-a.*\n  feat-b *\n\n other\n  three/.test(screen("three")));
+
+  tmux("resize-window", "-t", "one", "-x", "200", "-y", "20");
+  await until("the width after a resize", () => bar("one")!.width === 30);
+
+  tmux("resize-pane", "-t", bar("one")!.id, "-x", "40");
+  await until("the alternate screen", () => tmux("display", "-p", "-t", bar("one")!.id, "#{alternate_on}") === "1");
+  await until("a manual width in every window", () => bar("one")!.width === 40 && bar("two")!.width === 40);
+  tmux("resize-pane", "-t", bar("two")!.id, "-x", "30");
+  await until("the width back", () => bar("one")!.width === 30 && bar("two")!.width === 30);
+  sh(join(import.meta.dir, "../../tool/tmux/bin/tmux_equalize"), "one");
+  await Bun.sleep(300);
+  expect(bar("one")!.width).toBe(30);
+
+  tmux("select-pane", "-t", bar("one")!.id);
+  await until("the selection on the current row", () => /▌repo/.test(screen("one")));
+  tmux("send-keys", "-t", bar("one")!.id, "j");
+  await until("the selection after j", () => /▌ feat-/.test(screen("one")));
+  tmux("send-keys", "-t", bar("one")!.id, "Up");
+  await until("the selection after an arrow", () => /▌repo/.test(screen("one")));
+  tmux("send-keys", "-t", bar("one")!.id, "l");
+  await until("the selection in the next project", () => /▌ three/.test(screen("one")));
+  tmux("send-keys", "-t", bar("one")!.id, "Left");
+  await until("the selection back", () => !/▌ three/.test(screen("one")) && /▌/.test(screen("one")));
+  tmux("send-keys", "-t", bar("one")!.id, "q");
+  await until("focus back on the content", () => !bar("one")!.active && !/▌/.test(screen("one")));
+
+  tmux("swap-pane", "-d", "-s", bar("one")!.id, "-t", panes("one").find((p) => !p.bar)!.id);
+  await until("the edge after a swap", () => panes("one").at(-1)!.bar && bar("one")!.width === 30);
+
+  tmux("kill-pane", "-t", panes("three").find((p) => !p.bar)!.id);
+  await until("no window with only a sidebar", () => !tmux("list-windows", "-F", "#W").includes("three"));
+
+  sh(script, "off");
+  expect(tmux("list-panes", "-a", "-F", "#{@wt_sidebar}").trim()).toBe("");
+  expect(tmux("show-hooks", "-g")).not.toContain("wt_sidebar");
+  expect(tmux("show", "-g")).not.toContain("wt_sidebar_pid");
+  expect(tmux("list-panes", "-t", "one", "-F", "#{pane_width}")).toBe("200");
+}, 40000);
