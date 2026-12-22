@@ -2,6 +2,7 @@
 // The rows of the worktree picker (pick.sh): the worktrees of all the repositories, and the windows outside them.
 //   pick.ts WINDOW                  print them for a picker opened from the window
 //   pick.ts --prs WINDOW FILE       the same for pull requests, which take seconds
+//   pick.ts --save                  only look all of that up, for wt.el in Emacs
 //   pick.ts --refresh WINDOW FILE   look up what takes longer (changes, age, unopened repositories) for this and later
 //                                   runs, and print the fzf action to update a picker showing the file if it differs
 // The current window comes first, then the rows whose agent waits or has finished. Repositories not open in tmux come
@@ -237,14 +238,19 @@ function replaceRows(file: string, rows: string) {
   console.log(`reload-sync(cat '${file}.new')`);
 }
 
-async function refresh(from: string, file: string) {
-  const shown = readFileSync(file, "utf8");
-  keepWindows(shown);
+async function saveDetails(from: string): Promise<Entry[]> {
   const [windows, unopened] = await Promise.all([listWindows(), ghqRepos()]);
   const { repos, all } = collect([...windows.values()], unopened, from);
   await details(repos, all);
   const found = all.map(({ path, added, removed, age }) => [path, { added, removed, age }]);
   save(DETAILS, { repos: unopened, details: Object.fromEntries(found) });
+  return all;
+}
+
+async function refresh(from: string, file: string) {
+  const shown = readFileSync(file, "utf8");
+  keepWindows(shown);
+  const all = await saveDetails(from);
   const { prs } = readCache();
   const rows = format(all.map((e) => withPr(e, prs)));
   if (rows !== shown) replaceRows(file, rows);
@@ -283,5 +289,6 @@ if (import.meta.main) {
   if (first === "--refresh") await refresh(rest[0], rest[1]);
   else if (first === "--prs") await refreshPrs(rest[0], rest[1]);
   else if (first === "--save-prs") await savePrs();
+  else if (first === "--save") await Promise.all([saveDetails(""), savePrs()]);
   else process.stdout.write(rowsFor([...(await listWindows()).values()], first, readCache()));
 }

@@ -609,7 +609,7 @@ Loaded right after the packages, before anything redisplays: a frame painted ear
 ;; show tabs
 (setopt whitespace-style '(tabs  tab-mark))
 ;; Leave out neotree and dired, where nerd-icons separates icons from file names with a tab
-(setopt whitespace-global-modes '(not neotree-mode dired-mode))
+(setopt whitespace-global-modes '(not neotree-mode dired-mode wt-sidebar-mode))
 
 (toy/defer (global-whitespace-mode 1))
 
@@ -2058,6 +2058,15 @@ Text in place of an image moves the lines below it."
       (toy/org-keep-link-text link))))
 
 (add-hook 'org-mode-hook #'toy/org-preview-images)
+#+END_SRC
+
+** Worktrees
+
+The sidebar and the dashboard of git worktrees, as those of tmux ([[../../bin/wt]]), with a tab for each worktree: [[./wt.el]].
+
+#+BEGIN_SRC elisp
+(dolist (command '(wt-sidebar wt-sidebar-focus wt-dashboard wt-claude))
+  (autoload command (expand-file-name "wt.el" user-emacs-directory) nil t))
 #+END_SRC
 
 ** neotree
@@ -6891,6 +6900,8 @@ TODO: merge all
     ;; @Sidebar
     " ni" #'toy/sidebar-imenu-focus
 
+    " nw" #'wt-sidebar
+    " nW" #'wt-sidebar-focus
     " nn" #'toy/neo-proj
     " nr" #'neotree-refresh
     " nt" #'neotree-toggle
@@ -7285,7 +7296,9 @@ TODO: merge
     " gR" #'toy/proj-grep
     " gf" #'magit-log-buffer-file
     " gb" #'magit-blame-echo
-    " gq" #'magit-blame-quit)
+    " gq" #'magit-blame-quit
+    " gw" #'wt-dashboard
+    " gc" #'wt-claude)
 
   (keymap-set minibuffer-local-map "C-a" #'evil-first-non-blank))
 (keymap-set minibuffer-local-map "C-e" #'end-of-line)

@@ -23,6 +23,17 @@ if [ "$1" = ack ]; then
   exit 0
 fi
 
+# Claude in a terminal of Emacs (editor/emacs-leaf/wt.el)
+if [ -n "$WT_AGENT_FILE" ]; then
+  cat >/dev/null
+  case $1 in
+    busy | done | wait) echo "$1" >"$WT_AGENT_FILE" ;;
+    idle) [ "$(cat "$WT_AGENT_FILE" 2>/dev/null)" = busy ] && rm -f "$WT_AGENT_FILE" ;;
+    clear) rm -f "$WT_AGENT_FILE" ;;
+  esac
+  exit 0
+fi
+
 [ -n "$TMUX_PANE" ] || exit 0
 cat >/dev/null
 
