@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Marks the agent's tmux pane with @agent = busy | done | wait; view.conf aggregates panes per window tab.
+# Marks the agent's tmux pane with @agent = busy | done | wait; gen.ts aggregates panes per window tab.
 #   tmux-agent.sh busy | done | wait | idle | clear  (Claude Code hooks)
 #   tmux-agent.sh ack WINDOW                    (tmux hook: flash and drop done/wait in a visited window)
 

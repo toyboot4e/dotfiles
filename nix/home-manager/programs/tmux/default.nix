@@ -26,12 +26,12 @@
   };
 
   # Sourced before the plugins (default order 1000) so they see the @options and
-  # continuum hooks the status-right set in view.conf
+  # continuum hooks the status-right set in generated.conf
   xdg.configFile."tmux/tmux.conf".text = lib.mkOrder 750 ''
     source-file ${config.home.homeDirectory}/dotfiles/tool/tmux/tmux.conf
   '';
 
-  # Stable path for the fzf script bindings in tmux.conf and bindings.conf
+  # Stable path for the fzf script bindings in tmux.conf and gen.ts
   xdg.configFile."tmux/plugins/tmux-fzf".source =
     "${pkgs.tmuxPlugins.tmux-fzf}/share/tmux-plugins/tmux-fzf";
 }

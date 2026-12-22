@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Checks that a window scrolled into an image keeps its place and its image while its tmux pane
-// zooms out of view and back, as tool/tmux/bindings.conf moves between zoomed panes: the pane
+// zooms out of view and back, as tool/tmux/gen.ts moves between zoomed panes: the pane
 // shrinks meanwhile, which scrolls point into view, and Emacs loses focus. Both splits are
 // checked: a side by side one changes the width of the window, a stacked one its height. Run
 // after `just tangle`.
