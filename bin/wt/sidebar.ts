@@ -26,7 +26,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { darkGreen, green, grey, lavender, mint, pastelGreen, red } from "../../tool/tmux/palette";
+import { grey, lavender, lightGreen, mint, red } from "../../tool/tmux/palette";
 import type { Worktree } from "./wt";
 
 const USAGE = `usage:
@@ -200,12 +200,9 @@ function drawRow(row: Row, indent: string, current: boolean, selected: boolean, 
   );
   const name = indent + truncate(row.label, width - 3 - indent.length - marks.length);
   const gap = " ".repeat(width - 2 - Bun.stringWidth(name) - marks.length);
-  const busy = row.agents.includes("busy");
-  // The colors of the window tabs
+  // The colors of the window tabs, but for the current row: a light background under the usual text
   const base = current
-    ? busy
-      ? bg(pastelGreen) + fg(darkGreen)
-      : bg(green) + fg("#ffffff")
+    ? bg(lightGreen)
     : row.agents.includes("wait")
       ? fg(red) + BOLD
       : row.agents.includes("done")
@@ -215,7 +212,7 @@ function drawRow(row: Row, indent: string, current: boolean, selected: boolean, 
             ? ""
             : BOLD
           : fg(grey);
-  const drawn = marks.map(({ mark, color }) => (current ? mark : fg(color) + mark)).join("");
+  const drawn = marks.map(({ mark, color }) => fg(color) + mark).join("");
   return `${base}${selected ? "▌" : " "}${name}${gap}${drawn} ${RESET}`;
 }
 
@@ -723,7 +720,7 @@ function alive(pid: string): boolean {
 
 /** Of the code, so that reloading the tmux configuration replaces a daemon that runs an older one */
 const version = () =>
-  Bun.hash(["sidebar.ts", "pick.ts", "wt.ts"].map((f) => readFileSync(join(import.meta.dir, f), "utf8")).join("")).toString(36);
+  Bun.hash(["sidebar.ts", "pick.ts", "wt.ts", "../../tool/tmux/palette.ts"].map((f) => readFileSync(join(import.meta.dir, f), "utf8")).join("")).toString(36);
 
 async function start() {
   if (alive(await option("@wt_sidebar_pid"))) {
