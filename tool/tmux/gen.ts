@@ -1,140 +1,13 @@
 #!/usr/bin/env bun
-// Writes generated.conf: the key bindings and the tab formats, which are unreadable in tmux's own syntax.
+// The key bindings and tab formats, as data. Running this renders them to generated.conf, which tmux.conf sources.
 // Plain settings live in tmux.conf. `C-] r` runs this and reloads.
 
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const out: string[] = [];
-const TMUX = "~/dotfiles/tool/tmux";
-const AGENT_HOOK = "~/.claude/hooks/tmux-agent.sh";
-
-const quote = (s: string) => (s.includes("'") ? `"${s.replace(/[\\"$]/g, "\\$&")}"` : `'${s}'`);
-const section = (title: string) => out.push("", `# ${title}`);
-
-// --------------------------------------------------------------------------------
-// Key bindings
-// --------------------------------------------------------------------------------
-
-const MODAL = "switch-client -T modal";
-const HERE = '-c "#{pane_current_path}"';
-
-/** Binds a modal key that leaves modal mode. */
-const once = (key: string, note: string, ...cmds: string[]) =>
-  out.push(`bind -N ${quote(note)} -T modal ${quote(key)} ${cmds.join(" \\; ")}`);
-/** Binds a modal key that stays in modal mode. */
-const stay = (key: string, note: string, ...cmds: string[]) => once(key, note, ...cmds, MODAL);
-
-const popup = (title: string, w: number, h: number, cmd: string) =>
-  `display-popup -E -w ${w}% -h ${h}% -T ${quote(` ${title} `)} ${quote(cmd)}`;
-
-section("Entry");
-// Only on the first load: `r` skips the plugin loaders, so their bindings must survive a reload
-out.push(
-  `if -F "#{!=:#{@bindings_loaded},1}" "unbind-key -a"`,
-  `set -g @bindings_loaded 1`,
-  // Modal mode is the interface; the prefix table only holds plugin keys and this way in
-  `set -g prefix 'C-\\'`,
-  `bind -T root 'C-]' ${MODAL}`,
-  `bind -N 'Enter modal mode' Enter ${MODAL}`,
-);
-
-section("Panes");
-const directions = [
-  { key: "h", name: "left", flag: "-L", step: 12, swap: "previous" },
-  { key: "j", name: "down", flag: "-D", step: 3, swap: "next" },
-  { key: "k", name: "up", flag: "-U", step: 3, swap: "previous" },
-  { key: "l", name: "right", flag: "-R", step: 12, swap: "next" },
-];
-for (const { key, name, flag, step, swap } of directions) {
-  const select = `select-pane ${flag}`;
-  stay(key, `Focus pane ${name}`, `if -F "#{window_zoomed_flag}" "${select} ; resize-pane -Z" "${select}"`);
-  stay(`C-${key}`, `Resize pane ${name}`, `resize-pane ${flag} ${step}`);
-  stay(key.toUpperCase(), `Swap pane with ${swap}`, `swap-pane -t ${swap === "next" ? "+1" : "-1"}`);
-}
-stay("a", "Split left", `split-window -h ${HERE}`, "swap-pane -t -1", "last-pane");
-stay("s", "Split below", `split-window -v ${HERE}`);
-stay("d", "Split right", `split-window -h ${HERE}`);
-stay("m", "Narrow terminal below", `split-window -v ${HERE} -l 4`, "select-pane -U");
-stay("=", "Equalize panes", `run-shell "${TMUX}/bin/tmux_equalize #{window_id}"`);
-stay("|", "Equalize pane widths", `run-shell "${TMUX}/bin/tmux_equalize #{window_id} x"`);
-stay("z", "Zoom pane", "resize-pane -Z");
-stay("o", "Rotate panes", "rotate-window");
-stay("!", "Break pane into window", "break-pane");
-stay("x", "Kill pane", "kill-pane");
-
-section("Windows");
-stay("w", "New window", `new-window -a ${HERE}`);
-once("W", "New window (named)", `command-prompt -p '>' -I "new-window -a -c '#{pane_current_path}' -n "`);
-stay("[", "Previous window", "select-window -t :-");
-stay("]", "Next window", "select-window -t :+");
-stay("q", "Move window left", "swap-window -t -1", "select-window -t :-");
-stay("e", "Move window right", "swap-window -t +1", "select-window -t :+");
-for (let i = 0; i < 9; i++) stay(`${i + 1}`, `Window ${i}`, `select-window -t ${i}`);
-stay("X", "Kill window", "kill-window");
-once("n", "Rename window", `command-prompt -p 'rename window>' 'rename-window -- "%%%"'`);
-stay(
-  "B",
-  "Name window after branch",
-  `run-shell ${quote(
-    `b=$(git -C #{q:pane_current_path} branch --show-current 2>/dev/null); ` +
-      `if [ -n "$b" ]; then tmux rename-window -t #{window_id} "$b"; else tmux display "not on a branch"; fi`,
-  )}`,
-);
-stay(
-  "R",
-  "Name window after repo",
-  `run-shell ${quote(
-    `d=$(git -C #{q:pane_current_path} rev-parse --path-format=absolute --git-common-dir 2>/dev/null); ` +
-      `if [ -z "$d" ]; then tmux display "not in a git repo"; ` +
-      `else [ "$(basename "$d")" = .git ] && d=$(dirname "$d"); ` +
-      `tmux rename-window -t #{window_id} "$(basename "$d" .git)"; fi`,
-  )}`,
-);
-stay("M", "Send windows to session", popup("send windows", 70, 60, `${TMUX}/bin/tmux_send_windows #{window_id}`));
-once("f", "Find window (fzf)", `run-shell -b "~/.config/tmux/plugins/tmux-fzf/scripts/window.sh switch"`);
-
-section("Sessions");
-stay("C-[", "Previous session", "switch-client -p");
-stay("C-]", "Next session", "switch-client -n");
-once("Space", "Choose session", "choose-session -Z");
-for (const key of ["S", "C-s"]) once(key, "New session", `command-prompt -p '>' -I 'new-session -s '`);
-for (const key of ["N", "C-n"]) {
-  once(key, "Rename session", `command-prompt -p 'rename session>' 'rename-session -- "%%%"'`);
-}
-
-section("Misc");
-stay("b", "Toggle status bar", "set -g status");
-once("c", "Copy mode", "copy-mode");
-stay("p", "Paste buffer", "paste-buffer");
-once(":", "Command prompt", "command-prompt -p '>'");
-once(
-  "r",
-  "Reload config",
-  `run-shell ${quote(
-    `bun ${TMUX}/gen.ts 2>&1 && tmux source-file ${TMUX}/tmux.conf && tmux display "config reloaded (plugins skipped)"`,
-  )}`,
-);
-stay(
-  "?",
-  "Show key bindings",
-  popup("modal keys", 70, 80, `tmux list-keys -N -P 'C-] ' -T modal | fzf --reverse --no-sort --prompt 'modal> '`),
-);
-once("Escape", "Exit modal mode", "switch-client -T root");
-
-// --------------------------------------------------------------------------------
-// Tabs
-// --------------------------------------------------------------------------------
-
-const set = (name: string, value: string) => out.push(`set -g ${name} ${quote(value)}`);
-const setw = (name: string, value: string) => out.push(`setw -g ${name} ${quote(value)}`);
-
-const cond = (test: string, yes: string, no = "") => `#{?${test},${yes},${no}}`;
-const eq = (a: string, b: string) => `#{==:${a},${b}}`;
-/** Escapes the commas, so a style only works inside cond(). */
-const style = (...attrs: string[]) => `#[${attrs.join("#,")}]`;
-const tab = (color: string, ...attrs: string[]) => style(`fg=${color}`, "bg=default", ...attrs, "reverse");
-const expand = (option: string) => `#{E:${option}}`;
+const bin = "~/dotfiles/tool/tmux/bin";
+const fzfWindow = "~/.config/tmux/plugins/tmux-fzf/scripts/window.sh";
+const here = '-c "#{pane_current_path}"';
 
 const red = "#d9534f";
 const mint = "#1fb5a8";
@@ -146,48 +19,230 @@ const darkGreen = "#1e4a36";
 const yellow = "#ccaa00";
 
 // Claude Code agents set the pane option @agent (tool/claude/hooks/tmux-agent.sh)
-const marks = { busy: "●", done: "✓", wait: "!" };
-const zoomed = "window_zoomed_flag";
-const any = (state: keyof typeof marks) => `#{m:*${state}*,${expand("@agent_states")}}`;
-
-section("Tabs");
+const busy = anyPane("busy");
+const done = anyPane("done");
+const wait = anyPane("wait");
 // One mark per agent pane, grouped by state (●●✓!)
-set(
-  "@agent_marks",
-  Object.entries(marks)
-    .map(([state, mark]) => `#{P:${cond(eq("#{@agent}", state), mark)}}`)
-    .join(""),
-);
-set("@agent_states", "#{P:#{@agent} }");
-setw(
-  "window-status-format",
-  cond(any("wait"), tab(red, "bold"), cond(any("done"), tab(mint, "bold"), cond(any("busy"), tab(lavender), tab(grey)))) +
-    `▓▒░ ${cond(expand("@agent_marks"), `${expand("@agent_marks")} `)}#I:#W ░▒▓`,
-);
+const marks = eachPane("busy", "●") + eachPane("done", "✓") + eachPane("wait", "!");
 
-const current = style("bg=default", `fg=${green}`, "reverse");
-set(
-  "@cur_style",
-  cond(any("busy"), tab(pastelGreen), cond(zoomed, style(`fg=${yellow}`, "reverse"), current)) +
-    cond(zoomed, style("italics")),
-);
-// Light text on pastel green is unreadable, so a working tab gets dark ink
-set("@cur_ink", cond(any("busy"), style("noreverse", `fg=${darkGreen}`, `bg=${pastelGreen}`)));
-const currentMarks = `${style("noitalics")}${expand("@agent_marks")} ${cond(zoomed, style("italics"))}`;
-setw(
-  "window-status-current-format",
-  `${expand("@cur_style")}▓▒░${expand("@cur_ink")} ${cond(expand("@agent_marks"), currentMarks)}#I:#W ${expand("@cur_style")}░▒▓`,
-);
+const zoomed = "window_zoomed_flag";
+const inModalMode = "#{==:#{client_key_table},modal}";
+const otherwise = "otherwise";
 
-// The session name turns yellow in modal mode
-const inModal = eq("#{client_key_table}", "modal");
-set("status-right", `${cond(inModal, style("bg=default", `fg=${yellow}`, "reverse"), current)}▓▒░ #S ░▒▓`);
+const config: Config = {
+  // Modal mode is the interface; the prefix table only holds plugin keys and a way in
+  prefix: "C-\\",
+  enterModal: { root: "C-]", prefix: "Enter" },
 
-section("Agents");
-// Visiting a window, or focusing the terminal on one, acknowledges its finished/waiting agents
-for (const hook of ["session-window-changed", "client-session-changed", "client-focus-in"]) {
-  out.push(`set-hook -g ${hook} 'run-shell -b "${AGENT_HOOK} ack #{window_id}"'`);
+  // Modal mode stays on after these keys
+  modalKeys: {
+    // Panes
+    h: ["Focus pane left", focus("-L")],
+    j: ["Focus pane down", focus("-D")],
+    k: ["Focus pane up", focus("-U")],
+    l: ["Focus pane right", focus("-R")],
+    H: ["Swap pane with previous", "swap-pane -t -1"],
+    J: ["Swap pane with next", "swap-pane -t +1"],
+    K: ["Swap pane with previous", "swap-pane -t -1"],
+    L: ["Swap pane with next", "swap-pane -t +1"],
+    "C-h": ["Resize pane left", "resize-pane -L 12"],
+    "C-j": ["Resize pane down", "resize-pane -D 3"],
+    "C-k": ["Resize pane up", "resize-pane -U 3"],
+    "C-l": ["Resize pane right", "resize-pane -R 12"],
+    a: ["Split left", `split-window -h ${here}`, "swap-pane -t -1", "last-pane"],
+    s: ["Split below", `split-window -v ${here}`],
+    d: ["Split right", `split-window -h ${here}`],
+    m: ["Narrow terminal below", `split-window -v ${here} -l 4`, "select-pane -U"],
+    "=": ["Equalize panes", run(`${bin}/tmux_equalize #{window_id}`)],
+    "|": ["Equalize pane widths", run(`${bin}/tmux_equalize #{window_id} x`)],
+    z: ["Zoom pane", "resize-pane -Z"],
+    o: ["Rotate panes", "rotate-window"],
+    "!": ["Break pane into window", "break-pane"],
+    x: ["Kill pane", "kill-pane"],
+
+    // Windows
+    w: ["New window", `new-window -a ${here}`],
+    "[": ["Previous window", "select-window -t :-"],
+    "]": ["Next window", "select-window -t :+"],
+    q: ["Move window left", "swap-window -t -1", "select-window -t :-"],
+    e: ["Move window right", "swap-window -t +1", "select-window -t :+"],
+    1: ["Window 0", "select-window -t 0"],
+    2: ["Window 1", "select-window -t 1"],
+    3: ["Window 2", "select-window -t 2"],
+    4: ["Window 3", "select-window -t 3"],
+    5: ["Window 4", "select-window -t 4"],
+    6: ["Window 5", "select-window -t 5"],
+    7: ["Window 6", "select-window -t 6"],
+    8: ["Window 7", "select-window -t 7"],
+    9: ["Window 8", "select-window -t 8"],
+    B: ["Name window after branch", run(`${bin}/tmux_name_window branch #{window_id} #{q:pane_current_path}`)],
+    R: ["Name window after repo", run(`${bin}/tmux_name_window repo #{window_id} #{q:pane_current_path}`)],
+    M: ["Send windows to session", popup("send windows", "70%", "60%", `${bin}/tmux_send_windows #{window_id}`)],
+    X: ["Kill window", "kill-window"],
+
+    // Sessions
+    "C-[": ["Previous session", "switch-client -p"],
+    "C-]": ["Next session", "switch-client -n"],
+
+    // Misc
+    b: ["Toggle status bar", "set -g status"],
+    p: ["Paste buffer", "paste-buffer"],
+    "?": [
+      "Show key bindings",
+      popup("modal keys", "70%", "80%", "tmux list-keys -N -P 'C-] ' -T modal | fzf --reverse --no-sort --prompt 'modal> '"),
+    ],
+  },
+
+  // Modal mode ends with these keys, most of which open something to type in
+  modalExitKeys: {
+    W: ["New window (named)", `command-prompt -p '>' -I "new-window -a -c '#{pane_current_path}' -n "`],
+    n: ["Rename window", `command-prompt -p 'rename window>' 'rename-window -- "%%%"'`],
+    f: ["Find window (fzf)", `run-shell -b "${fzfWindow} switch"`],
+    S: ["New session", "command-prompt -p '>' -I 'new-session -s '"],
+    "C-s": ["New session", "command-prompt -p '>' -I 'new-session -s '"],
+    N: ["Rename session", `command-prompt -p 'rename session>' 'rename-session -- "%%%"'`],
+    "C-n": ["Rename session", `command-prompt -p 'rename session>' 'rename-session -- "%%%"'`],
+    Space: ["Choose session", "choose-session -Z"],
+    c: ["Copy mode", "copy-mode"],
+    ":": ["Command prompt", "command-prompt -p '>'"],
+    r: [
+      "Reload config",
+      run(
+        "bun ~/dotfiles/tool/tmux/gen.ts 2>&1",
+        "tmux source-file ~/dotfiles/tool/tmux/tmux.conf",
+        'tmux display "config reloaded (plugins skipped)"',
+      ),
+    ],
+    Escape: ["Exit modal mode", "switch-client -T root"],
+  },
+
+  options: {
+    "window-status-format": [
+      match([wait, tab(red, "bold")], [done, tab(mint, "bold")], [busy, tab(lavender)], [otherwise, tab(grey)]),
+      "▓▒░ ",
+      match([marks, `${marks} `]),
+      "#I:#W ░▒▓",
+    ],
+    "window-status-current-format": [
+      currentTab(),
+      "▓▒░",
+      // Light text on pastel green is unreadable, so a working tab gets dark ink
+      match([busy, style("noreverse", `fg=${darkGreen}`, `bg=${pastelGreen}`)]),
+      " ",
+      match([marks, `${style("noitalics")}${marks} ${match([zoomed, style("italics")])}`]),
+      "#I:#W ",
+      currentTab(),
+      "░▒▓",
+    ],
+    "status-right": [match([inModalMode, tab(yellow)], [otherwise, tab(green)]), "▓▒░ #S ░▒▓"],
+  },
+
+  // Visiting a window, or focusing the terminal on one, acknowledges its finished/waiting agents
+  hooks: {
+    "session-window-changed": "~/.claude/hooks/tmux-agent.sh ack #{window_id}",
+    "client-session-changed": "~/.claude/hooks/tmux-agent.sh ack #{window_id}",
+    "client-focus-in": "~/.claude/hooks/tmux-agent.sh ack #{window_id}",
+  },
+};
+
+function currentTab() {
+  return (
+    match([busy, tab(pastelGreen)], [zoomed, tab(yellow)], [otherwise, tab(green)]) + match([zoomed, style("italics")])
+  );
 }
 
-const header = "# Generated by gen.ts. Do not edit: change gen.ts, then reload with `C-] r`.";
-writeFileSync(join(import.meta.dir, "generated.conf"), [header, ...out, ""].join("\n"));
+writeFileSync(join(import.meta.dir, "generated.conf"), render(config));
+
+// --------------------------------------------------------------------------------
+// Commands
+// --------------------------------------------------------------------------------
+
+/** Keeps the zoom when moving out of a zoomed pane. */
+function focus(direction: string) {
+  const select = `select-pane ${direction}`;
+  return `if -F "#{window_zoomed_flag}" "${select} ; resize-pane -Z" "${select}"`;
+}
+
+function run(...shell: string[]) {
+  return `run-shell ${quote(shell.join(" && "))}`;
+}
+
+function popup(title: string, width: string, height: string, shell: string) {
+  return `display-popup -E -w ${width} -h ${height} -T ${quote(` ${title} `)} ${quote(shell)}`;
+}
+
+// --------------------------------------------------------------------------------
+// Formats
+// --------------------------------------------------------------------------------
+
+function anyPane(state: string) {
+  return `#{m:*${state}*,#{P:#{@agent} }}`;
+}
+
+function eachPane(state: string, mark: string) {
+  return `#{P:#{?#{==:#{@agent},${state}},${mark},}}`;
+}
+
+/** The value of the first case whose condition holds, else nothing. */
+function match(...cases: [condition: string, value: string][]): string {
+  return cases.reduceRight(
+    (rest, [condition, value]) => (condition === otherwise ? value : `#{?${condition},${value},${rest}}`),
+    "",
+  );
+}
+
+/** Escapes its commas for match(), so it only works inside one. */
+function style(...attributes: string[]) {
+  return `#[${attributes.join("#,")}]`;
+}
+
+function tab(color: string, ...attributes: string[]) {
+  return style(`fg=${color}`, "bg=default", ...attributes, "reverse");
+}
+
+// --------------------------------------------------------------------------------
+// Rendering
+// --------------------------------------------------------------------------------
+
+type Keys = Record<string, [note: string, ...commands: string[]]>;
+
+type Config = {
+  prefix: string;
+  enterModal: { root: string; prefix: string };
+  modalKeys: Keys;
+  modalExitKeys: Keys;
+  options: Record<string, string[]>;
+  hooks: Record<string, string>;
+};
+
+function quote(s: string) {
+  return s.includes("'") ? `"${s.replace(/[\\"$]/g, "\\$&")}"` : `'${s}'`;
+}
+
+function render(c: Config) {
+  const modal = "switch-client -T modal";
+  const bind = (keys: Keys, ...after: string[]) =>
+    Object.entries(keys).map(
+      ([key, [note, ...commands]]) =>
+        `bind -N ${quote(note)} -T modal ${quote(key)} ${[...commands, ...after].join(" \\; ")}`,
+    );
+  return [
+    "# Generated by gen.ts. Do not edit: change gen.ts, then reload with `C-] r`.",
+    "",
+    // Only on the first load: `C-] r` skips the plugin loaders, so their bindings must survive a reload
+    'if -F "#{!=:#{@bindings_loaded},1}" "unbind-key -a"',
+    "set -g @bindings_loaded 1",
+    `set -g prefix ${quote(c.prefix)}`,
+    `bind -T root ${quote(c.enterModal.root)} ${modal}`,
+    `bind -N 'Enter modal mode' ${quote(c.enterModal.prefix)} ${modal}`,
+    "",
+    ...bind(c.modalKeys, modal),
+    "",
+    ...bind(c.modalExitKeys),
+    "",
+    ...Object.entries(c.options).map(([name, parts]) => `set -g ${name} ${quote(parts.join(""))}`),
+    "",
+    ...Object.entries(c.hooks).map(([name, shell]) => `set-hook -g ${name} ${quote(`run-shell -b "${shell}"`)}`),
+    "",
+  ].join("\n");
+}

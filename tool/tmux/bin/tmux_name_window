@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Names a window after the git branch or the repository of a directory.
+#   tmux_name_window branch | repo WINDOW DIR
+set -uo pipefail
+
+case $1 in
+  branch)
+    name=$(git -C "$3" branch --show-current 2>/dev/null)
+    missing='not on a branch'
+    ;;
+  repo)
+    # The common dir is shared by all worktrees, so each is named after the main checkout
+    dir=$(git -C "$3" rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+    [ "$(basename "$dir")" = .git ] && dir=$(dirname "$dir")
+    name=$(basename "$dir" .git)
+    missing='not in a git repo'
+    ;;
+esac
+
+if [ -n "$name" ]; then
+  tmux rename-window -t "$2" -- "$name"
+else
+  tmux display "$missing"
+fi
