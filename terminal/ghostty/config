@@ -34,6 +34,9 @@ palette = 14=#2a8cbf
 palette = 15=#555555
 
 keybind = shift+enter=text:\x1b\r
+# Worktree picker and sidebar in tmux: terminalKeys in tool/tmux/gen.ts
+keybind = cmd+o=csi:900~
+keybind = cmd+b=csi:901~
 
 # The toybeam.dev disco ball behind the text, cycled by disco.sh
 config-file = ?shader

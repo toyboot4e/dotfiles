@@ -120,6 +120,9 @@ const config: Config = {
     Escape: ["Exit modal mode", "switch-client -T root"],
   },
 
+  // Sent by the terminal for Cmd keys (terminal/ghostty/config), and work in any mode
+  terminalKeys: { "\\e[900~": "g", "\\e[901~": "t" },
+
   options: {
     "window-status-format": [
       match([wait, tab(red, "bold")], [done, tab(mint, "bold")], [busy, tab(lavender)], [otherwise, tab(grey)]),
@@ -215,6 +218,8 @@ type Config = {
   enterModal: { root: string; prefix: string };
   modalKeys: Keys;
   modalExitKeys: Keys;
+  /** Escape sequences and the modal key each stands for */
+  terminalKeys: Record<string, string>;
   options: Record<string, string[]>;
   hooks: Record<string, string>;
 };
@@ -243,6 +248,14 @@ function render(c: Config) {
     ...bind(c.modalKeys, modal),
     "",
     ...bind(c.modalExitKeys),
+    "",
+    ...Object.entries(c.terminalKeys).flatMap(([sequence, key], i) => {
+      const [note, ...commands] = c.modalKeys[key] ?? c.modalExitKeys[key];
+      return [
+        `set -s user-keys[${i}] "${sequence}"`,
+        `bind -N ${quote(note)} -T root User${i} ${commands.join(" \\; ")}`,
+      ];
+    }),
     "",
     ...Object.entries(c.options).map(([name, parts]) => `set -g ${name} ${quote(parts.join(""))}`),
     "",
