@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         GitHub: save comment and keep editing
 // @namespace    dotfiles
-// @version      0.4.0
+// @version      0.4.1
 // @downloadURL  https://raw.githubusercontent.com/toyboot4e/dotfiles/main/browser/userscripts/github-save-keep-editing.user.js
 // @updateURL    https://raw.githubusercontent.com/toyboot4e/dotfiles/main/browser/userscripts/github-save-keep-editing.user.js
 // @description  Ctrl/Cmd+S saves the comment being edited, then reopens the editor at the same caret. Pins Cancel / Update comment to the bottom of the window.
@@ -60,9 +60,11 @@
   }
 
   async function reopen(currentRoot) {
+    // The React UI closes the editor at once but keeps the menu button disabled until the save request finishes.
     const trigger = await until(() => {
       const root = currentRoot();
-      return root && editTriggerIn(root);
+      const el = root && editTriggerIn(root);
+      return el && !el.disabled && el;
     });
     if (!trigger) return null;
     trigger.click();
