@@ -1632,7 +1632,17 @@ Easy motion style jump.
 
 (leaf evil-ghostel
   :after evil ghostel
-  :hook (ghostel-mode-hook . evil-ghostel-mode))
+  :hook (ghostel-mode-hook . evil-ghostel-mode)
+  :custom (evil-ghostel-escape . 'evil)
+  :config
+  ;; ESC goes to normal state, so C-c ESC goes to the program instead
+  (evil-define-key* 'insert evil-ghostel-mode-map
+    (kbd "C-c <escape>") #'toy/ghostel-send-escape))
+
+(defun toy/ghostel-send-escape ()
+  "Send ESC to the program in the terminal, such as to interrupt Claude Code."
+  (interactive)
+  (ghostel-send-key "escape"))
 #+END_SRC
 
 ** hl-todo
