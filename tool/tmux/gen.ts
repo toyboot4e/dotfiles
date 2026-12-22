@@ -20,6 +20,9 @@ const marks = eachPane("busy", "●") + eachPane("done", "✓") + eachPane("wait
 const zoomed = "window_zoomed_flag";
 const inModalMode = "#{==:#{client_key_table},modal}";
 const otherwise = "otherwise";
+const sidebarWidth = "#{P:#{?@wt_sidebar,#{pane_width},}}";
+// Centers a popup of half the screen on what the worktree sidebar leaves
+const besideSidebar = `#{e|/:#{e|-:#{e|/:#{client_width},2},${match([zoomed, "0"], [sidebarWidth, sidebarWidth], [otherwise, "0"])}},2}`;
 
 const config: Config = {
   // Modal mode is the interface; the prefix table only holds plugin keys and a way in
@@ -95,6 +98,12 @@ const config: Config = {
     "C-s": ["New session", "command-prompt -p '>' -I 'new-session -s '"],
     N: ["Rename session", `command-prompt -p 'rename session>' 'rename-session -- "%%%"'`],
     "C-n": ["Rename session", `command-prompt -p 'rename session>' 'rename-session -- "%%%"'`],
+    // run-shell -C fills in the formats, which display-popup leaves alone.
+    // perf: several arguments run without the shell, and fish takes 50 ms to start
+    g: [
+      "Go to worktree",
+      `run-shell -C 'display-popup -E -x "${besideSidebar}" -w 50% -h 70% -T " worktrees " ~/dotfiles/bin/wt-pick "#{pane_id}" "#{client_name}"'`,
+    ],
     Space: ["Choose session", "choose-session -Z"],
     c: ["Copy mode", "copy-mode"],
     ":": ["Command prompt", "command-prompt -p '>'"],

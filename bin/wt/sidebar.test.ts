@@ -2,7 +2,8 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Cell, cleanSave, draw, fit, label, owner, proportion, type Row, without } from "./sidebar";
+import { entries, shortAge } from "./pick";
+import { type Cell, cleanSave, draw, fit, label, owner, proportion, type Pane, type Row, type Window, without } from "./sidebar";
 
 const pane = (I: string, x: number, w: number, y = 0, h = 20): Cell => ({ t: "p", x, y, w, h, I });
 const plain = (s: string) => Bun.stripANSI(s.replace(/\x1b\[\?\d+[hl]/g, "")).split("\r\n");
@@ -60,6 +61,30 @@ test("draw drops idle rows first when there is no room", () => {
   const projects = [{ name: "big", rows: [row("big", "@1"), ...idle] }, { name: "dots", rows: [row("dots", "@2")] }];
   const { text } = draw(projects, [], { width: 12, height: 6 }, "/big");
   expect(plain(text).map((l) => l.trimEnd())).toEqual([" big", "  a", "  b", "  +2 more", "", " dots"]);
+});
+
+test("entries put waiting agents first and unopened repositories last", () => {
+  const repo = (...paths: string[]) => paths.map((path) => ({ path, branch: "", locked: false }));
+  const at = (id: string, path: string, agent = "") => {
+    const panes = [{ id, window: `@${id}`, path, agent } as Pane];
+    return { id: `@${id}`, name: `w${id}`, panes } as Window;
+  };
+  const all = entries(
+    [repo("/g/closed"), repo("/g/r", "/g/r-ws/idle", "/g/r-ws/wait")],
+    [at("1", "/g/r"), at("2", "/g/r-ws/wait/src", "wait"), at("3", "/tmp")],
+  );
+  expect(all.map((e) => [e.project, e.label, e.pane])).toEqual([
+    ["r", "wait", "2"],
+    ["r", "r", "1"],
+    ["other", "w3", "3"],
+    ["r", "idle", undefined],
+    ["closed", "closed", undefined],
+  ]);
+  const windows = [at("1", "/g/r"), at("2", "/g/r", "wait"), at("3", "/tmp")];
+  const top = (from: string) => entries([repo("/g/r")], windows, from).map((e) => [e.label, e.window])[0];
+  expect(top("@2")).toEqual(["r", "@2"]);
+  expect(top("@3")).toEqual(["w3", "@3"]);
+  expect(["3 days ago", "11 months ago", ""].map(shortAge)).toEqual(["3d", "11mo", ""]);
 });
 
 test("cleanSave drops sidebar panes and their column", () => {
