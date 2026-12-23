@@ -48,9 +48,9 @@ test("draw expands the current project and keeps the open rows of the others", (
   const others = [{ label: "logs", path: "", window: "@4", agents: [] }];
   const lines = (current: string) =>
     plain(draw(projects, others, { width: 12, height: 20 }, current).text).map((l) => l.trimEnd());
-  expect(lines("/dots")).toEqual([" big", "  open    ●", "", " dots", " hobby    !", "", " other", "  logs"]);
-  expect(lines("/open")).toEqual([" big", "  open    ●", "  idle", "", " dots", " hobby    !", "", " other", "  logs"]);
-  const { targets } = draw(projects, others, { width: 12, height: 20 }, "/dots");
+  expect(lines("/dots\t@2")).toEqual([" big", "  open    ●", "", " dots", " hobby    !", "", " other", "  logs"]);
+  expect(lines("/open\t@1")).toEqual([" big", "  open    ●", "  idle", "", " dots", " hobby    !", "", " other", "  logs"]);
+  const { targets } = draw(projects, others, { width: 12, height: 20 }, "/dots\t@2");
   expect(targets[1]).toEqual({ path: "/open", window: "@1", section: 0 });
   expect(targets[2]).toBeNull();
   expect(targets[7]).toEqual({ path: "", window: "@4", section: 3 });
@@ -59,7 +59,7 @@ test("draw expands the current project and keeps the open rows of the others", (
 test("draw drops idle rows first when there is no room", () => {
   const idle = ["a", "b", "c", "d"].map((l) => row(l));
   const projects = [{ name: "big", rows: [row("big", "@1"), ...idle] }, { name: "dots", rows: [row("dots", "@2")] }];
-  const { text } = draw(projects, [], { width: 12, height: 6 }, "/big");
+  const { text } = draw(projects, [], { width: 12, height: 6 }, "/big\t@1");
   expect(plain(text).map((l) => l.trimEnd())).toEqual([" big", "  a", "  b", "  +2 more", "", " dots"]);
 });
 
@@ -175,6 +175,14 @@ test("the sidebar follows windows, repairs itself and leaves no trace", async ()
   await until("a new window for the clicked worktree", () =>
     tmux("list-panes", "-a", "-F", "#{pane_current_path}").includes("/repo-ws/feat-b"),
   );
+
+  tmux("new-window", "-d", "-n", "more", "-c", `${root}/repo-ws/feat-a`);
+  await until("a row for each window of a worktree", () => /feat-a two +!\n  feat-a more\n/.test(screen("one")));
+  await until("the sidebar of the new window", () => bar("more"));
+  tmux("select-pane", "-t", bar("more")!.id);
+  await until("the row of this very window selected", () => /  feat-a two.*\n▌ feat-a more/.test(screen("more")));
+  tmux("kill-window", "-t", "more");
+  await until("one row again", () => /  feat-a +!\n/.test(screen("one")));
 
   tmux("new-window", "-d", "-n", "three", "-c", root);
   await until("a sidebar in a new window", () => /repo *\n  feat-a.*\n  feat-b *\n\n other\n  three/.test(screen("three")));

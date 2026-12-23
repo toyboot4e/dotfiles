@@ -151,14 +151,21 @@ export function without({ V, L }: Layout, sidebar: string): Layout | null {
 // Rows
 // --------------------------------------------------------------------------------
 
-export type Row = { label: string; path: string; window?: string; agents: string[] };
+export type Row = {
+  label: string;
+  path: string;
+  window?: string;
+  agents: string[];
+  /** The name of the window, where a worktree has several */
+  hint?: string;
+};
 /** A repository, its main checkout first, then the worktrees with a window, then the idle ones. */
 export type Project = { name: string; rows: Row[] };
 /** What a click on a line does: go to the window, or open one at the path. */
 type Target = { path: string; window?: string; section?: number } | null;
 
-/** Rows of windows outside any repository have no path. */
-const keyOf = ({ path, window }: { path: string; window?: string }) => path || window;
+/** Tells rows apart: a worktree has one for each of its windows, and a window outside any repository has no path. */
+export const keyOf = ({ path, window }: { path: string; window?: string }) => `${path}\t${window ?? ""}`;
 
 export function label(main: string, path: string): string {
   const ws = `${main}-ws/`;
@@ -198,8 +205,11 @@ function drawRow(row: Row, indent: string, current: boolean, selected: boolean, 
   const marks = MARKS.flatMap(([state, mark, color]) =>
     row.agents.filter((a) => a === state).map(() => ({ mark, color })),
   );
-  const name = indent + truncate(row.label, width - 3 - indent.length - marks.length);
-  const gap = " ".repeat(width - 2 - Bun.stringWidth(name) - marks.length);
+  const room = width - 3 - indent.length - marks.length;
+  const name = indent + truncate(row.label, room);
+  const left = room + indent.length - Bun.stringWidth(name);
+  const hint = row.hint && left > 3 ? ` ${truncate(row.hint, left - 1)}` : "";
+  const gap = " ".repeat(left - Bun.stringWidth(hint) + 1);
   // The colors of the window tabs, but for the current row: a light background under the usual text
   const base = current
     ? bg(lightGreen)
@@ -213,7 +223,7 @@ function drawRow(row: Row, indent: string, current: boolean, selected: boolean, 
             : BOLD
           : fg(grey);
   const drawn = marks.map(({ mark, color }) => fg(color) + mark).join("");
-  return `${base}${selected ? "▌" : " "}${name}${gap}${drawn} ${RESET}`;
+  return `${base}${selected ? "▌" : " "}${name}${hint && fg(grey) + hint}${gap}${drawn} ${RESET}`;
 }
 
 type Size = { width: number; height: number };
@@ -221,10 +231,11 @@ type Line = { section: number; indent: string; row?: Row; text?: string };
 
 function layOut(projects: Project[], others: Row[], height: number, current?: string): Line[] {
   const blocks = projects.map(({ rows }, section) => {
+    const main = rows[0].path;
     const expanded = rows.some((r) => keyOf(r) === current);
     return rows
-      .filter((r, i) => expanded || i === 0 || r.window)
-      .map((row, i): Line => ({ section, indent: i === 0 ? "" : " ", row }));
+      .filter((r) => expanded || r.path === main || r.window)
+      .map((row): Line => ({ section, indent: row.path === main ? "" : " ", row }));
   });
   if (others.length > 0) {
     const section = projects.length;
@@ -249,7 +260,7 @@ function layOut(projects: Project[], others: Row[], height: number, current?: st
   return lines.slice(0, height);
 }
 
-/** The current and selected rows are given by path, or by window outside repositories. */
+/** The current and selected rows are given by their keys. */
 export function draw(
   projects: Project[],
   others: Row[],
@@ -503,7 +514,32 @@ export function rowsOf(trees: Worktree[], panes: Pane[]): Row[] {
   return [rows[0], ...rows.slice(1).filter((r) => r.window), ...rows.slice(1).filter((r) => !r.window)];
 }
 
-/** The selected path of each focused sidebar */
+/** Like rowsOf, but with a row for each window of a worktree, in the order of the windows. */
+function windowRowsOf(trees: Worktree[], windows: Window[]): Row[] {
+  // perf: find the worktree of each pane once
+  const owned = new Map<Worktree | undefined, Map<Window, Pane[]>>();
+  for (const window of windows)
+    for (const [tree, panes] of Map.groupBy(
+      window.panes.filter((p) => !p.sidebar),
+      (p) => owner(trees, p.path),
+    ))
+      owned.set(tree, (owned.get(tree) ?? new Map()).set(window, panes));
+  const rows = trees.map((tree): Row[] => {
+    const base = { label: label(trees[0].path, tree.path), path: tree.path };
+    const open = [...(owned.get(tree) ?? [])].map(([window, panes]) => ({
+      ...base,
+      window: window.id,
+      hint: window.name,
+      agents: panes.map((p) => p.agent).filter(Boolean),
+    }));
+    if (open.length === 0) return [{ ...base, agents: [] }];
+    return open.length === 1 ? [{ ...open[0], hint: undefined }] : open;
+  });
+  const linked = rows.slice(1);
+  return [...rows[0], ...linked.filter((r) => r[0].window).flat(), ...linked.filter((r) => !r[0].window).flat()];
+}
+
+/** The key of the selected row of each focused sidebar */
 const selected = new Map<string, string>();
 const targetsOf = new Map<string, Target[]>();
 /** The window whose sidebar takes the focus, once it has one */
@@ -515,7 +551,7 @@ function survey(windows: Map<string, Window>) {
   const treesAt = reposOf(content.map((p) => p.path));
   const projects = [...new Set(treesAt.values())]
     .filter((trees) => trees.length > 0)
-    .map((trees) => ({ name: basename(trees[0].path), rows: rowsOf(trees, content) }))
+    .map((trees) => ({ name: basename(trees[0].path), rows: windowRowsOf(trees, [...windows.values()]) }))
     .sort((a, b) => a.name.localeCompare(b.name) || a.rows[0].path.localeCompare(b.rows[0].path));
   const inRepo = (p: Pane) => treesAt.get(p.path)!.length > 0;
   const others = [...windows.values()]
@@ -526,7 +562,8 @@ function survey(windows: Map<string, Window>) {
     const own = window.panes.filter((p) => !p.sidebar);
     const focused = own.find((p) => p.active) ?? own.find((p) => p.last) ?? own[0];
     const here = focused && (inRepo(focused) ? focused : own.find(inRepo));
-    return here ? owner(treesAt.get(here.path)!, here.path)?.path : window.id;
+    const path = here && owner(treesAt.get(here.path)!, here.path)?.path;
+    return keyOf({ path: path ?? "", window: window.id });
   };
   return { projects, others, currentOf };
 }
@@ -539,12 +576,14 @@ function paint(terminal: string, text: string) {
 
 function redraw(windows: Map<string, Window>) {
   const { projects, others, currentOf } = survey(windows);
+  const keys = new Set([...projects.flatMap((p) => p.rows), ...others].map(keyOf));
   for (const window of windows.values()) {
     const bar = window.panes.find((p) => p.sidebar);
     if (!bar) continue;
     const current = currentOf(window);
     if (!bar.active) selected.delete(bar.id);
-    else if (!selected.has(bar.id)) selected.set(bar.id, current ?? "");
+    // A row goes away with its window, and changes as an idle worktree gets one
+    else if (!keys.has(selected.get(bar.id) ?? "")) selected.set(bar.id, current);
     const { text, targets } = draw(projects, others, bar, current, selected.get(bar.id));
     targetsOf.set(bar.id, targets);
     const frame = `${bar.width}x${bar.height}${text}`;
@@ -560,7 +599,7 @@ async function press(pane: string, key: string) {
   const page = targetsOf.get(pane)?.length ?? 0;
   const move = (to: number) => {
     const target = targets[Math.min(Math.max(to, 0), targets.length - 1)];
-    if (target) selected.set(pane, keyOf(target)!);
+    if (target) selected.set(pane, keyOf(target));
   };
   /** To the worktree last used in the previous or next project */
   const jump = (step: number) => {
