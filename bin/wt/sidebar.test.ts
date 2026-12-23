@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { entries, shortAge } from "./pick";
-import { type Cell, cleanSave, draw, fit, label, owner, proportion, readWorktrees, type Pane, type Row, type Window, without } from "./sidebar";
+import { type Cell, cleanSave, draw, fit, label, owner, proportion, readWorktrees, rearrange, type Pane, type Row, type Window, without } from "./sidebar";
 
 const pane = (I: string, x: number, w: number, y = 0, h = 20): Cell => ({ t: "p", x, y, w, h, I });
 const plain = (s: string) => Bun.stripANSI(s.replace(/\x1b\[\?\d+[hl]/g, "")).split("\r\n");
@@ -54,6 +54,24 @@ test("draw expands the current project and keeps the open rows of the others", (
   expect(targets[1]).toEqual({ path: "/open", window: "@1", section: 0 });
   expect(targets[2]).toBeNull();
   expect(targets[7]).toEqual({ path: "", window: "@4", section: 3 });
+});
+
+test("rearrange goes by the state of the agents, then by the latest change", () => {
+  const projects = [
+    { name: "a", rows: [row("a", "@1"), row("a-idle"), row("a-old", "@2"), row("a-new", "@3"), row("a-busy", "@4", ["busy"])] },
+    { name: "b", rows: [row("b", "@5"), row("b-done", "@6", ["done"]), row("b-wait", "@7", ["busy", "wait"])] },
+    { name: "c", rows: [row("c", "@8")] },
+    { name: "d", rows: [row("d", "@9")] },
+  ];
+  const at: Record<string, number> = { "@3": 5, "@9": 1 };
+  const sorted = rearrange(projects, [row("x", "@10"), row("y", "@11", ["done"])], (w) => at[w] ?? 0);
+  expect(sorted.projects.map((p) => p.rows.map((r) => r.label))).toEqual([
+    ["b", "b-wait", "b-done"],
+    ["a", "a-busy", "a-new", "a-old", "a-idle"],
+    ["d"],
+    ["c"],
+  ]);
+  expect(sorted.others.map((r) => r.label)).toEqual(["y", "x"]);
 });
 
 test("draw drops idle rows first when there is no room", () => {

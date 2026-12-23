@@ -159,7 +159,7 @@ export type Row = {
   /** The name of the window, where a worktree has several */
   hint?: string;
 };
-/** A repository, its main checkout first, then the worktrees with a window, then the idle ones. */
+/** A repository, its main checkout first. */
 export type Project = { name: string; rows: Row[] };
 /** What a click on a line does: go to the window, or open one at the path. */
 type Target = { path: string; window?: string; section?: number } | null;
@@ -539,6 +539,33 @@ function windowRowsOf(trees: Worktree[], windows: Window[]): Row[] {
   return [...rows[0], ...linked.filter((r) => r[0].window).flat(), ...linked.filter((r) => !r[0].window).flat()];
 }
 
+/** When the agents of each window last changed state */
+const updates = new Map<string, { agents: string; at: number }>();
+
+function noteUpdates(windows: Iterable<Window>) {
+  const at = Date.now();
+  for (const { id, panes } of windows) {
+    const agents = panes.map((p) => p.agent).filter(Boolean).sort().join(" ");
+    if (agents !== (updates.get(id)?.agents ?? "")) updates.set(id, { agents, at });
+  }
+}
+
+/** Orders rows as the picker does, by the state of their agents, then by the latest change of it. */
+export function rearrange(projects: Project[], others: Row[], updatedAt: (window: string) => number) {
+  const rank = (row: Row) => {
+    const state = ["wait", "done", "busy"].findIndex((s) => row.agents.includes(s));
+    return state >= 0 ? state : row.window ? 3 : 4;
+  };
+  const at = (row: Row) => (row.window ? updatedAt(row.window) : 0);
+  const compare = (a: Row, b: Row) => rank(a) - rank(b) || at(b) - at(a);
+  const sorted = projects.map(({ name, rows }) => {
+    const [main, linked] = [true, false].map((is) => rows.filter((r) => (r.path === rows[0].path) === is).sort(compare));
+    return { name, rows: [...main, ...linked] };
+  });
+  const top = new Map(sorted.map((p) => [p, p.rows.toSorted(compare)[0]]));
+  return { projects: sorted.sort((a, b) => compare(top.get(a)!, top.get(b)!)), others: others.toSorted(compare) };
+}
+
 /** The key of the selected row of each focused sidebar */
 const selected = new Map<string, string>();
 const targetsOf = new Map<string, Target[]>();
@@ -547,6 +574,7 @@ let focusNext: string | undefined;
 
 /** What there is to list, whichever window shows it. */
 function survey(windows: Map<string, Window>) {
+  noteUpdates(windows.values());
   const content = [...windows.values()].flatMap((w) => w.panes.filter((p) => !p.sidebar));
   const treesAt = reposOf(content.map((p) => p.path));
   const projects = [...new Set(treesAt.values())]
@@ -565,7 +593,7 @@ function survey(windows: Map<string, Window>) {
     const path = here && owner(treesAt.get(here.path)!, here.path)?.path;
     return keyOf({ path: path ?? "", window: window.id });
   };
-  return { projects, others, currentOf };
+  return { ...rearrange(projects, others, (window) => updates.get(window)?.at ?? 0), currentOf };
 }
 
 function paint(terminal: string, text: string) {
