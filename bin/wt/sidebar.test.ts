@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { entries, shortAge } from "./pick";
+import { entries, format, shortAge } from "./pick";
 import { type Cell, cleanSave, draw, fit, label, owner, proportion, readWorktrees, rearrange, type Pane, type Row, type Window, without } from "./sidebar";
 
 const pane = (I: string, x: number, w: number, y = 0, h = 20): Cell => ({ t: "p", x, y, w, h, I });
@@ -103,6 +103,13 @@ test("entries put waiting agents first and unopened repositories last", () => {
   expect(top("@2")).toEqual(["r", "@2"]);
   expect(top("@3")).toEqual(["w3", "@3"]);
   expect(["3 days ago", "11 months ago", ""].map(shortAge)).toEqual(["3d", "11mo", ""]);
+});
+
+test("format names worktrees by branch, or by folder without one", () => {
+  const trees = [["/g/r", "main"], ["/g/r-ws/feat-a", "feat/a"], ["/g/r-ws/loose", ""]];
+  const rows = format(entries([trees.map(([path, branch]) => ({ path, branch, locked: false }))], []));
+  const names = rows.split("\n").map((l) => Bun.stripANSI(l.split("\t")[3]).trim().split(/ +/).at(-1));
+  expect(names.slice(1)).toEqual(["main", "feat/a", "loose"]);
 });
 
 test("cleanSave drops sidebar panes and their column", () => {

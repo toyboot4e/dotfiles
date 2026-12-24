@@ -146,15 +146,16 @@ export function format(all: Entry[]): string {
   const column = (cells: string[], max: number) => Math.min(max, Math.max(...cells.map((c) => Bun.stringWidth(c))));
   // Fixed, as longer names may still come with the unopened repositories
   const project = 24;
-  const label = column(["WORKTREE", ...all.map((e) => e.label)], 64);
+  const nameOf = (e: Entry) => e.branch || e.label;
+  const branch = column(["BRANCH", ...all.map(nameOf)], 64);
   const line = (cells: string[]) => cells.join("  ");
   const header = line([
-    ...[pad("STATUS", 9), pad("PROJECT", project), pad("WORKTREE", label)],
+    ...[pad("STATUS", 9), pad("PROJECT", project), pad("BRANCH", branch)],
     ...[pad("PR", 14), pad("CHANGES", 11), "AGE"],
   ]);
   const rows = all.map((e) => {
     const s = state(e);
-    const name = pad(truncate(e.label, label), label);
+    const name = pad(truncate(nameOf(e), branch), branch);
     const changes = [e.added && fg(green) + `+${e.added}` + RESET, e.removed && fg(red) + `-${e.removed}` + RESET];
     const shown = line([
       s ? fg(s.color) + BOLD + pad(s.text, 9) + RESET : fg(green) + pad(e.current ? "  here" : "", 9) + RESET,
