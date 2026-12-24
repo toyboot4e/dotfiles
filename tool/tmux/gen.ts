@@ -52,7 +52,7 @@ const config: Config = {
     m: ["Narrow terminal below", `split-window -v ${here} -l 4`, "select-pane -U"],
     "=": ["Equalize panes", run(`${bin}/tmux_equalize #{window_id}`)],
     "|": ["Equalize pane widths", run(`${bin}/tmux_equalize #{window_id} x`)],
-    z: ["Zoom pane", "resize-pane -Z"],
+    z: ["Zoom pane", zoom()],
     o: ["Rotate panes", "rotate-window"],
     "!": ["Break pane into window", "break-pane"],
     x: ["Kill pane", "kill-pane"],
@@ -169,6 +169,14 @@ writeFileSync(join(import.meta.dir, "generated.conf"), render(config));
 // --------------------------------------------------------------------------------
 // Commands
 // --------------------------------------------------------------------------------
+
+/**
+ * Removes the title bar of the zoomed pane before unzooming. The hook in tmux.conf, which adds it, only removes it
+ * afterwards, which resizes the other panes twice, so that their content jumps by a row and back.
+ */
+function zoom() {
+  return `if -F "#{window_zoomed_flag}" "set -wu pane-border-status ; resize-pane -Z" "resize-pane -Z"`;
+}
 
 /** Keeps the zoom when moving out of a zoomed pane. */
 function focus(direction: string) {
