@@ -1,5 +1,10 @@
 # ~/.config/fish/config.fish
 
+# Homebrew, before interactive.fish since `_alias` skips commands missing from PATH
+if test -f /opt/homebrew/bin/brew
+    /opt/homebrew/bin/brew shellenv fish | source
+end
+
 status --is-interactive; and source ~/dotfiles/shell/fish/interactive.fish
 
 # `ghcup`
@@ -16,11 +21,6 @@ end
 # nix profile
 if test -f "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh"
     fenv source "$HOME/.nix-profile/etc/profile.d/hm-session-vars.sh" >/dev/null
-end
-
-# Homebrew
-if test -f /opt/homebrew/bin/brew
-    /opt/homebrew/bin/brew shellenv fish | source
 end
 
 # bun
