@@ -1,0 +1,174 @@
+--- a/input.c
++++ b/input.c
+@@ -2089,7 +2089,10 @@
+ 			}
+ 			break;
+ 		case 2026:
+-			screen_write_start_sync(ictx->wp);
++			if (ictx->wp == NULL)
++				screen_write_mode_set(sctx, MODE_SYNC);
++			else
++				screen_write_start_sync(ictx->wp);
+ 			break;
+ 		default:
+ 			log_debug("%s: unknown '%c'", __func__, ictx->ch);
+--- a/popup.c
++++ b/popup.c
+@@ -51,6 +51,11 @@
+ 
+ 	int			  close;
+ 
++	/* Not drawn while the job is in the middle of an update. */
++	int			  waiting;
++	int			  held;
++	struct event		  hold_timer;
++
+ 	/* Current position and size. */
+ 	u_int			  px;
+ 	u_int			  py;
+@@ -76,6 +81,7 @@
+ popup_free(struct popup_data *pd)
+ {
+ 	server_client_unref(pd->c);
++	evtimer_del(&pd->hold_timer);
+ 
+ 	if (pd->job != NULL)
+ 		job_free(pd->job);
+@@ -140,7 +146,10 @@
+ {
+ 	struct popup_data	*pd = ttyctx->arg;
+ 
+-	pd->c->flags |= CLIENT_REDRAWOVERLAY;
++	if (pd->s.mode & MODE_SYNC)
++		pd->held = 1;
++	else
++		pd->c->flags |= CLIENT_REDRAWOVERLAY;
+ }
+ 
+ static int
+@@ -222,6 +231,8 @@
+ 	struct grid_cell	 defaults;
+ 	struct tty_style_ctx	 style_ctx;
+ 
++	if (pd->waiting)
++		return;
+ 	popup_reapply_styles(pd);
+ 
+ 	screen_init(&s, pd->sx, pd->sy, 0);
+@@ -460,19 +471,46 @@
+ 	return (0);
+ }
+ 
++/* Draw what was held back. */
+ static void
++popup_release(struct popup_data *pd)
++{
++	evtimer_del(&pd->hold_timer);
++	pd->waiting = pd->held = 0;
++	pd->s.mode &= ~MODE_SYNC;
++	pd->c->flags |= CLIENT_REDRAWOVERLAY;
++}
++
++static void
++popup_hold_timer(__unused int fd, __unused short events, void *arg)
++{
++	popup_release(arg);
++}
++
++static void
+ popup_job_update_cb(struct job *job)
+ {
+ 	struct popup_data	*pd = job_get_data(job);
+ 	struct evbuffer		*evb = job_get_event(job)->input;
+ 	struct client		*c = pd->c;
+ 	struct screen		*s = &pd->s;
++	struct timeval		 timeout = { .tv_sec = 1 };
+ 	void			*data = EVBUFFER_DATA(evb);
+ 	size_t			 size = EVBUFFER_LENGTH(evb);
+ 
+ 	if (size == 0)
+ 		return;
+ 
++	/* The first output, or the end of the update it starts, shows the popup. */
++	if (pd->waiting && !pd->held) {
++		evtimer_del(&pd->hold_timer);
++		pd->held = 1;
++		pd->s.mode &= ~MODE_SYNC;
++	}
++	/* An update may start and end within this data. */
++	if (evbuffer_find(evb, (const u_char *)"\033[?2026", 7) != NULL)
++		pd->held = 1;
++
+ 	c->overlay_check = NULL;
+ 	c->overlay_data = NULL;
+ 	input_parse_screen(pd->ictx, s, popup_init_ctx_cb, pd, data, size);
+@@ -480,6 +518,13 @@
+ 	c->overlay_data = pd;
+ 
+ 	evbuffer_drain(evb, size);
++
++	if (pd->s.mode & MODE_SYNC) {
++		pd->held = 1;
++		if (!evtimer_pending(&pd->hold_timer, NULL))
++			evtimer_add(&pd->hold_timer, &timeout);
++	} else if (pd->held)
++		popup_release(pd);
+ }
+ 
+ static void
+@@ -568,6 +613,7 @@
+ 	u_int			 jx, jy;
+ 	struct options		*o;
+ 	struct style		 sytmp;
++	struct timeval		 wait = { .tv_usec = 50000 };
+ 
+ 	if (s != NULL)
+ 		o = s->curw->window->options;
+@@ -603,6 +649,7 @@
+ 
+ 	pd->c = c;
+ 	pd->c->references++;
++	evtimer_set(&pd->hold_timer, popup_hold_timer, pd);
+ 
+ 	pd->cb = cb;
+ 	pd->arg = arg;
+@@ -654,6 +701,11 @@
+ 		return (-1);
+ 	}
+ 	pd->ictx = input_init(NULL, job_get_event(pd->job), &pd->palette, c);
++
++	/* Appear with some content, but do not wait long for it. */
++	pd->waiting = 1;
++	pd->s.mode |= MODE_SYNC;
++	evtimer_add(&pd->hold_timer, &wait);
+ 
+ 	server_client_set_overlay(c, 0, popup_check_cb, popup_mode_cb,
+ 	    popup_draw_cb, popup_key_cb, popup_free_cb, popup_resize_cb, pd);
+--- a/screen-write.c
++++ b/screen-write.c
+@@ -1067,8 +1067,13 @@
+ {
+ 	struct window_pane	*wp = ctx->wp;
+ 
+-	if (wp == NULL)
++	if (wp == NULL) {
++		if (ctx->s->mode & MODE_SYNC) {
++			screen_write_collect_flush(ctx, 0, __func__);
++			ctx->s->mode &= ~MODE_SYNC;
++		}
+ 		return;
++	}
+ 	if (wp->base.mode & MODE_SYNC)
+ 		screen_write_collect_flush(ctx, 0, __func__);
+ 	screen_write_stop_sync(wp);
+--- a/server-client.c
++++ b/server-client.c
+@@ -2198,6 +2198,8 @@
+ 	if (c->overlay_draw != NULL) {
+ 		if (c->overlay_mode != NULL)
+ 			s = c->overlay_mode(c, c->overlay_data, &cx, &cy);
++		if (s != NULL)
++			pane_mode = s->mode;
+ 	} else if (w->menu != NULL) {
+ 		menu_get_cursor(w->menu, &cx, &cy);
+ 		s = menu_screen(w->menu);

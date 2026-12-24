@@ -7,6 +7,10 @@
 {
   programs.tmux = {
     enable = true;
+    # Popups appear complete and hold back unfinished updates, as panes do. Else the worktree picker flashes as it opens
+    package = pkgs.tmux.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./patches/popup-synchronized-output.patch ];
+    });
     sensibleOnTop = true;
     # Home Manager's base settings land after sensible and would undo it
     terminal = "tmux-256color";

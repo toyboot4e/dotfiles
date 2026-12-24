@@ -9,7 +9,6 @@
     # terminal
     # kitty
     alacritty
-    tmux
 
     # dev env
     direnv
