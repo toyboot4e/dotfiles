@@ -9,7 +9,7 @@
 // last.
 
 import { $ } from "bun";
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { green, grey, lavender, mint, red, yellow } from "../../tool/tmux/palette";
@@ -179,9 +179,15 @@ export function picture(rows: string): string {
   const shown = [`${fg(grey)}  ${header}`, ...lines.map((line, i) =>
     i === 0 ? `${highlight}${fg(green)}▌ ${RESET}${highlight}${line.replaceAll(RESET, RESET + highlight)}` : `  ${line}`,
   )];
+  const count = rows.split("\n").length - 1;
+  const info = `${count}/${count} +T`;
+  // fzf leaves the last column empty
+  const counter = `\x1b[1;999H\x1b[${info.length}D\x1b[38;5;101m${info}${RESET}`;
+  // fzf shows the cursor before it moves it, so leave it where the prompt ends
+  const prompt = "\x1b[1;3H\x1b[?25h";
   // From the bottom up: the lines below the edge land on the last one, where the right one then replaces them
   const placed = shown.map((line, i) => `\x1b[${i + 2};1H${line}\x1b[K${RESET}`).reverse();
-  return `\x1b[?1049h\x1b[?25l\x1b[?7l${placed.join("")}\x1b[?7h`;
+  return `\x1b[?2026h\x1b[?1049h\x1b[?25l\x1b[?7l${placed.join("")}${counter}\x1b[?7h${prompt}\x1b[?2026l`;
 }
 
 /** What --refresh and --prs found the last time, the latter by the path of the worktree. */
@@ -234,9 +240,20 @@ function keepWindows(shown: string) {
   for (const line of shown.split("\n")) seen.set(line.split("\t")[1], 1);
 }
 
-function replaceRows(file: string, rows: string) {
-  writeFileSync(`${file}.new`, rows);
-  console.log(`reload-sync(cat '${file}.new')`);
+/** What fzf does to show the new rows in place of any of the shown ones. */
+export function reloading(file: string, shown: string[], rows: string): string {
+  const reload = `reload-sync(cat '${file}')`;
+  const keys = (text: string) => text.split("\n").map((line) => line.split("\t", 2).join("\t")).join("\n");
+  // Tracking finds the selected row again if it moved, but hides the cursor and dims the prompt meanwhile
+  return shown.every((s) => keys(s) === keys(rows)) ? `toggle-track+${reload}+toggle-track` : reload;
+}
+
+/** Whether fzf shows the rows given to it at first or the ones of an earlier call is not known. */
+function replaceRows(file: string, shown: string, rows: string) {
+  const next = `${file}.new`;
+  const earlier = existsSync(next) ? [readFileSync(next, "utf8")] : [];
+  writeFileSync(next, rows);
+  console.log(reloading(next, [shown, ...earlier], rows));
 }
 
 async function saveDetails(from: string): Promise<Entry[]> {
@@ -254,7 +271,7 @@ async function refresh(from: string, file: string) {
   const all = await saveDetails(from);
   const { prs } = readCache();
   const rows = format(all.map((e) => withPr(e, prs)));
-  if (rows !== shown) replaceRows(file, rows);
+  if (rows !== shown) replaceRows(file, shown, rows);
 }
 
 async function savePrs() {
@@ -272,7 +289,8 @@ async function savePrs() {
 async function refreshPrs(from: string, file: string) {
   const age = Date.now() - (statSync(PRS, { throwIfNoEntry: false })?.mtimeMs ?? 0);
   if (age < PRS_TTL_MS) return;
-  keepWindows(readFileSync(file, "utf8"));
+  const shown = readFileSync(file, "utf8");
+  keepWindows(shown);
   const before = JSON.stringify(readCache().prs);
   // On its own, so that it finishes even if the picker is closed first
   const fetching = Bun.spawn([process.execPath, import.meta.path, "--save-prs"], {
@@ -282,7 +300,7 @@ async function refreshPrs(from: string, file: string) {
   await fetching.exited;
   const cache = readCache();
   if (JSON.stringify(cache.prs) !== before)
-    replaceRows(file, rowsFor([...(await listWindows()).values()], from, cache));
+    replaceRows(file, shown, rowsFor([...(await listWindows()).values()], from, cache));
 }
 
 if (import.meta.main) {

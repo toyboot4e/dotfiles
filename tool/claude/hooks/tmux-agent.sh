@@ -14,7 +14,8 @@ flash() {
 
 if [ "$1" = ack ]; then
   # wt-pick shows windows in passing and acknowledges the chosen one itself
-  picker=$(tmux show -gqv @wt_pick_pid)
+  picker=$(tmux showenv -gh WT_PICK_PID 2>/dev/null)
+  picker=${picker#*=}
   [ -n "$picker" ] && kill -0 "$picker" 2>/dev/null && exit 0
   for pane in $(tmux list-panes -t "$2" -F '#{?#{m/r:^(done|wait)$,#{@agent}},#{pane_id},}' 2>/dev/null); do
     tmux set -pu -t "$pane" @agent

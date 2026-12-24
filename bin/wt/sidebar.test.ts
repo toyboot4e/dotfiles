@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { entries, format, shortAge } from "./pick";
+import { entries, format, reloading, shortAge } from "./pick";
 import { type Cell, cleanSave, draw, fit, label, owner, proportion, readWorktrees, rearrange, type Pane, type Row, type Window, without } from "./sidebar";
 
 const pane = (I: string, x: number, w: number, y = 0, h = 20): Cell => ({ t: "p", x, y, w, h, I });
@@ -110,6 +110,13 @@ test("format names worktrees by branch, or by folder without one", () => {
   const rows = format(entries([trees.map(([path, branch]) => ({ path, branch, locked: false }))], []));
   const names = rows.split("\n").map((l) => Bun.stripANSI(l.split("\t")[3]).trim().split(/ +/).at(-1));
   expect(names.slice(1)).toEqual(["main", "feat/a", "loose"]);
+});
+
+test("reloading tracks the selected row only if the rows moved", () => {
+  const rows = (...ages: string[]) => ages.map((age, i) => `/${i}\t@${i}\t%${i}\t${age}`).join("\n");
+  const moved = rows("1m", "2m").split("\n").reverse().join("\n");
+  expect(reloading("f", [rows("1m", "2m")], rows("2m", "3m"))).toBe("toggle-track+reload-sync(cat 'f')+toggle-track");
+  expect(reloading("f", [rows("1m", "2m"), moved], rows("2m", "3m"))).toBe("reload-sync(cat 'f')");
 });
 
 test("cleanSave drops sidebar panes and their column", () => {
