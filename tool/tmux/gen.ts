@@ -86,6 +86,8 @@ const config: Config = {
     T: ["Toggle pane titles", 'set -gF pane-border-status "#{?#{==:#{pane-border-status},off},top,off}"'],
     t: ["Toggle worktree sidebar", 'set -gF @wt_sidebar_on "#{?@wt_sidebar_on,,1}"', "wait-for -S wt-sidebar"],
     p: ["Paste buffer", "paste-buffer"],
+    y: ["Save layout", run("#{@resurrect-save-script-path}")],
+    Y: ["Restore layout", run("#{@resurrect-restore-script-path}")],
     "?": [
       "Show key bindings",
       popup("modal keys", "70%", "80%", "tmux list-keys -N -P 'C-] ' -T modal | fzf --reverse --no-sort --prompt 'modal> '"),
