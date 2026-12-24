@@ -1,3 +1,10 @@
+Stop popups from flashing, for the worktree picker (bin/wt/pick.sh). Cosmetic: the picker works without this patch.
+
+Opening: tmux draws an empty box before the command prints anything. Wait for its first output instead, 50 ms at most.
+
+Redrawing: tmux honours synchronized output (CSI ? 2026 h/l) in panes but not in popups, which show half-drawn frames.
+Hold the popup back until the update ends, 1 s at most.
+
 --- a/input.c
 +++ b/input.c
 @@ -2089,7 +2089,10 @@
