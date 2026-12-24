@@ -1,34 +1,11 @@
-Stop full-screen programs from being drawn twice as their pane is resized by a zoom, split, closed pane or
-select-layout. Cosmetic.
+Stop full-screen programs from being drawn twice on zoom and unzoom. Cosmetic.
 
 tmux draws the old content at the new size at once, and only then tells the program, which repaints 10 to 40 ms later.
 Keep the old picture until the resized panes have repainted, 100 ms at most. A repaint clears the screen or goes down
 half of its lines. Less does not count, as Claude Code sets the mouse mode well before it repaints, and its spinner may
 still draw at the old size. Only waits for programs in the alternate screen, as shells repaint slowly or not at all.
-Resizing by mouse or with the terminal does not wait.
+Splits and closed panes do not wait, as that delays the worktree sidebar.
 
-diff --git a/cmd-select-layout.c b/cmd-select-layout.c
---- a/cmd-select-layout.c
-+++ b/cmd-select-layout.c
-@@ -144,6 +144,7 @@ changed:
- 	free(oldlayout);
- 	recalculate_sizes();
- 	server_redraw_window(w);
-+	window_await_repaint(w);
- 	events_fire_window("window-layout-changed", w);
- 	return (CMD_RETURN_NORMAL);
- 
-diff --git a/cmd-split-window.c b/cmd-split-window.c
---- a/cmd-split-window.c
-+++ b/cmd-split-window.c
-@@ -296,6 +296,7 @@ cmd_split_window_exec(struct cmd *self, struct cmdq_it
- 		server_redraw_window(wp->window);
- 	}
- 	server_redraw_session(s);
-+	window_await_repaint(wp->window);
- 
- 	if (args_has(args, 'M') && is_floating) {
- 		tc->tty.mouse_last_pane = new_wp->id;
 diff --git a/screen-write.c b/screen-write.c
 --- a/screen-write.c
 +++ b/screen-write.c
@@ -127,25 +104,6 @@ diff --git a/server-client.c b/server-client.c
  			server_client_check_redraw(c);
  			server_client_reset_state(c);
  		}
-diff --git a/server-fn.c b/server-fn.c
---- a/server-fn.c
-+++ b/server-fn.c
-@@ -232,6 +232,7 @@ server_kill_pane(struct window_pane *wp)
- 		window_remove_pane(w, wp);
- 		window_pop_zoom(w);
- 		server_redraw_window(w);
-+		window_await_repaint(w);
- 	}
- }
- 
-@@ -433,6 +434,7 @@ server_destroy_pane(struct window_pane *wp, int notify
- 	else {
- 		window_pop_zoom(w);
- 		server_redraw_window(w);
-+		window_await_repaint(w);
- 	}
- }
- 
 diff --git a/tmux.h b/tmux.h
 --- a/tmux.h
 +++ b/tmux.h
@@ -193,7 +151,7 @@ diff --git a/window.c b/window.c
 +}
 +
 +/*
-+ * After a layout change, keep the old picture until the programs that fill
++ * After a zoom or unzoom, keep the old picture until the programs that fill
 + * the screen have repainted at their new size.
 + */
 +void
