@@ -13,6 +13,7 @@ background = #fafafa
 foreground = #000000
 cursor-color = #7ab8d9
 cursor-text = #fafafa
+cursor-style-blink = false
 selection-background = #f8ec59
 selection-foreground = #000000
 palette-generate = false
