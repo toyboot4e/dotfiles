@@ -107,7 +107,7 @@ const config: Config = {
     // perf: several arguments run without the shell, and fish takes 50 ms to start
     g: [
       "Go to worktree",
-      `run-shell -C 'display-popup -E ${wide} -h 70% -T " worktrees " ~/dotfiles/bin/wt/pick.sh "#{client_name}" "#{window_id}" "#{@wt_sidebar_pid}" "#{@wt_pick_rows}"'`,
+      `run-shell -C 'display-popup -E -d ~ ${wide} -h 70% -T " worktrees " ~/dotfiles/bin/wt/pick.sh "#{client_name}" "#{window_id}" "#{@wt_sidebar_pid}" "#{@wt_pick_rows}"'`,
     ],
     Space: ["Choose session", "choose-session -Z"],
     c: ["Copy mode", "copy-mode"],
@@ -180,8 +180,9 @@ function run(...shell: string[]) {
   return `run-shell ${quote(shell.join(" && "))}`;
 }
 
+// In ~, as the mise shims print warnings about the project of the current directory, such as a missing .venv
 function popup(title: string, width: string, height: string, shell: string) {
-  return `display-popup -E -w ${width} -h ${height} -T ${quote(` ${title} `)} ${quote(shell)}`;
+  return `display-popup -E -d ~ -w ${width} -h ${height} -T ${quote(` ${title} `)} ${quote(shell)}`;
 }
 
 // --------------------------------------------------------------------------------
