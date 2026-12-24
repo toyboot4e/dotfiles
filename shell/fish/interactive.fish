@@ -25,7 +25,7 @@ bind \cd delete-char
 alias reload "source $HOME/.config/fish/config.fish"
 
 # this is required to let tmux use fish as a default shell
-set -x SHELL (which fish)
+set -x SHELL (command -s fish)
 
 # --------------------------------------------------------------------------------
 # fisher
