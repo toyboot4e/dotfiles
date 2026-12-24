@@ -14,7 +14,7 @@
 
 # TODO: only if zoxide exists
 if command -sq zoxide
-    zoxide init fish | source
+    _source_init zoxide init fish
 end
 
 set -g fish_greeting
@@ -38,7 +38,7 @@ end
 
 # fzf tab completion
 if command -sq fzf
-    fzf --fish | source
+    _source_init fzf --fish
     set -g FZF_COMPLETION_OPTS '--select-1 --exit-0'
     bind \t fzf_complete
     bind -M insert \t fzf_complete

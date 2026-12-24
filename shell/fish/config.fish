@@ -2,7 +2,7 @@
 
 # Homebrew, before interactive.fish since `_alias` skips commands missing from PATH
 if test -f /opt/homebrew/bin/brew
-    /opt/homebrew/bin/brew shellenv fish | source
+    _source_init /opt/homebrew/bin/brew shellenv fish
 end
 
 status --is-interactive; and source ~/dotfiles/shell/fish/interactive.fish
@@ -12,7 +12,7 @@ set -q GHCUP_INSTALL_BASE_PREFIX[1]; or set GHCUP_INSTALL_BASE_PREFIX $HOME
 set -gx PATH $HOME/.cabal/bin $HOME/.ghcup/bin $PATH # ghcup-env
 
 if command -sq direnv
-    direnv hook fish | source
+    _source_init direnv hook fish
 end
 
 # `home-manager` session variables
