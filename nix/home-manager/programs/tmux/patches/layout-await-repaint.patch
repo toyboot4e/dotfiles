@@ -2,12 +2,12 @@ Stop full-screen programs from being drawn twice as their pane is resized by a z
 select-layout. Cosmetic.
 
 tmux draws the old content at the new size at once, and only then tells the program, which repaints 10 to 40 ms later.
-Keep the old picture until the resized panes have repainted, 100 ms at most. Output without text does not count, as
-Claude Code sets the mouse mode well before it repaints. Only waits for programs in the alternate screen, as shells
-repaint slowly or not at all. Resizing by mouse or with the terminal does not wait.
+Keep the old picture until the resized panes have repainted, 100 ms at most. A repaint clears the screen or goes down
+half of its lines. Less does not count, as Claude Code sets the mouse mode well before it repaints, and its spinner may
+still draw at the old size. Only waits for programs in the alternate screen, as shells repaint slowly or not at all.
+Resizing by mouse or with the terminal does not wait.
 
 diff --git a/cmd-select-layout.c b/cmd-select-layout.c
-index 95f60e6..e2eb234 100644
 --- a/cmd-select-layout.c
 +++ b/cmd-select-layout.c
 @@ -144,6 +144,7 @@ changed:
@@ -19,10 +19,9 @@ index 95f60e6..e2eb234 100644
  	return (CMD_RETURN_NORMAL);
  
 diff --git a/cmd-split-window.c b/cmd-split-window.c
-index 641792e..30e3ae2 100644
 --- a/cmd-split-window.c
 +++ b/cmd-split-window.c
-@@ -296,6 +296,7 @@ cmd_split_window_exec(struct cmd *self, struct cmdq_item *item)
+@@ -296,6 +296,7 @@ cmd_split_window_exec(struct cmd *self, struct cmdq_it
  		server_redraw_window(wp->window);
  	}
  	server_redraw_session(s);
@@ -31,27 +30,75 @@ index 641792e..30e3ae2 100644
  	if (args_has(args, 'M') && is_floating) {
  		tc->tty.mouse_last_pane = new_wp->id;
 diff --git a/screen-write.c b/screen-write.c
-index 86fae4c..4aa8c40 100644
 --- a/screen-write.c
 +++ b/screen-write.c
-@@ -2622,6 +2622,9 @@ screen_write_collect_add(struct screen_write_ctx *ctx,
- 	u_int				 sx = screen_size_x(s);
- 	int				 collect;
- 
-+	if (ctx->wp != NULL && ctx->wp->repaint == REPAINT_AWAITED)
-+		ctx->wp->repaint = REPAINT_STARTED;
+@@ -1652,6 +1652,30 @@ screen_write_clearline(struct screen_write_ctx *ctx, u
+ 	ci->bg = bg;
+ 	TAILQ_INSERT_TAIL(&ctx->s->write_list[s->cy].items, ci, entry);
+ 	ctx->item = screen_write_get_citem();
++}
 +
- 	/*
- 	 * Don't need to check that the attributes and whatnot are still the
- 	 * same - input_parse will end the collection when anything that isn't
-diff --git a/server-client.c b/server-client.c
-index 74fdf41..ecd1aef 100644
---- a/server-client.c
-+++ b/server-client.c
-@@ -1891,6 +1891,24 @@ server_client_handle_key_after(struct client *c, struct key_event *event,
- 	return (server_client_handle_key0(c, event, after, next));
++/*
++ * A pane that has to repaint has started to once it clears the screen or goes
++ * down half of its lines. A few lines may be an animation at the old size.
++ */
++static void
++screen_write_check_repaint(struct screen_write_ctx *ctx, int clear)
++{
++	struct window_pane	*wp = ctx->wp;
++	struct screen		*s = ctx->s;
++
++	if (wp == NULL || wp->repaint != REPAINT_AWAITED)
++		return;
++	if (!clear) {
++		if (wp->repaint_lines != 0 && s->cy == wp->repaint_y)
++			return;
++		if (s->cy < wp->repaint_y)
++			wp->repaint_lines = 0;
++		wp->repaint_y = s->cy;
++		if (++wp->repaint_lines < (screen_size_y(s) + 1) / 2)
++			return;
++	}
++	wp->repaint = REPAINT_STARTED;
  }
  
+ /* Clear to end of line from cursor. */
+@@ -1663,6 +1687,8 @@ screen_write_clearendofline(struct screen_write_ctx *c
+ 	u_int				 sx = screen_size_x(s);
+ 	struct screen_write_citem	*ci = ctx->item;
+ 
++	screen_write_check_repaint(ctx, 0);
++
+ 	if (s->cx == 0) {
+ 		screen_write_clearline(ctx, bg);
+ 		return;
+@@ -2083,6 +2109,8 @@ screen_write_clearscreen(struct screen_write_ctx *ctx,
+ 	u_int			 y, i, xoff, yoff, ocx, ocy;
+ 	struct visible_ranges	*r;
+ 	struct visible_range	*ri;
++
++	screen_write_check_repaint(ctx, 1);
+ 
+ #ifdef ENABLE_SIXEL
+ 	if (image_free_all(s) && ctx->wp != NULL)
+@@ -2621,6 +2649,8 @@ screen_write_collect_add(struct screen_write_ctx *ctx,
+ 	struct screen_write_citem	*ci;
+ 	u_int				 sx = screen_size_x(s);
+ 	int				 collect;
++
++	screen_write_check_repaint(ctx, 0);
+ 
+ 	/*
+ 	 * Don't need to check that the attributes and whatnot are still the
+diff --git a/server-client.c b/server-client.c
+--- a/server-client.c
++++ b/server-client.c
+@@ -1889,6 +1889,24 @@ server_client_handle_key_after(struct client *c, struc
+     struct cmdq_item *after, struct cmdq_item **next)
+ {
+ 	return (server_client_handle_key0(c, event, after, next));
++}
++
 +/* Is a pane still to repaint at its new size? If so, redraw everything later. */
 +static int
 +server_client_await_repaint(struct client *c)
@@ -68,11 +115,9 @@ index 74fdf41..ecd1aef 100644
 +		}
 +	}
 +	return (0);
-+}
-+
+ }
+ 
  /* Client functions that need to happen every loop. */
- void
- server_client_loop(void)
 @@ -1921,6 +1939,8 @@ server_client_loop(void)
  		server_client_check_exit(c, 0);
  		if (c->session != NULL && c->session->curw != NULL) {
@@ -83,7 +128,6 @@ index 74fdf41..ecd1aef 100644
  			server_client_reset_state(c);
  		}
 diff --git a/server-fn.c b/server-fn.c
-index e9db5a8..26fb758 100644
 --- a/server-fn.c
 +++ b/server-fn.c
 @@ -232,6 +232,7 @@ server_kill_pane(struct window_pane *wp)
@@ -94,7 +138,7 @@ index e9db5a8..26fb758 100644
  	}
  }
  
-@@ -433,6 +434,7 @@ server_destroy_pane(struct window_pane *wp, int notify)
+@@ -433,6 +434,7 @@ server_destroy_pane(struct window_pane *wp, int notify
  	else {
  		window_pop_zoom(w);
  		server_redraw_window(w);
@@ -103,10 +147,9 @@ index e9db5a8..26fb758 100644
  }
  
 diff --git a/tmux.h b/tmux.h
-index b53dae8..a829461 100644
 --- a/tmux.h
 +++ b/tmux.h
-@@ -1380,6 +1380,13 @@ struct window_pane {
+@@ -1380,6 +1380,15 @@ struct window_pane {
  	struct window_pane_resizes resize_queue;
  	struct event	 resize_timer;
  	struct event	 sync_timer;
@@ -114,13 +157,15 @@ index b53dae8..a829461 100644
 +	enum {
 +		REPAINT_NONE,
 +		REPAINT_AWAITED,
-+		REPAINT_STARTED,	/* wrote some text */
++		REPAINT_STARTED,
 +		REPAINT_SETTLING
 +	}		 repaint;
++	u_int		 repaint_y;
++	u_int		 repaint_lines;
  
  	struct input_ctx *ictx;
  
-@@ -3745,6 +3752,7 @@ struct window_pane *window_add_pane(struct window *, struct window_pane *,
+@@ -3745,6 +3754,7 @@ int		 window_zoom(struct window_pane *);
  void		 window_resize(struct window *, u_int, u_int, int, int);
  void		 window_pane_send_resize(struct window_pane *, u_int, u_int);
  int		 window_zoom(struct window_pane *);
@@ -129,13 +174,14 @@ index b53dae8..a829461 100644
  int		 window_active_pane_is_over_zoom(struct window *);
  struct window_pane *window_zoomed_pane(struct window *);
 diff --git a/window.c b/window.c
-index 775afcb..ec0950b 100644
 --- a/window.c
 +++ b/window.c
-@@ -967,6 +967,65 @@ window_find_string(struct window *w, const char *s)
- 	return (window_get_active_at(w, x, y));
- }
+@@ -965,6 +965,67 @@ window_find_string(struct window *w, const char *s)
+ 		return (NULL);
  
+ 	return (window_get_active_at(w, x, y));
++}
++
 +/* Stop waiting for a pane to repaint. The event loop then redraws clients. */
 +static void
 +window_pane_repaint_timer(__unused int fd, __unused short events, void *arg)
@@ -171,6 +217,7 @@ index 775afcb..ec0950b 100644
 +		if (wp->repaint == REPAINT_NONE)
 +			evtimer_add(&wp->repaint_timer, &tv);
 +		wp->repaint = REPAINT_AWAITED;
++		wp->repaint_lines = 0;
 +	}
 +}
 +
@@ -185,6 +232,7 @@ index 775afcb..ec0950b 100644
 +	if (!TAILQ_EMPTY(&wp->resize_queue)) {
 +		/* It has yet to hear of its size. */
 +		wp->repaint = REPAINT_AWAITED;
++		wp->repaint_lines = 0;
 +		return;
 +	}
 +	if (wp->base.mode & MODE_SYNC)
@@ -193,12 +241,10 @@ index 775afcb..ec0950b 100644
 +	/* Programs without synchronized updates may write a bit more. */
 +	wp->repaint = REPAINT_SETTLING;
 +	evtimer_add(&wp->repaint_timer, &tv);
-+}
-+
+ }
+ 
  int
- window_zoom(struct window_pane *wp)
- {
-@@ -1015,6 +1074,7 @@ window_zoom(struct window_pane *wp)
+@@ -1015,6 +1076,7 @@ window_zoom(struct window_pane *wp)
  	events_fire_window("window-layout-changed", w);
  
  	redraw_invalidate_scene(w);
@@ -206,7 +252,7 @@ index 775afcb..ec0950b 100644
  	return (0);
  }
  
-@@ -1075,6 +1135,7 @@ window_unzoom(struct window *w, int notify)
+@@ -1075,6 +1137,7 @@ window_unzoom(struct window *w, int notify)
  	}
  
  	redraw_invalidate_scene(w);
@@ -214,7 +260,7 @@ index 775afcb..ec0950b 100644
  	return (0);
  }
  
-@@ -1603,6 +1664,8 @@ window_pane_destroy(struct window_pane *wp)
+@@ -1603,6 +1666,8 @@ window_pane_destroy(struct window_pane *wp)
  		event_del(&wp->resize_timer);
  	if (event_initialized(&wp->sync_timer))
  		event_del(&wp->sync_timer);
@@ -223,7 +269,7 @@ index 775afcb..ec0950b 100644
  	if (event_initialized(&wp->sb_auto_timer))
  		event_del(&wp->sb_auto_timer);
  	window_pane_clear_resizes(wp, NULL);
-@@ -1655,6 +1718,7 @@ window_pane_read_callback(__unused struct bufferevent *bufev, void *data)
+@@ -1655,6 +1720,7 @@ window_pane_read_callback(__unused struct bufferevent 
  	}
  	input_parse_pane(wp);
  	bufferevent_disable(wp->event, EV_READ);
