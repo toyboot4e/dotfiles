@@ -39,6 +39,7 @@ const MIN_WIDTH = 12;
 const MIN_WINDOW_WIDTH = 90;
 const TITLE = "wt-sidebar";
 const TICK_MS = 1000;
+const AUTOSAVE_CHECK_MS = 60_000;
 const CHANNEL = "wt-sidebar";
 
 const HOOKS = [
@@ -708,6 +709,16 @@ async function prepare(windows: Window[]) {
   }
 }
 
+/**
+ * tmux-continuum saves the layout from the status bar, so not while that is off or after reloading the configuration.
+ * Its script does nothing until the interval has passed. The timestamp is set as the plugin loads. Without it the script
+ * would save at once, over the layout about to be restored.
+ */
+async function autosave() {
+  const [script, last] = await Promise.all([option("@continuum-save-script-path"), option("@continuum-save-last-timestamp")]);
+  if (script && last) await $`${script}`.quiet().nothrow();
+}
+
 async function daemon() {
   let wake = () => {};
   let dirty = false;
@@ -751,6 +762,7 @@ async function daemon() {
   await tmux("set", "-g", "@wt_sidebar_version", version());
   await tmux("set", "-g", "@wt_sidebar_pid", `${process.pid}`, ";", "set", "-g", "@wt_pick_rows", rowsDir());
 
+  let checked = Date.now();
   while (!stopping) {
     dirty = false;
     let windows = await listWindows().catch(() => undefined);
@@ -765,6 +777,11 @@ async function daemon() {
       }
       for (const [pane, key] of keys.splice(0)) await press(pane, key);
       await tick(windows);
+      if (Date.now() - checked >= AUTOSAVE_CHECK_MS) {
+        checked = Date.now();
+        // Not awaited, as the save itself may keep the script's output open
+        autosave().catch((e) => console.error(String(e)));
+      }
     } catch (e) {
       console.error(String(e));
     }

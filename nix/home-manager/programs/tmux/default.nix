@@ -39,6 +39,8 @@
   # continuum hooks the status-right set in generated.conf
   xdg.configFile."tmux/tmux.conf".text = lib.mkOrder 750 ''
     source-file ${config.home.homeDirectory}/dotfiles/tool/tmux/tmux.conf
+    # For the daemon in bin/wt/sidebar.ts
+    set -g @continuum-save-script-path ${pkgs.tmuxPlugins.continuum}/share/tmux-plugins/continuum/scripts/continuum_save.sh
   '';
 
   # Stable path for the fzf script bindings in tmux.conf and gen.ts
