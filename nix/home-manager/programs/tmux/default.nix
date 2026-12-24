@@ -27,7 +27,9 @@
       fingers
       better-mouse-mode
       tmux-fzf
-      resurrect
+      (resurrect.overrideAttrs (old: {
+        patches = (old.patches or [ ]) ++ [ ./patches/resurrect-fast-save.patch ];
+      }))
       # Must stay last: it appends its auto-save hook to status-right
       continuum
     ];

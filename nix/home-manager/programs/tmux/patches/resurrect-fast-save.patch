@@ -1,0 +1,48 @@
+Save several times faster: 6 s with 50 panes before. Run ps once rather than for every pane, and take the history size
+from the list of panes. Always finds commands with ps, whatever @resurrect-save-command-strategy says.
+
+--- a/scripts/save.sh
++++ b/scripts/save.sh
+@@ -106,10 +106,7 @@
+ }
+ 
+ pane_full_command() {
+-	local pane_pid="$1"
+-	local strategy_file="$(_save_command_strategy_file)"
+-	# execute strategy script to get pane full command
+-	$strategy_file "$pane_pid"
++	awk -v ppid="$1" '$1 == ppid { sub(/^ *[0-9]+ /, ""); print; exit }' <<< "$PROCESSES"
+ }
+ 
+ number_nonempty_lines_on_screen() {
+@@ -123,11 +120,10 @@
+ # tests if there was any command output in the current pane
+ pane_has_any_content() {
+ 	local pane_id="$1"
+-	local history_size="$(tmux display -p -t "$pane_id" -F "#{history_size}")"
+-	local cursor_y="$(tmux display -p -t "$pane_id" -F "#{cursor_y}")"
++	local history_size="$2"
+ 	# doing "cheap" tests first
+ 	[ "$history_size" -gt 0 ] || # history has any content?
+-		[ "$cursor_y" -gt 0 ] || # cursor not in first line?
++		[ "$(tmux display -p -t "$pane_id" -F "#{cursor_y}")" -gt 0 ] || # cursor not in first line?
+ 		[ "$(number_nonempty_lines_on_screen "$pane_id")" -gt 1 ]
+ }
+ 
+@@ -135,7 +131,7 @@
+ 	local pane_id="$1"
+ 	local start_line="-$2"
+ 	local pane_contents_area="$3"
+-	if pane_has_any_content "$pane_id"; then
++	if pane_has_any_content "$pane_id" "$2"; then
+ 		if [ "$pane_contents_area" = "visible" ]; then
+ 			start_line="0"
+ 		fi
+@@ -188,6 +184,7 @@
+ # translates pane pid to process command running inside a pane
+ dump_panes() {
+ 	local full_command
++	local PROCESSES="$(ps -ao "ppid command")"
+ 	dump_panes_raw |
+ 		while IFS=$d read line_type session_name window_number window_active window_flags pane_index pane_title dir pane_active pane_command pane_pid history_size; do
+ 			# not saving panes from grouped sessions
