@@ -12,7 +12,7 @@
       patches = (old.patches or [ ]) ++ [
         ./patches/popup-synchronized-output.patch
         # Applies on top of the popup patch
-        ./patches/zoom-await-repaint.patch
+        ./patches/layout-await-repaint.patch
       ];
     });
     sensibleOnTop = true;

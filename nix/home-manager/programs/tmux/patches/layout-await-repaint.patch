@@ -1,0 +1,233 @@
+Stop full-screen programs from being drawn twice as their pane is resized by a zoom, split, closed pane or
+select-layout. Cosmetic.
+
+tmux draws the old content at the new size at once, and only then tells the program, which repaints 10 to 40 ms later.
+Keep the old picture until the resized panes have repainted, 100 ms at most. Output without text does not count, as
+Claude Code sets the mouse mode well before it repaints. Only waits for programs in the alternate screen, as shells
+repaint slowly or not at all. Resizing by mouse or with the terminal does not wait.
+
+diff --git a/cmd-select-layout.c b/cmd-select-layout.c
+index 95f60e6..e2eb234 100644
+--- a/cmd-select-layout.c
++++ b/cmd-select-layout.c
+@@ -144,6 +144,7 @@ changed:
+ 	free(oldlayout);
+ 	recalculate_sizes();
+ 	server_redraw_window(w);
++	window_await_repaint(w);
+ 	events_fire_window("window-layout-changed", w);
+ 	return (CMD_RETURN_NORMAL);
+ 
+diff --git a/cmd-split-window.c b/cmd-split-window.c
+index 641792e..30e3ae2 100644
+--- a/cmd-split-window.c
++++ b/cmd-split-window.c
+@@ -296,6 +296,7 @@ cmd_split_window_exec(struct cmd *self, struct cmdq_item *item)
+ 		server_redraw_window(wp->window);
+ 	}
+ 	server_redraw_session(s);
++	window_await_repaint(wp->window);
+ 
+ 	if (args_has(args, 'M') && is_floating) {
+ 		tc->tty.mouse_last_pane = new_wp->id;
+diff --git a/screen-write.c b/screen-write.c
+index 86fae4c..4aa8c40 100644
+--- a/screen-write.c
++++ b/screen-write.c
+@@ -2622,6 +2622,9 @@ screen_write_collect_add(struct screen_write_ctx *ctx,
+ 	u_int				 sx = screen_size_x(s);
+ 	int				 collect;
+ 
++	if (ctx->wp != NULL && ctx->wp->repaint == REPAINT_AWAITED)
++		ctx->wp->repaint = REPAINT_STARTED;
++
+ 	/*
+ 	 * Don't need to check that the attributes and whatnot are still the
+ 	 * same - input_parse will end the collection when anything that isn't
+diff --git a/server-client.c b/server-client.c
+index 74fdf41..ecd1aef 100644
+--- a/server-client.c
++++ b/server-client.c
+@@ -1891,6 +1891,24 @@ server_client_handle_key_after(struct client *c, struct key_event *event,
+ 	return (server_client_handle_key0(c, event, after, next));
+ }
+ 
++/* Is a pane still to repaint at its new size? If so, redraw everything later. */
++static int
++server_client_await_repaint(struct client *c)
++{
++	struct window_pane	*wp;
++
++	if (c->flags & (CLIENT_CONTROL|CLIENT_SUSPENDED))
++		return (0);
++	TAILQ_FOREACH(wp, &c->session->curw->window->panes, entry) {
++		if (wp->repaint != REPAINT_NONE &&
++		    window_pane_is_visible(wp)) {
++			c->flags |= CLIENT_REDRAWWINDOW;
++			return (1);
++		}
++	}
++	return (0);
++}
++
+ /* Client functions that need to happen every loop. */
+ void
+ server_client_loop(void)
+@@ -1921,6 +1939,8 @@ server_client_loop(void)
+ 		server_client_check_exit(c, 0);
+ 		if (c->session != NULL && c->session->curw != NULL) {
+ 			server_client_check_modes(c);
++			if (server_client_await_repaint(c))
++				continue;
+ 			server_client_check_redraw(c);
+ 			server_client_reset_state(c);
+ 		}
+diff --git a/server-fn.c b/server-fn.c
+index e9db5a8..26fb758 100644
+--- a/server-fn.c
++++ b/server-fn.c
+@@ -232,6 +232,7 @@ server_kill_pane(struct window_pane *wp)
+ 		window_remove_pane(w, wp);
+ 		window_pop_zoom(w);
+ 		server_redraw_window(w);
++		window_await_repaint(w);
+ 	}
+ }
+ 
+@@ -433,6 +434,7 @@ server_destroy_pane(struct window_pane *wp, int notify)
+ 	else {
+ 		window_pop_zoom(w);
+ 		server_redraw_window(w);
++		window_await_repaint(w);
+ 	}
+ }
+ 
+diff --git a/tmux.h b/tmux.h
+index b53dae8..a829461 100644
+--- a/tmux.h
++++ b/tmux.h
+@@ -1380,6 +1380,13 @@ struct window_pane {
+ 	struct window_pane_resizes resize_queue;
+ 	struct event	 resize_timer;
+ 	struct event	 sync_timer;
++	struct event	 repaint_timer;
++	enum {
++		REPAINT_NONE,
++		REPAINT_AWAITED,
++		REPAINT_STARTED,	/* wrote some text */
++		REPAINT_SETTLING
++	}		 repaint;
+ 
+ 	struct input_ctx *ictx;
+ 
+@@ -3745,6 +3752,7 @@ struct window_pane *window_add_pane(struct window *, struct window_pane *,
+ void		 window_resize(struct window *, u_int, u_int, int, int);
+ void		 window_pane_send_resize(struct window_pane *, u_int, u_int);
+ int		 window_zoom(struct window_pane *);
++void		 window_await_repaint(struct window *);
+ int		 window_unzoom(struct window *, int);
+ int		 window_active_pane_is_over_zoom(struct window *);
+ struct window_pane *window_zoomed_pane(struct window *);
+diff --git a/window.c b/window.c
+index 775afcb..ec0950b 100644
+--- a/window.c
++++ b/window.c
+@@ -967,6 +967,65 @@ window_find_string(struct window *w, const char *s)
+ 	return (window_get_active_at(w, x, y));
+ }
+ 
++/* Stop waiting for a pane to repaint. The event loop then redraws clients. */
++static void
++window_pane_repaint_timer(__unused int fd, __unused short events, void *arg)
++{
++	struct window_pane	*wp = arg;
++
++	log_debug("%s: %%%u (%d)", __func__, wp->id, wp->repaint);
++	wp->repaint = REPAINT_NONE;
++}
++
++/*
++ * After a layout change, keep the old picture until the programs that fill
++ * the screen have repainted at their new size.
++ */
++void
++window_await_repaint(struct window *w)
++{
++	struct window_pane	*wp;
++	struct timeval		 tv = { .tv_usec = 100000 };
++
++	TAILQ_FOREACH(wp, &w->panes, entry) {
++		if (wp->fd == -1 ||
++		    wp->base.saved_grid == NULL ||
++		    !TAILQ_EMPTY(&wp->modes) ||
++		    TAILQ_EMPTY(&wp->resize_queue) ||
++		    !window_pane_is_visible(wp))
++			continue;
++		if (!event_initialized(&wp->repaint_timer)) {
++			evtimer_set(&wp->repaint_timer,
++			    window_pane_repaint_timer, wp);
++		}
++		/* Not put off by further changes, so that it always ends. */
++		if (wp->repaint == REPAINT_NONE)
++			evtimer_add(&wp->repaint_timer, &tv);
++		wp->repaint = REPAINT_AWAITED;
++	}
++}
++
++/* Look at whether what a pane has just written was its repaint. */
++static void
++window_pane_check_repaint(struct window_pane *wp)
++{
++	struct timeval	tv = { .tv_usec = 3000 };
++
++	if (wp->repaint != REPAINT_STARTED)
++		return;
++	if (!TAILQ_EMPTY(&wp->resize_queue)) {
++		/* It has yet to hear of its size. */
++		wp->repaint = REPAINT_AWAITED;
++		return;
++	}
++	if (wp->base.mode & MODE_SYNC)
++		return;
++
++	/* Programs without synchronized updates may write a bit more. */
++	wp->repaint = REPAINT_SETTLING;
++	evtimer_add(&wp->repaint_timer, &tv);
++}
++
+ int
+ window_zoom(struct window_pane *wp)
+ {
+@@ -1015,6 +1074,7 @@ window_zoom(struct window_pane *wp)
+ 	events_fire_window("window-layout-changed", w);
+ 
+ 	redraw_invalidate_scene(w);
++	window_await_repaint(w);
+ 	return (0);
+ }
+ 
+@@ -1075,6 +1135,7 @@ window_unzoom(struct window *w, int notify)
+ 	}
+ 
+ 	redraw_invalidate_scene(w);
++	window_await_repaint(w);
+ 	return (0);
+ }
+ 
+@@ -1603,6 +1664,8 @@ window_pane_destroy(struct window_pane *wp)
+ 		event_del(&wp->resize_timer);
+ 	if (event_initialized(&wp->sync_timer))
+ 		event_del(&wp->sync_timer);
++	if (event_initialized(&wp->repaint_timer))
++		event_del(&wp->repaint_timer);
+ 	if (event_initialized(&wp->sb_auto_timer))
+ 		event_del(&wp->sb_auto_timer);
+ 	window_pane_clear_resizes(wp, NULL);
+@@ -1655,6 +1718,7 @@ window_pane_read_callback(__unused struct bufferevent *bufev, void *data)
+ 	}
+ 	input_parse_pane(wp);
+ 	bufferevent_disable(wp->event, EV_READ);
++	window_pane_check_repaint(wp);
+ }
+ 
+ static void
