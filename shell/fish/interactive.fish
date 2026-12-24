@@ -17,6 +17,8 @@ if command -sq zoxide
     zoxide init fish | source
 end
 
+set -g fish_greeting
+
 # Prevent Ctrl+D from closing the shell
 bind \cd delete-char
 
