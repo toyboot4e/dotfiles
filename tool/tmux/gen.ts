@@ -83,6 +83,7 @@ const config: Config = {
 
     // Misc
     b: ["Toggle status bar", "set -g status"],
+    T: ["Toggle pane titles", 'set -gF pane-border-status "#{?#{==:#{pane-border-status},off},top,off}"'],
     t: ["Toggle worktree sidebar", 'set -gF @wt_sidebar_on "#{?@wt_sidebar_on,,1}"', "wait-for -S wt-sidebar"],
     p: ["Paste buffer", "paste-buffer"],
     "?": [
