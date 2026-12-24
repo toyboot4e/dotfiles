@@ -7,9 +7,13 @@
 {
   programs.tmux = {
     enable = true;
-    # Popups appear complete and hold back unfinished updates, as panes do. Else the worktree picker flashes as it opens
+    # Each patch says what it is for at its top
     package = pkgs.tmux.overrideAttrs (old: {
-      patches = (old.patches or [ ]) ++ [ ./patches/popup-synchronized-output.patch ];
+      patches = (old.patches or [ ]) ++ [
+        ./patches/popup-synchronized-output.patch
+        # Applies on top of the popup patch
+        ./patches/zoom-await-repaint.patch
+      ];
     });
     sensibleOnTop = true;
     # Home Manager's base settings land after sensible and would undo it
