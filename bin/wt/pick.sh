@@ -20,7 +20,8 @@ fi
 tab=$(printf '\t')
 choice=$(
   # --sync: without it the first frame is sometimes empty
-  fzf --sync --ansi --reverse --delimiter="$tab" --with-nth=4 --header-lines=1 --cycle --track --id-nth=1,2 \
+  # perf: fzf waits 100 ms after ESC for the rest of a key sequence, which tmux always sends in one piece
+  ESCDELAY=0 fzf --sync --no-sort --ansi --reverse --delimiter="$tab" --with-nth=4 --header-lines=1 --cycle --track --id-nth=1,2 \
     --prompt='  ' --pointer=▌ --gutter=' ' --info=inline-right --highlight-line --no-separator \
     --color='light,fg+:-1,bg+:#dcefe6,gutter:-1,pointer:#469c76,prompt:#469c76,header:#888888' \
     --bind='ctrl-f:page-down,ctrl-b:page-up' \
