@@ -6935,14 +6935,19 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 
 #+BEGIN_SRC elisp
 ;; https://www.emacswiki.org/emacs/NeoTree
-(defun toy/neo-cwd ()
-  "Open NeoTree on the directory of the current buffer, at its file."
+(defun toy/neo-reveal ()
+  "Open NeoTree on the repository root, at the file or the directory of the current buffer.
+Outside a repository, open it on that directory."
   (interactive)
-  (let ((dir (expand-file-name default-directory))
-        (file (buffer-file-name)))
-    (neotree-dir dir)
-    (when file
-      (neotree-find file))))
+  (let* ((dir (expand-file-name default-directory))
+         (file (buffer-file-name))
+         (root (expand-file-name (or (locate-dominating-file dir ".git") dir))))
+    (neotree-dir root)
+    (cond (file (neotree-find file))
+          ((not (file-equal-p dir root))
+           (let ((node (directory-file-name dir)))
+             (neo-buffer--set-expand node t)
+             (neotree-find node))))))
 #+END_SRC
 
 #+BEGIN_SRC elisp
@@ -7081,7 +7086,7 @@ TODO: merge all
 
     " nw" #'wt-sidebar
     " nW" #'wt-sidebar-focus
-    " nn" #'toy/neo-cwd
+    " nn" #'toy/neo-reveal
     " nr" #'neotree-refresh
     " nt" #'neotree-toggle
     " nf" #'neotree-find
