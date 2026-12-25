@@ -6935,18 +6935,14 @@ As in https://zenn.dev/vim_jp/articles/43d021f461f3a4
 
 #+BEGIN_SRC elisp
 ;; https://www.emacswiki.org/emacs/NeoTree
-(defun toy/neo-proj ()
-  "Open NeoTree using the git root."
+(defun toy/neo-cwd ()
+  "Open NeoTree on the directory of the current buffer, at its file."
   (interactive)
-  (let ((project-dir (projectile-project-root))
-        (file-name (buffer-file-name)))
-    (neotree-show)
-    (if project-dir
-        (if (neo-global--window-exists-p)
-            (progn
-              (neotree-dir project-dir)
-              (neotree-find file-name)))
-      (message "Could not find git project root."))))
+  (let ((dir (expand-file-name default-directory))
+        (file (buffer-file-name)))
+    (neotree-dir dir)
+    (when file
+      (neotree-find file))))
 #+END_SRC
 
 #+BEGIN_SRC elisp
@@ -7085,7 +7081,7 @@ TODO: merge all
 
     " nw" #'wt-sidebar
     " nW" #'wt-sidebar-focus
-    " nn" #'toy/neo-proj
+    " nn" #'toy/neo-cwd
     " nr" #'neotree-refresh
     " nt" #'neotree-toggle
     " nf" #'neotree-find
