@@ -143,8 +143,8 @@ test("format names worktrees by branch, or by folder without one", () => {
 test("reloading tracks the selected row only if the rows moved", () => {
   const rows = (...ages: string[]) => ages.map((age, i) => `/${i}\t@${i}\t%${i}\t${age}`).join("\n");
   const moved = rows("1m", "2m").split("\n").reverse().join("\n");
-  expect(reloading("f", [rows("1m", "2m")], rows("2m", "3m"))).toBe("toggle-track+reload-sync(cat 'f')+toggle-track");
-  expect(reloading("f", [rows("1m", "2m"), moved], rows("2m", "3m"))).toBe("reload-sync(cat 'f')");
+  expect(reloading("f", [rows("1m", "2m")], rows("2m", "3m"))).toBe("reload-sync(cat 'f')");
+  expect(reloading("f", [rows("1m", "2m"), moved], rows("2m", "3m"))).toBe("track-current+reload-sync(cat 'f')");
 });
 
 test("cleanSave drops sidebar panes and their column", () => {

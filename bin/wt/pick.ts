@@ -181,7 +181,7 @@ export function picture(rows: string): string {
     i === 0 ? `${highlight}${fg(green)}▌ ${RESET}${highlight}${line.replaceAll(RESET, RESET + highlight)}` : `  ${line}`,
   )];
   const count = rows.split("\n").length - 1;
-  const info = `${count}/${count} +T`;
+  const info = `${count}/${count}`;
   // fzf leaves the last column empty
   const counter = `\x1b[1;999H\x1b[${info.length}D\x1b[38;5;101m${info}${RESET}`;
   // fzf shows the cursor before it moves it, so leave it where the prompt ends
@@ -246,7 +246,7 @@ export function reloading(file: string, shown: string[], rows: string): string {
   const reload = `reload-sync(cat '${file}')`;
   const keys = (text: string) => text.split("\n").map((line) => line.split("\t", 2).join("\t")).join("\n");
   // Tracking finds the selected row again if it moved, but hides the cursor and dims the prompt meanwhile
-  return shown.every((s) => keys(s) === keys(rows)) ? `toggle-track+${reload}+toggle-track` : reload;
+  return shown.every((s) => keys(s) === keys(rows)) ? reload : `track-current+${reload}`;
 }
 
 /** Whether fzf shows the rows given to it at first or the ones of an earlier call is not known. */

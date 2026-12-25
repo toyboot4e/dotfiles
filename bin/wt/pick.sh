@@ -26,11 +26,11 @@ choice=$(
   # Whatever fzf draws unlike picture() in pick.ts, such as a scrollbar or bold, pops in as it starts
   # --no-clear: else the popup flashes empty before it closes
   # perf: fzf waits 100 ms after ESC for the rest of a key sequence, which tmux always sends in one piece
-  # change:first: else --track stays on the selected row while better matches move above it
-  ESCDELAY=0 fzf --sync --no-clear --tiebreak=index --ansi --reverse --delimiter="$tab" --with-nth=4 --header-lines=1 --cycle --track --id-nth=1,2 \
+  # No --track: the cursor would stay on the current window while typing. pick.ts tracks when it moves the rows
+  ESCDELAY=0 fzf --sync --no-clear --tiebreak=index --ansi --reverse --delimiter="$tab" --with-nth=4 --header-lines=1 --cycle --id-nth=1,2 \
     --prompt='  ' --pointer=▌ --gutter=' ' --info=inline-right --highlight-line --no-separator --no-scrollbar \
     --color='light,fg+:-1:regular,bg+:#dcefe6,gutter:-1,pointer:#469c76:regular,prompt:#469c76,header:#888888' \
-    --bind='change:first,ctrl-f:page-down,ctrl-b:page-up' \
+    --bind='change:untrack-current+first,ctrl-f:page-down,ctrl-b:page-up' \
     --bind="ctrl-l:execute-silent:w={2}; tmux switch-client -c '$client' -t \"\${w:-$origin}\"" \
     --bind="load:unbind(load)+bg-transform('$here/pick.ts' --refresh '$origin' '$rows')+bg-transform('$here/pick.ts' --prs '$origin' '$rows')" <"$rows"
 )
