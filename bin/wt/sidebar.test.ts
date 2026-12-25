@@ -123,6 +123,16 @@ test("a worktree goes to its own window rather than to one with a stray pane of 
   expect(windowOf("b", mixed, own, at("@recent", "/g/b"))).toBe("@recent");
 });
 
+test("entries with the same state go by the latest news of their agents", () => {
+  const trees = ["r", "a", "b", "c", "d"].map((name) => ({ path: `/g/${name}`, branch: "", locked: false }));
+  const at = (name: string, agent: string, agentAt: number) => {
+    const panes = [{ id: name, window: `@${name}`, path: name.length > 1 ? "/tmp" : `/g/${name}`, agent, agentAt } as Pane];
+    return { id: `@${name}`, name, panes } as Window;
+  };
+  const windows = [at("a", "done", 1), at("b", "done", 3), at("c", "", 2), at("d", "", 4), at("logs", "", 3), at("odd", "done", 2)];
+  expect(entries([trees], windows).map((e) => e.label)).toEqual(["b", "odd", "a", "d", "logs", "c", "r"]);
+});
+
 test("format names worktrees by branch, or by folder without one", () => {
   const trees = [["/g/r", "main"], ["/g/r-ws/feat-a", "feat/a"], ["/g/r-ws/loose", ""]];
   const rows = format(entries([trees.map(([path, branch]) => ({ path, branch, locked: false }))], []));

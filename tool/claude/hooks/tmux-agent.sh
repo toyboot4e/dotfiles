@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Marks the agent's tmux pane with @agent = busy | done | wait; gen.ts aggregates panes per window tab.
-# @agent_at is the time of the last of these, which outlives the mark: bin/wt orders worktrees by it.
+# @agent_at, the time of the latest notification or start of work, stays once the mark is seen (bin/wt/pick.ts, wt.el).
 #   tmux-agent.sh busy | done | wait | idle | clear  (Claude Code hooks)
 #   tmux-agent.sh ack WINDOW                    (tmux hook: flash and drop done/wait in a visited window)
 
@@ -29,7 +29,9 @@ fi
 if [ -n "$WT_AGENT_FILE" ]; then
   cat >/dev/null
   case $1 in
-    busy | done | wait) echo "$1" >"$WT_AGENT_FILE" ;;
+    # wt.el takes the time of the file for that of the change, and busy comes with every tool call
+    busy) [ "$(cat "$WT_AGENT_FILE" 2>/dev/null)" = busy ] || echo busy >"$WT_AGENT_FILE" ;;
+    done | wait) echo "$1" >"$WT_AGENT_FILE" ;;
     idle) [ "$(cat "$WT_AGENT_FILE" 2>/dev/null)" = busy ] && rm -f "$WT_AGENT_FILE" ;;
     clear) rm -f "$WT_AGENT_FILE" ;;
   esac
@@ -41,6 +43,7 @@ cat >/dev/null
 
 state=$1
 target=(-t "$TMUX_PANE")
+now=${EPOCHSECONDS:-$(date +%s)}
 
 # A client showing the pane's window counts only while the terminal app has focus; else client-focus-in acks later
 watched() {
@@ -60,11 +63,11 @@ chime() {
 case $state in
   busy)
     # Also fired per tool call: turns started without a prompt (resume, task notifications, wakeups) count too
-    tmux set -pF "${target[@]}" @agent_at "#{?#{==:#{@agent},busy},#{@agent_at},$(date +%s)}" \; \
+    tmux set -pF "${target[@]}" @agent_at "#{?#{&&:#{==:#{@agent},busy},#{@agent_at}},#{@agent_at},$now}" \; \
       set -p "${target[@]}" @agent busy \; set -p "${target[@]}" window-style "$busy_style"
     ;;
   done | wait)
-    tmux set -p "${target[@]}" @agent_at "$(date +%s)"
+    tmux set -p "${target[@]}" @agent_at "$now"
     if watched; then
       tmux set -pu "${target[@]}" @agent
       flash "$TMUX_PANE"
