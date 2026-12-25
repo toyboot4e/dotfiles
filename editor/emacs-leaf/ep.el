@@ -108,6 +108,10 @@ A new tty frame has the faces of the initial frame (black line numbers, a dark t
 `ep--adopt' recolors it, last in `after-make-frame-functions'. The terminal setup and
 kitty-graphics before it query the terminal and redisplay while they wait for the answer, which
 under load takes long enough to show those faces."
+  ;; perf: gcmh leaves an idle daemon at its low threshold (800 KB) until the first key command, and the whole start of
+  ;; a session comes before that. GC took half of it
+  (when (bound-and-true-p gcmh-mode)
+    (gcmh-set-high-threshold))
   (let ((inhibit-redisplay t))
     (apply create args)))
 
