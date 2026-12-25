@@ -74,6 +74,10 @@ It runs before the client's files are visited."
     ;; server.el binds `process-environment' while it makes the frame
     (set-default-toplevel-value 'process-environment (copy-sequence env))
     (setopt exec-path (append (parse-colon-path (getenv-internal "PATH" env)) (list exec-directory)))
+    (when-let* ((pwd (getenv-internal "PWD" env))
+                (scratch (get-buffer "*scratch*")))
+      (with-current-buffer scratch
+        (setq default-directory (file-name-as-directory pwd))))
     (ep--reload-history)
     (setopt server-client-instructions nil)
     ;; Quitting ends the daemon, after offering to save every buffer, as quitting a plain Emacs does
