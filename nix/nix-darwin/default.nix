@@ -144,6 +144,8 @@ in
         "/etc/profiles/per-user/${user}"
         "/opt/homebrew/bin"
       ];
+      # perf: launchd throttles agents without a ProcessType to a priority below that of builds
+      sketchybar.serviceConfig.ProcessType = "Interactive";
     }
 
     # Started before Accessibility is granted, these can block mouse clicks; see `<user>-first-boot` in flake.nix
@@ -151,6 +153,7 @@ in
       aerospace.serviceConfig = {
         ProgramArguments = [ "/Applications/AeroSpace.app/Contents/MacOS/AeroSpace" ];
         KeepAlive = true;
+        ProcessType = "Interactive"; # perf: same as sketchybar
         RunAtLoad = true;
       };
       swipeaerospace.serviceConfig = {
