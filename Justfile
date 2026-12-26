@@ -162,16 +162,11 @@ hex: hex-settings hex-vocabulary
 hex-settings:
     hex settings apply tool/hex/settings.json
 
-# adds tool/hex/vocabulary.txt terms to Hex's vocabulary
+# makes Hex's vocabulary match tool/hex/vocabulary.txt, removing terms the file lacks
 [macos]
 hex-vocabulary:
-    #!/usr/bin/env -S bash -euE
     hex start > /dev/null
-    grep -vE '^[[:space:]]*(#|$)' tool/hex/vocabulary.txt | while IFS= read -r line ; do
-        term="$(sed -E 's/^[[:space:]]*([^:]*[^: ])[[:space:]]*:.*/\1/' <<< "$line")"
-        spellings="$(sed -E 's/^[^:]*:[[:space:]]*//; s/[[:space:]]*,[[:space:]]*/,/g; s/[[:space:]]+$//' <<< "$line")"
-        hex vocabulary add "$term" --sounds-like "$spellings"
-    done
+    bun tool/hex/vocabulary.ts
 
 [private]
 alias hv := hex-vocabulary
