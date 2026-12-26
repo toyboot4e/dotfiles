@@ -46,12 +46,15 @@ tangle:
 [private]
 alias t := tangle
 
-# runs every editor/emacs-leaf/test/check-*.ts, then benchmarks Emacs startup
+# runs every editor/emacs-leaf/test/check-*.ts, four at a time, then benchmarks Emacs startup alone
 emacs-check:
     #!/usr/bin/env -S bash -euo pipefail
-    for check in editor/emacs-leaf/test/check-*.ts ; do
-        bun "$check"
-    done
+    printf '%s\n' editor/emacs-leaf/test/check-*.ts | xargs -P 4 -n 1 bash -c '
+        code=0
+        out=$(bun "$1" 2>&1) || code=$?
+        printf "== %s\n%s\n" "$1" "$out"
+        exit "$code"
+    ' _
     bun editor/emacs-leaf/test/bench-init.ts
 
 [private]
