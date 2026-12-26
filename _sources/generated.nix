@@ -222,6 +222,22 @@
     };
     date = "2025-02-13";
   };
+  merman-cli-aarch64-darwin = {
+    pname = "merman-cli-aarch64-darwin";
+    version = "0.14.0";
+    src = fetchurl {
+      url = "https://github.com/Latias94/merman/releases/download/v0.14.0/merman-cli-aarch64-apple-darwin.tar.xz";
+      sha256 = "sha256-hx6xbT00fAmuqluRUWWeRmxahtvWD1vBpo1d850HMsI=";
+    };
+  };
+  merman-cli-x86_64-linux = {
+    pname = "merman-cli-x86_64-linux";
+    version = "0.14.0";
+    src = fetchurl {
+      url = "https://github.com/Latias94/merman/releases/download/v0.14.0/merman-cli-x86_64-unknown-linux-gnu.tar.xz";
+      sha256 = "sha256-X1PHXh2528yvfqU53WNexGFxGbK/GTwmtLi5xWXYmRo=";
+    };
+  };
   mpv-bookmarker = {
     pname = "mpv-bookmarker";
     version = "aef6a1a64de57a97df0c7a396ea3f9b959f487ad";

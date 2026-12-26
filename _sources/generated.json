@@ -377,6 +377,36 @@
         },
         "version": "067e867debee59aee231e789fc4631f80fa5788e"
     },
+    "merman-cli-aarch64-darwin": {
+        "cargoLock": null,
+        "date": null,
+        "extract": null,
+        "name": "merman-cli-aarch64-darwin",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "name": null,
+            "sha256": "sha256-hx6xbT00fAmuqluRUWWeRmxahtvWD1vBpo1d850HMsI=",
+            "type": "url",
+            "url": "https://github.com/Latias94/merman/releases/download/v0.14.0/merman-cli-aarch64-apple-darwin.tar.xz"
+        },
+        "version": "0.14.0"
+    },
+    "merman-cli-x86_64-linux": {
+        "cargoLock": null,
+        "date": null,
+        "extract": null,
+        "name": "merman-cli-x86_64-linux",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "name": null,
+            "sha256": "sha256-X1PHXh2528yvfqU53WNexGFxGbK/GTwmtLi5xWXYmRo=",
+            "type": "url",
+            "url": "https://github.com/Latias94/merman/releases/download/v0.14.0/merman-cli-x86_64-unknown-linux-gnu.tar.xz"
+        },
+        "version": "0.14.0"
+    },
     "mpv-bookmarker": {
         "cargoLock": null,
         "date": "2020-09-21",

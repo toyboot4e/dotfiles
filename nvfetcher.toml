@@ -112,3 +112,13 @@ fetch.github = "NurioHin/mpv-bookmarker"
 src.git = "https://github.com/zenyd/mpv-scripts"
 src.branch = "master"
 fetch.github = "zenyd/mpv-scripts"
+
+[merman-cli-aarch64-darwin]
+src.github = "Latias94/merman"
+src.prefix = "v"
+fetch.url = "https://github.com/Latias94/merman/releases/download/v$ver/merman-cli-aarch64-apple-darwin.tar.xz"
+
+[merman-cli-x86_64-linux]
+src.github = "Latias94/merman"
+src.prefix = "v"
+fetch.url = "https://github.com/Latias94/merman/releases/download/v$ver/merman-cli-x86_64-unknown-linux-gnu.tar.xz"
