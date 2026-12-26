@@ -11,3 +11,92 @@ git worktree: git work tree, get work tree, git walk tree, get worktree
 mise: mis, mi's, miz, meez, mees, meeze
 Nix: nics, nicks, nyx, knicks
 Nix flakes: nix flex, nix flecks, nix flights, nics flakes, nicks flakes, nyx flakes
+cargo-mutants: cargo mutants, cargo mutant, cargo mutans, cargo mutance, car go mutants
+nixpkgs: nix packages, nix package, nix pkgs, nicks packages, nics packages, nyx packages, nix p k g s
+
+# Nix and shell
+home-manager: home manager, home manger
+treefmt: tree fmt, tree f m t
+nixfmt: nix fmt, nix f m t
+NixOS: nix os, nix o s, nixos, nicks o s
+devShell: dev shell, dev-shell, def shell
+flake.nix: flake dot nix, flake dot nicks, flake nix
+flake.lock: flake dot lock, flake lock
+tmux: tee mux, t mux, tea mux, t-mux, tmuks
+zoxide: zocside, zoc side, z oxide, zoxhide
+ripgrep: rip grep, rip grip, ripgrip
+fzf: f z f, fzef, eff zee eff
+ghq: g h q, gee h q
+shellcheck: shell check
+jq: j q, jay q, jay queue
+tokei: toe kay, toke eye
+watchexec: watch exec, watch exac, watch e x e c
+zizmor: ziz more, zizmore, ziz moor
+pinact: pin act, pin-act
+Justfile: justfile, just-file
+dotfiles: dot files, dot file's
+
+# macOS and terminals
+AeroSpace: aero space
+SketchyBar: sketchy-bar
+Karabiner: cara biner, kara biner
+Ghostty: ghosty, ghostie, ghos tty
+Homebrew: home-brew
+
+# Emacs
+Emacs: e macs, emax, e-max
+Elisp: e lisp, ee lisp, e-lisp
+Org mode: org-mode, orgmode
+org-roam: org roam, org rome
+Neovim: neo vim, neo-vim
+Tree-sitter: tree sitter, treesitter, tree sitar
+
+# Git and GitHub
+rebase: re-base, ree base, re base
+cherry-pick: cherry pick
+reflog: ref log, re flog
+GitHub: git hub, get hub
+GitHub Actions: git hub actions, get hub actions
+actionlint: action lint
+difftastic: diff tastic, diftastic
+autosquash: auto squash, auto-squash
+LGTM: l g t m, el g t m
+
+# Languages and tooling
+Haskell: haskel, has cal, hascal
+OCaml: o camel, oh camel, o caml, oh caml
+PureScript: pure script
+TypeScript: type script
+JavaScript: java script
+Typst: typest, tiepist
+rust-analyzer: rust analyzer, rust analyser
+Clippy: clippie, clippee
+rustfmt: rust fmt, rust f m t
+crates.io: crates io, crates dot io, crates i o
+npm: n p m, en p m
+pnpm: p n p m, p npm, pee npm
+Node.js: node js, node j s
+PostgreSQL: postgres q l, postgre sql, post gres sql
+SQLite: sequel lite, sql light, sequel light, s q lite
+Kubernetes: cooper netties, kuber netes, cuber netties
+JSON: jay son, j son
+YAML: yammel, yamel, yam l
+TOML: tom l, tommel, tomel
+regex: reg ex, redge ex
+stdin: std in, s t d in
+stdout: std out, s t d out
+stderr: std err, s t d err
+LSP: l s p, el s p
+CLI: c l i, see l i
+
+# Agents
+CLAUDE.md: claude md, claude dot md, clawed md, cloud dot md
+MCP: m c p, em c p
+subagent: sub agent, sub-agent
+settings.json: settings dot json, settings json, settings dot jason
+Anthropic: anthropik, and tropic, an tropic
+Opus: opis, oh puss
+
+# Projects
+AtCoder: at coder, at-coder
+Plover: pluver, plovver
