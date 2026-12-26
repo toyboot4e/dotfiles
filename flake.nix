@@ -66,6 +66,25 @@
         f:
         nixpkgs.lib.genAttrs nixpkgs.lib.systems.flakeExposed (system: f nixpkgs.legacyPackages.${system});
 
+      # Shared by the NixOS and macOS systems
+      commonModules = [
+        ./nix/common.nix
+        {
+          nixpkgs.overlays = [
+            emacs-overlay.overlay
+            emacs-lsp-booster.overlays.default
+            fenix.overlays.default
+          ];
+
+          home-manager = {
+            useGlobalPkgs = true; # inherit the system's nixpkgs
+            useUserPackages = true;
+            backupFileExtension = "hm-backup";
+            extraSpecialArgs = { inherit inputs; };
+          };
+        }
+      ];
+
       # Base system (`nix/nix-darwin`) + per-user entries (`nix/hosts/<user>`)
       mkDarwin =
         {
@@ -76,30 +95,14 @@
           specialArgs = {
             inherit user firstBoot;
           };
-          modules = [
-            {
-              users.users.${user}.home = "/Users/${user}";
-              nixpkgs.overlays = [
-                emacs-overlay.overlay
-                emacs-lsp-booster.overlays.default
-                fenix.overlays.default
-              ];
-            }
+          modules = commonModules ++ [
+            { users.users.${user}.home = "/Users/${user}"; }
 
             ./nix/nix-darwin
             ./nix/hosts/${user}/darwin.nix
 
             home-manager.darwinModules.home-manager
-            {
-              home-manager.useGlobalPkgs = true; # inherit the system's nixpkgs
-              home-manager.useUserPackages = true;
-              home-manager.backupFileExtension = "hm-backup";
-              home-manager.extraSpecialArgs = {
-                inherit inputs;
-              };
-
-              home-manager.users.${user} = import ./nix/hosts/${user}/home.nix;
-            }
+            { home-manager.users.${user} = import ./nix/hosts/${user}/home.nix; }
           ];
         };
     in
@@ -137,26 +140,13 @@
         specialArgs = {
           inherit useX;
         };
-        modules = [
-          {
-            nixpkgs.overlays = [
-              emacs-overlay.overlay
-              emacs-lsp-booster.overlays.default
-              fenix.overlays.default
-              nix-claude-code.overlays.default
-            ];
-          }
+        modules = commonModules ++ [
+          { nixpkgs.overlays = [ nix-claude-code.overlays.default ]; }
           ./nix/nixos
 
           home-manager.nixosModules.home-manager
           {
-            home-manager.useGlobalPkgs = true; # inherit the system's nixpkgs
-            home-manager.useUserPackages = true;
-            home-manager.backupFileExtension = "hm-backup";
-            home-manager.extraSpecialArgs = {
-              inherit inputs useX;
-            };
-
+            home-manager.extraSpecialArgs = { inherit useX; };
             home-manager.users.tbm = import ./nix/hosts/tbm;
           }
         ];

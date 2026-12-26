@@ -12,25 +12,14 @@ in
 {
   # networking.hostName = host;
   nixpkgs.hostPlatform = "aarch64-darwin"; # FIXME: take it from somewhere..
-  nixpkgs.config.allowUnfree = true;
   system.primaryUser = user;
 
   nix = {
-    settings = {
-      experimental-features = [
-        "nix-command"
-        "flakes"
-      ];
-      sandbox = false;
-    };
+    settings.sandbox = false;
 
     optimise.automatic = true;
 
-    gc = {
-      automatic = true;
-      interval = [ { Weekday = 7; } ];
-      options = "--delete-older-than 7d";
-    };
+    gc.interval = [ { Weekday = 7; } ];
   };
 
   environment.shells = [
@@ -38,8 +27,10 @@ in
     pkgs.fish
   ];
 
-  environment.variables.SHELL = "/bin/bash";
-  environment.variables.EDITOR = "nvim";
+  environment.variables = import ../xdg-variables.nix // {
+    SHELL = "/bin/bash";
+    EDITOR = "nvim";
+  };
 
   fonts.packages = [
     # pkgs.intel-one-mono
@@ -299,14 +290,6 @@ in
         expose-group-apps = true;
       };
     };
-  };
-
-  environment.variables = {
-    XDG_CACHE_HOME = "\${HOME}/.cache";
-    XDG_CONFIG_HOME = "\${HOME}/.config";
-    XDG_BIN_HOME = "\${HOME}/.local/bin";
-    XDG_DATA_HOME = "\${HOME}/.local/share";
-    XDG_MUSIC_DIR = "/d/music/bandcamp";
   };
 
   system.stateVersion = 6;
