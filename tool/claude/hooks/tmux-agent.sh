@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Marks the agent's tmux pane with @agent = busy | done | wait; gen.ts aggregates panes per window tab.
+# @agent_at is the time of the last of these, which outlives the mark: bin/wt orders worktrees by it.
 #   tmux-agent.sh busy | done | wait | idle | clear  (Claude Code hooks)
 #   tmux-agent.sh ack WINDOW                    (tmux hook: flash and drop done/wait in a visited window)
 
@@ -59,9 +60,11 @@ chime() {
 case $state in
   busy)
     # Also fired per tool call: turns started without a prompt (resume, task notifications, wakeups) count too
-    tmux set -p "${target[@]}" @agent busy \; set -p "${target[@]}" window-style "$busy_style"
+    tmux set -pF "${target[@]}" @agent_at "#{?#{==:#{@agent},busy},#{@agent_at},$(date +%s)}" \; \
+      set -p "${target[@]}" @agent busy \; set -p "${target[@]}" window-style "$busy_style"
     ;;
   done | wait)
+    tmux set -p "${target[@]}" @agent_at "$(date +%s)"
     if watched; then
       tmux set -pu "${target[@]}" @agent
       flash "$TMUX_PANE"

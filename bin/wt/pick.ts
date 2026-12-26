@@ -5,8 +5,8 @@
 //   pick.ts --save                  only look all of that up, for wt.el in Emacs
 //   pick.ts --refresh WINDOW FILE   look up what takes longer (changes, age, unopened repositories) for this and later
 //                                   runs, and print the fzf action to update a picker showing the file if it differs
-// The current window comes first, then the rows whose agent waits or has finished. Repositories not open in tmux come
-// last.
+// The current window comes first, then the rows whose agent waits or has finished, the latest report
+// first. Repositories not open in tmux come last.
 
 import { $ } from "bun";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
@@ -14,6 +14,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { green, grey, lavender, mint, red, yellow } from "../../tool/tmux/palette";
 import {
+  agentsOf,
   BOLD,
   fg,
   listWindows,
@@ -85,13 +86,13 @@ export function entries(repos: Worktree[][], windows: Window[], from?: string): 
       label: w.name,
       path: w.panes[0]?.path ?? "",
       window: w.id,
-      agents: w.panes.map((p) => p.agent).filter(Boolean),
+      ...agentsOf(w.panes),
       project: "other",
       branch: "",
       open: true,
       current: w.id === from,
     }));
-  return [...inRepos, ...others].sort((a, b) => rank(a) - rank(b));
+  return [...inRepos, ...others].sort((a, b) => rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0));
 }
 
 /** Every repository known to ghq. It also lists the linked worktrees, whose .git is a file. */

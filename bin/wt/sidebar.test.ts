@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { entries, format, reloading, shortAge } from "./pick";
@@ -56,15 +56,16 @@ test("draw expands the current project and keeps the open rows of the others", (
   expect(targets[7]).toEqual({ path: "", window: "@4", section: 3 });
 });
 
-test("rearrange goes by the state of the agents, then by the latest change", () => {
+test("rearrange goes by the state of the agents, then by the latest report", () => {
   const projects = [
     { name: "a", rows: [row("a", "@1"), row("a-idle"), row("a-old", "@2"), row("a-new", "@3"), row("a-busy", "@4", ["busy"])] },
     { name: "b", rows: [row("b", "@5"), row("b-done", "@6", ["done"]), row("b-wait", "@7", ["busy", "wait"])] },
     { name: "c", rows: [row("c", "@8")] },
     { name: "d", rows: [row("d", "@9")] },
   ];
-  const at: Record<string, number> = { "@3": 5, "@9": 1 };
-  const sorted = rearrange(projects, [row("x", "@10"), row("y", "@11", ["done"])], (w) => at[w] ?? 0);
+  projects[0].rows[3].at = 5;
+  projects[3].rows[0].at = 1;
+  const sorted = rearrange(projects, [row("x", "@10"), row("y", "@11", ["done"])]);
   expect(sorted.projects.map((p) => p.rows.map((r) => r.label))).toEqual([
     ["b", "b-wait", "b-done"],
     ["a", "a-busy", "a-new", "a-old", "a-idle"],
@@ -83,8 +84,8 @@ test("draw drops idle rows first when there is no room", () => {
 
 test("entries put waiting agents first and unopened repositories last", () => {
   const repo = (...paths: string[]) => paths.map((path) => ({ path, branch: "", locked: false }));
-  const at = (id: string, path: string, agent = "") => {
-    const panes = [{ id, window: `@${id}`, path, agent } as Pane];
+  const at = (id: string, path: string, agent = "", agentAt = 0) => {
+    const panes = [{ id, window: `@${id}`, path, agent, agentAt } as Pane];
     return { id: `@${id}`, name: `w${id}`, panes } as Window;
   };
   const all = entries(
@@ -102,6 +103,8 @@ test("entries put waiting agents first and unopened repositories last", () => {
   const top = (from: string) => entries([repo("/g/r")], windows, from).map((e) => [e.label, e.window])[0];
   expect(top("@2")).toEqual(["r", "@2"]);
   expect(top("@3")).toEqual(["w3", "@3"]);
+  const reported = [at("1", "/a", "", 1), at("2", "/b", "", 2), at("3", "/c", "done", 3), at("4", "/d", "done", 4)];
+  expect(entries([], reported).map((e) => e.window)).toEqual(["@4", "@3", "@2", "@1"]);
   expect(["3 days ago", "11 months ago", ""].map(shortAge)).toEqual(["3d", "11mo", ""]);
 });
 
@@ -192,6 +195,37 @@ test("readWorktrees agrees with git", async () => {
   for (const dir of ["repo", "repo-ws/feat-a", "elsewhere"]) expect(readWorktrees(join(root, dir))).toEqual(expected);
   expect(readWorktrees(root)).toEqual([]);
   sh("git", "-C", "repo", "worktree", "remove", "-f", "-f", "../elsewhere");
+});
+
+test("the time of a report outlives its mark", () => {
+  const hook = join(import.meta.dir, "../../tool/claude/hooks/tmux-agent.sh");
+  const { id } = panes("two")[0];
+  const socket = tmux("display", "-p", "#{socket_path},#{pid},0").trim();
+  // No chime
+  const path = join(root, "quiet");
+  mkdirSync(path);
+  writeFileSync(join(path, "afplay"), "#!/bin/sh\n", { mode: 0o755 });
+  const run = (...args: string[]) => {
+    const r = Bun.spawnSync(["bash", hook, ...args], {
+      env: { ...env, PATH: `${path}:${env.PATH}`, TMUX: socket, TMUX_PANE: id },
+      stdin: new Uint8Array(),
+    });
+    expect(r.exitCode).toBe(0);
+  };
+  const read = () => tmux("display", "-p", "-t", id, "#{@agent},#{@agent_at}").trim().split(",");
+  const age = (at: string) => tmux("set", "-p", "-t", id, "@agent_at", at);
+  run("busy");
+  expect(+read()[1]).toBeGreaterThan(1e9);
+  age("5");
+  run("busy");
+  expect(read()).toEqual(["busy", "5"]);
+  run("done");
+  expect(read()[0]).toBe("done");
+  expect(+read()[1]).toBeGreaterThan(1e9);
+  age("7");
+  run("ack", "two");
+  expect(read()).toEqual(["", "7"]);
+  tmux("set", "-pu", "-t", id, "@agent_at");
 });
 
 test("the sidebar follows windows, repairs itself and leaves no trace", async () => {

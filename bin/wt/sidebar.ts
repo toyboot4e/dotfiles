@@ -8,7 +8,7 @@
 //
 // perf: bindings and hooks only set options and wake the daemon with `wait-for`, as run-shell would start fish.
 //
-// Agent marks come from the pane option @agent, set by tool/claude/hooks/tmux-agent.sh.
+// Agent marks come from the pane option @agent, and their order from @agent_at, both set by tool/claude/hooks/tmux-agent.sh.
 
 import { $ } from "bun";
 import {
@@ -157,6 +157,8 @@ export type Row = {
   path: string;
   window?: string;
   agents: string[];
+  /** When its agents last reported, in seconds */
+  at?: number;
   /** The name of the window, where a worktree has several */
   hint?: string;
 };
@@ -290,6 +292,8 @@ export type Pane = {
   window: string;
   path: string;
   agent: string;
+  /** When the agent last reported, in seconds. Outlives the mark, which goes away once seen */
+  agentAt: number;
   tty: string;
   active: boolean;
   /** Active before the current one */
@@ -319,6 +323,7 @@ const FIELDS = [
   "@wt_sidebar_on",
   "@wt_sidebar_click",
   "@agent",
+  "@agent_at",
   "window_name",
   "pane_current_path",
 ];
@@ -330,7 +335,7 @@ export async function listWindows(): Promise<Map<string, Window>> {
   const out = await tmux("list-panes", "-a", "-F", FIELDS.map((f) => `#{${f}}`).join("\t"));
   const windows = new Map<string, Window>();
   for (const line of out.split("\n")) {
-    const [id, wid, width, zoomed, shown, attached, tty, active, last, left, w, h, sidebar, pid, on, clicked, agent, name, path] =
+    const [id, wid, width, zoomed, shown, attached, tty, active, last, left, w, h, sidebar, pid, on, clicked, agent, agentAt, name, path] =
       line.split("\t");
     Object.assign(state, { pid, on: on === "1", click: clicked });
     const window = windows.get(wid) ?? { id: wid, name, width: +width, zoomed: zoomed === "1", visible: false, panes: [] };
@@ -343,6 +348,7 @@ export async function listWindows(): Promise<Map<string, Window>> {
       window: wid,
       path,
       agent,
+      agentAt: +agentAt,
       tty,
       active: active === "1",
       last: last === "1",
@@ -502,6 +508,11 @@ const frames = new Map<string, string>();
 /** When each window was last on screen, to pick among several of one worktree */
 export const seen = new Map<string, number>();
 
+export const agentsOf = (panes: Pane[]) => ({
+  agents: panes.map((p) => p.agent).filter(Boolean),
+  at: Math.max(0, ...panes.map((p) => p.agentAt)),
+});
+
 export function rowsOf(trees: Worktree[], panes: Pane[]): Row[] {
   const main = trees[0].path;
   const owned = Map.groupBy(panes, (p) => owner(trees, p.path));
@@ -510,7 +521,7 @@ export function rowsOf(trees: Worktree[], panes: Pane[]): Row[] {
     const window: string | undefined = here
       .map((p) => p.window)
       .sort((a, b) => (seen.get(b) ?? 0) - (seen.get(a) ?? 0))[0];
-    return { label: label(main, tree.path), path: tree.path, window, agents: here.map((p) => p.agent).filter(Boolean) };
+    return { label: label(main, tree.path), path: tree.path, window, ...agentsOf(here) };
   });
   return [rows[0], ...rows.slice(1).filter((r) => r.window), ...rows.slice(1).filter((r) => !r.window)];
 }
@@ -531,7 +542,7 @@ function windowRowsOf(trees: Worktree[], windows: Window[]): Row[] {
       ...base,
       window: window.id,
       hint: window.name,
-      agents: panes.map((p) => p.agent).filter(Boolean),
+      ...agentsOf(panes),
     }));
     if (open.length === 0) return [{ ...base, agents: [] }];
     return open.length === 1 ? [{ ...open[0], hint: undefined }] : open;
@@ -540,25 +551,13 @@ function windowRowsOf(trees: Worktree[], windows: Window[]): Row[] {
   return [...rows[0], ...linked.filter((r) => r[0].window).flat(), ...linked.filter((r) => !r[0].window).flat()];
 }
 
-/** When the agents of each window last changed state */
-const updates = new Map<string, { agents: string; at: number }>();
-
-function noteUpdates(windows: Iterable<Window>) {
-  const at = Date.now();
-  for (const { id, panes } of windows) {
-    const agents = panes.map((p) => p.agent).filter(Boolean).sort().join(" ");
-    if (agents !== (updates.get(id)?.agents ?? "")) updates.set(id, { agents, at });
-  }
-}
-
-/** Orders rows as the picker does, by the state of their agents, then by the latest change of it. */
-export function rearrange(projects: Project[], others: Row[], updatedAt: (window: string) => number) {
+/** Orders rows as the picker does, by the state of their agents, then by the latest report. */
+export function rearrange(projects: Project[], others: Row[]) {
   const rank = (row: Row) => {
     const state = ["wait", "done", "busy"].findIndex((s) => row.agents.includes(s));
     return state >= 0 ? state : row.window ? 3 : 4;
   };
-  const at = (row: Row) => (row.window ? updatedAt(row.window) : 0);
-  const compare = (a: Row, b: Row) => rank(a) - rank(b) || at(b) - at(a);
+  const compare = (a: Row, b: Row) => rank(a) - rank(b) || (b.at ?? 0) - (a.at ?? 0);
   const sorted = projects.map(({ name, rows }) => {
     const [main, linked] = [true, false].map((is) => rows.filter((r) => (r.path === rows[0].path) === is).sort(compare));
     return { name, rows: [...main, ...linked] };
@@ -575,7 +574,6 @@ let focusNext: string | undefined;
 
 /** What there is to list, whichever window shows it. */
 function survey(windows: Map<string, Window>) {
-  noteUpdates(windows.values());
   const content = [...windows.values()].flatMap((w) => w.panes.filter((p) => !p.sidebar));
   const treesAt = reposOf(content.map((p) => p.path));
   const projects = [...new Set(treesAt.values())]
@@ -585,7 +583,7 @@ function survey(windows: Map<string, Window>) {
   const inRepo = (p: Pane) => treesAt.get(p.path)!.length > 0;
   const others = [...windows.values()]
     .filter((w) => !w.panes.some((p) => !p.sidebar && inRepo(p)))
-    .map((w) => ({ label: w.name, path: "", window: w.id, agents: w.panes.map((p) => p.agent).filter(Boolean) }));
+    .map((w) => ({ label: w.name, path: "", window: w.id, ...agentsOf(w.panes) }));
   /** The key of the row a window is on */
   const currentOf = (window: Window) => {
     const own = window.panes.filter((p) => !p.sidebar);
@@ -594,7 +592,7 @@ function survey(windows: Map<string, Window>) {
     const path = here && owner(treesAt.get(here.path)!, here.path)?.path;
     return keyOf({ path: path ?? "", window: window.id });
   };
-  return { ...rearrange(projects, others, (window) => updates.get(window)?.at ?? 0), currentOf };
+  return { ...rearrange(projects, others), currentOf };
 }
 
 function paint(terminal: string, text: string) {
