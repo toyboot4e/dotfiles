@@ -18,11 +18,9 @@
   --uc-toolbox-rotation: 0deg;
 }
 
-/* Show without delay or fade; hiding keeps both */
-:root:not([mini-window]) #navigator-toolbox:is(:hover, :focus-within),
-:root:not([mini-window])
-  #navigator-toolbox:is(:hover, :focus-within)
-  #urlbar:popover-open {
+/* Show and hide without delay or fade */
+:root:not([mini-window]) #navigator-toolbox,
+:root:not([mini-window]) :is(#urlbar, #searchbar-new):popover-open {
   transition: none !important;
 }
 
