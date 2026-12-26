@@ -10,6 +10,21 @@
  * about:config, `toolkit.legacyUserProfileCustomizations.stylesheets`
  * */
 
+@import "autohide_toolbox.css";
+
+/* Taller hover strip while the toolbar is hidden */
+@media (-moz-platform: macos) {
+  :root,
+  :root[sizemode="maximized"] {
+    --uc-toolbox-rotation: 75deg;
+  }
+}
+
+/* Semi-transparent toolbar while shown */
+:root:not([mini-window]) #navigator-toolbox:is(:hover, :focus-within) {
+  opacity: 0.85;
+}
+
 /* Hide address bar and addon icons */
 /* DO NOT USE THIS IF YOU CANT DO WITHOUT THEM */
 /* #TabsToolbar {visibility: collapse;} */
