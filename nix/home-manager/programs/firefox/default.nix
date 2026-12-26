@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs,
   inputs,
   ...
@@ -8,6 +9,7 @@ let
   cfg = config.programs.firefox;
   profile = "default";
   addons = inputs.firefox-addons.packages.${pkgs.stdenv.hostPlatform.system};
+  violentmonkeyStorage = import ./violentmonkey.nix { inherit lib; };
 in
 {
   programs.firefox = {
@@ -43,6 +45,19 @@ in
             # Left unversioned so TST's migration moves this into its base64 chunkedUserStyleRules
             userStyleRules = builtins.readFile ../../../../browser/firefox/chrome/tree_style_tab.css;
           };
+        };
+        # Every activation resets Violentmonkey to exactly these scripts, dropping ones added by hand.
+        # Quit Firefox first, as it holds the storage in memory and writes it back.
+        settings."{aecec67f-0d10-4fa7-b7c7-609a2db280cf}" = {
+          force = true;
+          settings = violentmonkeyStorage [
+            ../../../../browser/userscripts/github-save-keep-editing.user.js
+            # https://greasyfork.org/scripts/369954-ac-predictor/versions
+            (builtins.fetchurl {
+              url = "https://update.greasyfork.org/scripts/369954/1692134/ac-predictor.user.js";
+              sha256 = "sha256-oqaZEZ1QiN7uEa50v3hvEgYjP5DH7zxm1nZoGKCenDw=";
+            })
+          ];
         };
       };
     };

@@ -29,11 +29,12 @@ qutebrowser is my choice.
 
 ** User scripts
 
-=userscripts/*.user.js= update themselves from =main= on GitHub, so push and bump =@version= to ship a change.
+In Chrome, =userscripts/*.user.js= update themselves from =main= on GitHub, so push and bump =@version= to ship a change.
 
-- Firefox: home-manager installs [[https://violentmonkey.github.io/][Violentmonkey]]. Open a script's raw GitHub URL once and press /Install/.
+- Firefox: home-manager installs [[https://violentmonkey.github.io/][Violentmonkey]] with the scripts listed in =nix/home-manager/programs/firefox/default.nix=,
+  including [[https://github.com/key-moon/ac-predictor][ac-predictor]]. Quit Firefox before activating; scripts added by hand are dropped.
 - Chrome: [[https://www.tampermonkey.net/][Tampermonkey]]. Turn on /Allow User Scripts/ in its extension details, or no script runs, then
-  install from the raw GitHub URL the same way.
+  open a script's raw GitHub URL once and press /Install/.
 
 - =github-save-keep-editing.user.js=: =C-s= / =Cmd-s= saves the GitHub comment being edited and reopens the editor
 
