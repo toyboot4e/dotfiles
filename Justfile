@@ -167,9 +167,9 @@ hex-settings:
 hex-vocabulary:
     #!/usr/bin/env -S bash -euE
     hex start > /dev/null
-    grep -vE '^\s*(#|$)' tool/hex/vocabulary.txt | while IFS= read -r line ; do
-        term="$(sed -E 's/^\s*([^:]*[^: ])\s*:.*/\1/' <<< "$line")"
-        spellings="$(sed -E 's/^[^:]*:\s*//; s/\s*,\s*/,/g; s/\s+$//' <<< "$line")"
+    grep -vE '^[[:space:]]*(#|$)' tool/hex/vocabulary.txt | while IFS= read -r line ; do
+        term="$(sed -E 's/^[[:space:]]*([^:]*[^: ])[[:space:]]*:.*/\1/' <<< "$line")"
+        spellings="$(sed -E 's/^[^:]*:[[:space:]]*//; s/[[:space:]]*,[[:space:]]*/,/g; s/[[:space:]]+$//' <<< "$line")"
         hex vocabulary add "$term" --sounds-like "$spellings"
     done
 
