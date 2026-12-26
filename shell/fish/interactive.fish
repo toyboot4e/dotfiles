@@ -22,6 +22,14 @@ set -g fish_greeting
 # Prevent Ctrl+D from closing the shell
 bind \cd delete-char
 
+# Disable the man page keys. fish calls this function after it loads the preset bindings
+function fish_user_key_bindings
+    bind --erase --preset f1
+    bind --erase --preset alt-h
+    bind --erase --preset -M insert f1
+    bind --erase --preset -M insert alt-h
+end
+
 alias reload "source $HOME/.config/fish/config.fish"
 
 # this is required to let tmux use fish as a default shell
