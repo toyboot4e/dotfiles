@@ -165,11 +165,12 @@ const paused = frames.length;
 await Bun.sleep(700);
 check("the same key pauses it", frames.length === paused, frames.length - paused);
 check("a paused video has the badge", await until(() => screen.lines().filter((line) => line.includes("► mp4")).length === 2), screen.lines());
+// Emacs sends images again only when its tmux window was switched away
+Bun.spawnSync([...tmux, "new-window", "-n", "away", "sleep 60"]);
+await Bun.sleep(500);
 images.clear();
 placed.clear();
-proc.terminal?.write("\x1b[O");
-await Bun.sleep(200);
-proc.terminal?.write("\x1b[I");
+Bun.spawnSync([...tmux, "kill-window", "-t", "away"]);
 check("a paused video that the terminal lost comes back", (await until(() => frames.length > paused && placed.has(video))) && lastFrame()?.color === "blue", state());
 await type(" op");
 const resumed = frames.length;
