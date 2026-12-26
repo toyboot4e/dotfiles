@@ -516,11 +516,13 @@ export const agentsOf = (panes: Pane[]) => ({
 export function rowsOf(trees: Worktree[], panes: Pane[]): Row[] {
   const main = trees[0].path;
   const owned = Map.groupBy(panes, (p) => owner(trees, p.path));
+  const sizes = Map.groupBy(panes, (p) => p.window);
   const rows = trees.map((tree) => {
     const here = owned.get(tree) ?? [];
-    const window: string | undefined = here
-      .map((p) => p.window)
-      .sort((a, b) => (seen.get(b) ?? 0) - (seen.get(a) ?? 0))[0];
+    // Windows at least half of whose panes are in the worktree come first: a stray pane does not make a window its own
+    const window: string | undefined = [...Map.groupBy(here, (p) => p.window)]
+      .map(([id, own]) => ({ id, home: own.length * 2 >= sizes.get(id)!.length }))
+      .sort((a, b) => +b.home - +a.home || (seen.get(b.id) ?? 0) - (seen.get(a.id) ?? 0))[0]?.id;
     return { label: label(main, tree.path), path: tree.path, window, ...agentsOf(here) };
   });
   return [rows[0], ...rows.slice(1).filter((r) => r.window), ...rows.slice(1).filter((r) => !r.window)];

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { entries, format, reloading, shortAge } from "./pick";
-import { type Cell, cleanSave, draw, fit, label, owner, proportion, readWorktrees, rearrange, type Pane, type Row, type Window, without } from "./sidebar";
+import { type Cell, cleanSave, draw, fit, label, owner, proportion, readWorktrees, rearrange, type Pane, type Row, seen, type Window, without } from "./sidebar";
 
 const pane = (I: string, x: number, w: number, y = 0, h = 20): Cell => ({ t: "p", x, y, w, h, I });
 const plain = (s: string) => Bun.stripANSI(s.replace(/\x1b\[\?\d+[hl]/g, "")).split("\r\n");
@@ -106,6 +106,21 @@ test("entries put waiting agents first and unopened repositories last", () => {
   const reported = [at("1", "/a", "", 1), at("2", "/b", "", 2), at("3", "/c", "done", 3), at("4", "/d", "done", 4)];
   expect(entries([], reported).map((e) => e.window)).toEqual(["@4", "@3", "@2", "@1"]);
   expect(["3 days ago", "11 months ago", ""].map(shortAge)).toEqual(["3d", "11mo", ""]);
+});
+
+test("a worktree goes to its own window rather than to one with a stray pane of it", () => {
+  const trees = (path: string) => [{ path, branch: "", locked: false }];
+  const at = (id: string, ...paths: string[]) =>
+    ({ id, name: id, panes: paths.map((path, i) => ({ id: `${id}.${i}`, window: id, path, agent: "", agentAt: 0 })) }) as unknown as Window;
+  const windowOf = (label: string, ...windows: Window[]) =>
+    entries([trees("/g/a"), trees("/g/b")], windows).find((e) => e.label === label)!.window;
+  const [mixed, own] = [at("@stray", "/g/a", "/g/b/src", "/g/a"), at("@own", "/g/b")];
+  seen.set("@stray", 2).set("@own", 1);
+  expect(windowOf("b", mixed, own)).toBe("@own");
+  expect(windowOf("a", mixed, own)).toBe("@stray");
+  expect(windowOf("b", mixed)).toBe("@stray");
+  seen.set("@recent", 3);
+  expect(windowOf("b", mixed, own, at("@recent", "/g/b"))).toBe("@recent");
 });
 
 test("format names worktrees by branch, or by folder without one", () => {
