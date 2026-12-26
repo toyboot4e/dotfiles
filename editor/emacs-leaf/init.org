@@ -6003,6 +6003,28 @@ Add the followings to the org file header:
     (funcall fn elem))
   (define-advice org-appear--hide-invisible (:around (fn elem) toy/around)
     (mapc fn (cons elem (toy/org-appear-around elem)))))
+
+(declare-function org-do-emphasis-faces "org")
+(declare-function org-activate-links "org")
+
+(defun toy/org-fontify-caption (limit)
+  "Fontify the emphasis and links of the next `#+CAPTION:' text before LIMIT.
+Org paints the text as a block after its emphasis and links, which shows their markup and
+leaves `org-appear' nothing to hide."
+  (let ((case-fold-search t))
+    (when (re-search-forward "^[ \t]*#\\+caption\\(?:\\[.*\\]\\)?:[ \t]*\\(.*\\)$" limit t)
+      (let ((beg (match-beginning 1))
+            (end (match-end 1)))
+        (save-excursion
+          (goto-char beg)
+          (while (org-do-emphasis-faces end))
+          (goto-char beg)
+          (while (org-activate-links end))))
+      t)))
+
+(defun toy/org-fontify-captions ()
+  (font-lock-add-keywords nil '((toy/org-fontify-caption)) 'append))
+(add-hook 'org-mode-hook #'toy/org-fontify-captions)
 #+END_SRC
 
 *** org-fragtog
