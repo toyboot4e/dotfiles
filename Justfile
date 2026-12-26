@@ -23,10 +23,11 @@ pr:
 all:
     hk fix --all
 
-# updates channels and flakes
+# updates channels, flakes and the sources in nvfetcher.toml
 update:
     sudo nix-channel --update
     nix flake update
+    nix run github:berberman/nvfetcher
 
 [private]
 alias up := update
@@ -78,12 +79,6 @@ emacs-bench-draw:
 # benchmarks how soon LSP is ready for Haskell, Nix and Rust files
 emacs-bench-lsp:
     bun editor/emacs-leaf/test/bench-lsp.ts
-
-fetch:
-    nix run github:berberman/nvfetcher
-
-[private]
-alias f := fetch
 
 switch:
     #!/usr/bin/env -S bash -euE
