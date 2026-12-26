@@ -10,7 +10,7 @@ local generated = List(
 local slow = new Mapping<String, Step> {
   // The startup-time budget needs the machine to itself
   ["emacs_check"] {
-    glob = List("editor/emacs-leaf/**", "bin/eg", "bin/egl")
+    glob = List("editor/emacs-leaf/**", "nix/home-manager/programs/emacs/**", "bin/eg", "bin/egl")
     check = "just tangle emacs-check"
     exclusive = true
   }
