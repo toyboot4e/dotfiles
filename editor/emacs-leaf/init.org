@@ -1736,6 +1736,42 @@ Images in the terminal: =org-mode=, =image-mode=, =doc-view=, =dirvish= and =eww
     (toy/defer (kitty-graphics-setup))))
 #+END_SRC
 
+An image buffer shows the pixel size of its image in the mode line, on a GUI frame and on the terminal alike:
+
+#+BEGIN_SRC elisp
+(defvar-local toy/image-pixel-size nil
+  "The pixel size of the image that the `image-mode' buffer shows, as (WIDTH . HEIGHT).")
+
+(defvar doom-modeline-mode-alist)
+(declare-function doom-modeline-auto-set-modeline "doom-modeline")
+(declare-function kitty-graphics--image-pixel-size "kitty-graphics")
+
+;; Outermost: on a terminal, kitty-graphics' advice replaces `image-mode' without calling it
+(define-advice image-mode (:after (&rest _) toy/pixel-size -90)
+  (setq toy/image-pixel-size
+        (ignore-errors
+          (if (display-graphic-p)
+              ;; The image at scale 1, not as `image-mode' fits it to the window
+              (image-size (create-image (buffer-substring-no-properties (point-min) (point-max))
+                                        nil t :scale 1)
+                          t)
+            (and buffer-file-name (fboundp 'kitty-graphics--image-pixel-size)
+                 (kitty-graphics--image-pixel-size buffer-file-name)))))
+  ;; kitty-graphics' mode runs no mode hooks, which choose doom-modeline's layout
+  (when (bound-and-true-p doom-modeline-mode)
+    (doom-modeline-auto-set-modeline)))
+
+(with-eval-after-load 'doom-modeline
+  (add-to-list 'doom-modeline-mode-alist '(kitty-graphics-image-mode . media)))
+
+(with-eval-after-load 'doom-modeline-segments
+  ;; doom-modeline's own shows the size of the image as fitted to the window, and only in
+  ;; `image-mode'
+  (define-advice doom-modeline-segment--media-info (:override () toy/pixel-size)
+    (when toy/image-pixel-size
+      (format "  %d×%d  " (car toy/image-pixel-size) (cdr toy/image-pixel-size)))))
+#+END_SRC
+
 Show a tall image of a GUI frame as rows, as =kitty-graphics= does on the terminal. Emacs scrolls by lines, so it jumps over an image that is a single one. The package =org-sliced-images= adds lines to the file for this, and hooks into functions that org 9.8 no longer uses:
 
 #+BEGIN_SRC elisp
