@@ -35,7 +35,8 @@ in
   fonts.packages = [
     # pkgs.intel-one-mono
     pkgs.nerd-fonts.intone-mono
-    pkgs.qmk
+    # broken in nixos-unstable on macOS: libftdi 1.6rc1 fails to link its Python bindings
+    # pkgs.qmk
 
     # Because Kitty has builtin Nerd Font, we should use vanilla fonts:
     # https://sw.kovidgoyal.net/kitty/faq/#kitty-is-not-able-to-use-my-favorite-font

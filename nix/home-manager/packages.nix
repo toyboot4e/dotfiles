@@ -55,7 +55,8 @@
     bat
     eza
     fd
-    ranger
+    # broken in nixos-unstable: https://github.com/NixOS/nixpkgs/pull/607165
+    # ranger
     rename
     ripgrep
     tokei

@@ -72,7 +72,8 @@
     imagemagick
 
     # semi-DE
-    ranger
+    # broken in nixos-unstable: https://github.com/NixOS/nixpkgs/pull/607165
+    # ranger
     cmus
 
     # Dock
