@@ -282,6 +282,7 @@ in
         AppleShowAllFiles = true;
         AppleShowAllExtensions = true;
         FXPreferredViewStyle = "clmv";
+        NewWindowTarget = "Home";
       };
       dock = {
         autohide = true;
