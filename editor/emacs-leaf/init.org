@@ -4339,6 +4339,243 @@ While markup hides, a bare link to an issue or a pull request on GitHub shows as
       (setq toy/markdown-opened-link ov))))
 #+END_SRC
 
+*** Details
+
+A =<details>= block shows as GitHub shows it: its =<summary>= with a triangle, folded unless the tag says =open=. =TAB= or a click on the summary folds and unfolds it, as do =za=, =zo= and =zc= within it. =zR=, =z0= and =zM= take in all blocks. A search that lands in a folded block unfolds it, and insert state shows the tags of the summary.
+
+#+BEGIN_SRC elisp
+(defface toy/details-summary '((t :inherit bold))
+  "The summary of a details block."
+  :group 'markdown)
+
+(defvar-local toy/details nil
+  "The overlays that fold the details blocks of the buffer, outer ones after those within them.")
+
+(defvar-local toy/details-timer nil)
+
+(defvar-keymap toy/details-summary-map
+  ;; Else evil starts a selection, which the lines that move under the mouse extend
+  "<down-mouse-1>" #'ignore
+  "<mouse-1>" #'toy/details-toggle-at-mouse)
+
+(defun toy/details-code-p (pos)
+  (save-match-data
+    (or (markdown-get-enclosing-fenced-block-construct pos)
+        (markdown-inline-code-at-pos-p pos))))
+
+(defun toy/details-parse ()
+  "Return the details blocks, each as (BEG TEXT TEXT-END BODY END OPEN).
+TEXT to TEXT-END is the text of the summary, nil without one, and BODY to END is what folds."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char (point-min))
+      (let ((case-fold-search t)
+            stack blocks)
+        (when (save-excursion (search-forward "<details" nil t))
+          (syntax-propertize (point-max))
+          (while (re-search-forward "<\\(/\\)?details\\(?:[ \t\n][^>]*\\)?>" nil t)
+            (let ((beg (match-beginning 0))
+                  (end (match-end 0))
+                  (closing (match-beginning 1))
+                  (tag (match-string-no-properties 0)))
+              (cond
+               ((toy/details-code-p beg))
+               ((not closing)
+                (push (list beg end (string-match-p "[ \t\n]open\\_>" tag)) stack))
+               (stack
+                (pcase-let* ((`(,start ,tag-end ,open) (pop stack))
+                             (`(,text . ,text-end)
+                              (save-excursion
+                                (goto-char tag-end)
+                                (when (looking-at "[ \t\n]*<summary[^>]*>")
+                                  (let ((text (match-end 0)))
+                                    (goto-char text)
+                                    (when (search-forward "</summary>" beg t)
+                                      (cons text (match-beginning 0))))))))
+                  (push (list start text text-end
+                              (if text (+ text-end (length "</summary>")) tag-end)
+                              end (and open t))
+                        blocks)))))))
+        (nreverse blocks)))))
+
+(defun toy/details-delete (fold)
+  (mapc #'delete-overlay (overlay-get fold 'toy/parts))
+  (delete-overlay fold))
+
+(defun toy/details-draw (fold)
+  "Show FOLD open or folded, and the tags of its summary if they are being edited."
+  (let ((open (overlay-get fold 'toy/open))
+        (raw (overlay-get fold 'toy/raw))
+        (parts (overlay-get fold 'toy/parts)))
+    (overlay-put fold 'invisible (unless open 'toy/details))
+    (dolist (part parts)
+      (when (overlay-get part 'toy/tag)
+        (overlay-put part 'invisible (unless raw 'toy/details))))
+    (let ((marker (propertize (if open "▾ " "▸ ")
+                              'face 'toy/details-summary 'keymap toy/details-summary-map)))
+      (if (overlay-get fold 'toy/text)
+          (overlay-put (car parts) 'before-string (unless raw marker))
+        ;; Invisible up to the folded text, the tag would hide its `before-string' too
+        (overlay-put (car parts) 'invisible nil)
+        (overlay-put (car parts) 'face 'toy/details-summary)
+        (overlay-put (car parts) 'keymap toy/details-summary-map)
+        (overlay-put (car parts) 'display (unless raw (concat marker "Details")))))))
+
+(defun toy/details-make (block open)
+  "Make the overlays of BLOCK, one of `toy/details-parse', and show it open if OPEN."
+  (pcase-let* ((`(,beg ,text ,text-end ,body ,end ,_) block)
+               ;; Text typed at the end of the summary's line stays out of the fold
+               (fold (make-overlay body end nil t))
+               (tag (lambda (beg end)
+                      (let ((ov (make-overlay beg end nil t)))
+                        (overlay-put ov 'toy/tag t)
+                        ov)))
+               (parts (list (funcall tag beg (or text body)))))
+    (when text
+      (let ((summary (make-overlay beg body)))
+        (overlay-put summary 'face 'toy/details-summary)
+        (overlay-put summary 'keymap toy/details-summary-map)
+        (setq parts (nconc parts (list summary (funcall tag text-end body)))))
+      (save-excursion
+        (goto-char text)
+        (while (re-search-forward "</?[a-z][^>\n]*>" text-end t)
+          (setq parts (nconc parts (list (funcall tag (match-beginning 0) (match-end 0))))))))
+    (overlay-put fold 'toy/block block)
+    (overlay-put fold 'toy/text text)
+    (overlay-put fold 'toy/open open)
+    (overlay-put fold 'toy/parts parts)
+    (overlay-put fold 'isearch-open-invisible (lambda (fold) (toy/details-set fold t)))
+    (toy/details-draw fold)
+    fold))
+
+(defun toy/details-refresh ()
+  "Find the details blocks again, and keep those that were there open or folded."
+  (save-match-data
+    (let ((blocks (toy/details-parse))
+          (states (mapcar (lambda (fold)
+                            (cons (overlay-start (car (overlay-get fold 'toy/parts)))
+                                  (overlay-get fold 'toy/open)))
+                          toy/details)))
+      (unless (equal blocks (mapcar (lambda (fold) (overlay-get fold 'toy/block)) toy/details))
+        (mapc #'toy/details-delete toy/details)
+        (setq toy/details
+              (mapcar (lambda (block)
+                        (toy/details-make block (if-let* ((state (assq (car block) states)))
+                                                    (cdr state)
+                                                  (nth 5 block))))
+                      blocks))
+        (toy/details-post-command)))))
+
+(defun toy/details-after-change (&rest _)
+  (when (timerp toy/details-timer)
+    (cancel-timer toy/details-timer))
+  (setq toy/details-timer
+        (run-with-idle-timer 0.3 nil
+                             (lambda (buffer)
+                               (when (buffer-live-p buffer)
+                                 (with-current-buffer buffer
+                                   (toy/details-refresh))))
+                             (current-buffer))))
+
+(defun toy/details-beg (fold)
+  (overlay-start (car (overlay-get fold 'toy/parts))))
+
+(defun toy/details-on-summary-p (fold)
+  (<= (toy/details-beg fold) (point) (overlay-start fold)))
+
+(defun toy/details-at-point (&optional within)
+  "Return the fold whose summary or last line point is on, or, if WITHIN, the innermost around it."
+  (seq-find (lambda (fold)
+              (if within
+                  (<= (toy/details-beg fold) (point) (overlay-end fold))
+                (or (toy/details-on-summary-p fold)
+                    (<= (save-excursion (goto-char (overlay-end fold)) (line-beginning-position))
+                        (point) (overlay-end fold)))))
+            toy/details))
+
+(defun toy/details-set (fold open)
+  (overlay-put fold 'toy/open open)
+  (toy/details-draw fold)
+  (when (and (not open) (< (overlay-start fold) (point)) (<= (point) (overlay-end fold)))
+    (goto-char (or (overlay-get fold 'toy/text) (overlay-start fold)))))
+
+(defun toy/details-toggle (&optional within)
+  "Fold or unfold the details block at point, and return nil if there is none."
+  (interactive)
+  (when-let* ((fold (toy/details-at-point within)))
+    (toy/details-set fold (not (overlay-get fold 'toy/open)))
+    t))
+
+(defun toy/details-toggle-at-mouse (event)
+  (interactive "e")
+  (mouse-set-point event)
+  (toy/details-toggle))
+
+(defun toy/details-post-command ()
+  "Unfold what point is in, and show the tags of a summary that is being edited."
+  (dolist (fold toy/details)
+    (when (and (not (overlay-get fold 'toy/open))
+               (< (overlay-start fold) (point) (overlay-end fold)))
+      (if (toy/scrolling-p)
+          (goto-char (overlay-end fold))
+        (toy/details-set fold t)))
+    (let ((raw (and (bound-and-true-p evil-local-mode) (evil-insert-state-p)
+                    (toy/details-on-summary-p fold))))
+      (unless (eq raw (overlay-get fold 'toy/raw))
+        (overlay-put fold 'toy/raw raw)
+        (toy/details-draw fold)))))
+
+(defun toy/details-setup ()
+  (add-to-invisibility-spec 'toy/details)
+  (add-hook 'after-change-functions #'toy/details-after-change nil t)
+  (add-hook 'post-command-hook #'toy/details-post-command nil t)
+  (add-hook 'change-major-mode-hook #'toy/details-clear nil t)
+  (toy/details-refresh))
+
+(defun toy/details-clear ()
+  (mapc #'toy/details-delete toy/details)
+  (setq toy/details nil))
+
+(add-hook 'markdown-mode-hook #'toy/details-setup)
+
+;; It goes on past invisible text, so that `A' and `D' would reach the end of the folded block
+(define-advice move-end-of-line (:before-until (&optional arg) toy/details)
+  (when-let* (((memq arg '(nil 1)))
+              (fold (seq-find #'toy/details-on-summary-p toy/details)))
+    (goto-char (overlay-start fold))
+    (end-of-line)
+    t))
+
+(with-eval-after-load 'markdown-mode
+  (define-advice markdown-cycle (:before-until (&optional arg) toy/details)
+    (unless arg (toy/details-toggle))))
+
+(with-eval-after-load 'evil
+  (with-eval-after-load 'markdown-mode
+    ;; Off a summary, TAB stays `evil-jump-forward', which is C-i on a terminal
+    (evil-define-key* 'normal markdown-mode-map (kbd "TAB")
+                      `(menu-item "" toy/details-toggle
+                                  :filter ,(lambda (command)
+                                             (when (toy/details-at-point) command)))))
+  (define-advice evil-open-above (:before (&rest _) toy/details)
+    "Open the line above the tag of the block, rather than between it and that of the summary."
+    (when-let* ((fold (seq-find #'toy/details-on-summary-p toy/details)))
+      (goto-char (toy/details-beg fold))))
+  (define-advice evil-fold-action (:around (fn list action) toy/details)
+    (pcase action
+      ((guard (null toy/details)) (funcall fn list action))
+      ((or :open-all :close-all)
+       (dolist (fold toy/details)
+         (toy/details-set fold (eq action :open-all)))
+       (funcall fn list action))
+      ((guard (toy/details-at-point t))
+       (if (eq action :toggle)
+           (toy/details-toggle t)
+         (toy/details-set (toy/details-at-point t) (not (eq action :close)))))
+      (_ (funcall fn list action)))))
+#+END_SRC
+
 *** Mermaid
 
 Show the =mermaid= blocks of Markdown and org files as the images that =merman= renders, in the terminal too, and the code of the block that the cursor enters, as =org-fragtog= does for LaTeX: [[./packages/mermaid-inline.el/mermaid-inline.el][mermaid-inline]]. A new or edited block renders once the cursor is off it. An org block with =:file= is left to =ob-mermaid=, whose result shows as an image. On a GUI frame, the image shows as rows, and on the terminal through =kitty-graphics=. A scroll that brings the cursor onto a block leaves it an image.
