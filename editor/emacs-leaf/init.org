@@ -4341,7 +4341,7 @@ While markup hides, a bare link to an issue or a pull request on GitHub shows as
 
 *** Details
 
-A =<details>= block shows as GitHub shows it: its =<summary>= with a triangle, folded unless the tag says =open=. =TAB= or a click on the summary folds and unfolds it, as do =za=, =zo= and =zc= within it. =zR=, =z0= and =zM= take in all blocks. A search that lands in a folded block unfolds it, and insert state shows the tags of the summary.
+A =<details>= block shows as GitHub shows it: its =<summary>= with a triangle, folded unless the tag says =open=. An open block shows its text as is, tags included. =TAB= on the summary folds and unfolds it, a click unfolds it, as do =za=, =zo= and =zc= within it. =zR=, =z0= and =zM= take in all blocks. A search that lands in a folded block unfolds it, and insert state shows the tags of the summary.
 
 #+BEGIN_SRC elisp
 (defface toy/details-summary '((t :inherit bold))
@@ -4403,24 +4403,31 @@ TEXT to TEXT-END is the text of the summary, nil without one, and BODY to END is
   (mapc #'delete-overlay (overlay-get fold 'toy/parts))
   (delete-overlay fold))
 
+(defun toy/details-plain-p (fold)
+  "Return non-nil if the summary of FOLD shows as plain text, as it does when open or edited."
+  (or (overlay-get fold 'toy/open) (overlay-get fold 'toy/raw)))
+
 (defun toy/details-draw (fold)
-  "Show FOLD open or folded, and the tags of its summary if they are being edited."
-  (let ((open (overlay-get fold 'toy/open))
-        (raw (overlay-get fold 'toy/raw))
-        (parts (overlay-get fold 'toy/parts)))
+  "Show FOLD as plain text if it is open, or else only its summary."
+  (let* ((open (overlay-get fold 'toy/open))
+         (plain (toy/details-plain-p fold))
+         (face (unless plain 'toy/details-summary))
+         (keymap (unless plain toy/details-summary-map))
+         (parts (overlay-get fold 'toy/parts)))
     (overlay-put fold 'invisible (unless open 'toy/details))
     (dolist (part parts)
-      (when (overlay-get part 'toy/tag)
-        (overlay-put part 'invisible (unless raw 'toy/details))))
-    (let ((marker (propertize (if open "▾ " "▸ ")
-                              'face 'toy/details-summary 'keymap toy/details-summary-map)))
+      (if (overlay-get part 'toy/tag)
+          (overlay-put part 'invisible (unless plain 'toy/details))
+        (overlay-put part 'face face)
+        (overlay-put part 'keymap keymap)))
+    (let ((marker (unless plain (propertize "▸ " 'face face 'keymap keymap))))
       (if (overlay-get fold 'toy/text)
-          (overlay-put (car parts) 'before-string (unless raw marker))
+          (overlay-put (car parts) 'before-string marker)
         ;; Invisible up to the folded text, the tag would hide its `before-string' too
         (overlay-put (car parts) 'invisible nil)
-        (overlay-put (car parts) 'face 'toy/details-summary)
-        (overlay-put (car parts) 'keymap toy/details-summary-map)
-        (overlay-put (car parts) 'display (unless raw (concat marker "Details")))))))
+        (overlay-put (car parts) 'face face)
+        (overlay-put (car parts) 'keymap keymap)
+        (overlay-put (car parts) 'display (and marker (concat marker "Details")))))))
 
 (defun toy/details-make (block open)
   "Make the overlays of BLOCK, one of `toy/details-parse', and show it open if OPEN."
@@ -4433,10 +4440,7 @@ TEXT to TEXT-END is the text of the summary, nil without one, and BODY to END is
                         ov)))
                (parts (list (funcall tag beg (or text body)))))
     (when text
-      (let ((summary (make-overlay beg body)))
-        (overlay-put summary 'face 'toy/details-summary)
-        (overlay-put summary 'keymap toy/details-summary-map)
-        (setq parts (nconc parts (list summary (funcall tag text-end body)))))
+      (setq parts (nconc parts (list (make-overlay beg body) (funcall tag text-end body))))
       (save-excursion
         (goto-char text)
         (while (re-search-forward "</?[a-z][^>\n]*>" text-end t)
@@ -4543,7 +4547,8 @@ TEXT to TEXT-END is the text of the summary, nil without one, and BODY to END is
 (define-advice move-end-of-line (:before-until (&optional arg) toy/details)
   (when-let* (((memq arg '(nil 1)))
               (fold (seq-find #'toy/details-on-summary-p toy/details)))
-    (goto-char (overlay-start fold))
+    (unless (toy/details-plain-p fold)
+      (goto-char (overlay-start fold)))
     (end-of-line)
     t))
 
@@ -4560,7 +4565,8 @@ TEXT to TEXT-END is the text of the summary, nil without one, and BODY to END is
                                              (when (toy/details-at-point) command)))))
   (define-advice evil-open-above (:before (&rest _) toy/details)
     "Open the line above the tag of the block, rather than between it and that of the summary."
-    (when-let* ((fold (seq-find #'toy/details-on-summary-p toy/details)))
+    (when-let* ((fold (seq-find #'toy/details-on-summary-p toy/details))
+                ((not (toy/details-plain-p fold))))
       (goto-char (toy/details-beg fold))))
   (define-advice evil-fold-action (:around (fn list action) toy/details)
     (pcase action
