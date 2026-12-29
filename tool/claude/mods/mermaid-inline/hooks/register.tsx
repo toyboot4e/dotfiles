@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, RenderElement } from 'claude-code'
 
 import { DEFAULT_CELL, cellsOf, mermanArgs, parseCell, pngSize, styleOf, type Size } from './image'
 
@@ -98,13 +98,30 @@ export const register: Register = on => {
 
     const id = e.requestId
     const flip = () => update($, flipped, ids => (ids.includes(id) ? ids.filter(one => one !== id) : [...ids, id]))
+    const withCopy = (block: RenderElement) => (
+      <Box flexDirection="column">
+        {block}
+        <Box>
+          <Button
+            key="copy"
+            label="⧉ copy"
+            plain
+            dimColor
+            onPress={async press => {
+              const { isCopied } = await $.ui.copy({ text: e.props.source, surface: press.surface })
+              $.ui.toast(isCopied ? 'Copied' : 'Could not copy')
+            }}
+          />
+        </Box>
+      </Box>
+    )
     if ((await read($, flipped)).includes(id) !== isSourceByDefault) {
-      return (
+      return withCopy(
         <Button key="flip" label="Show the diagram" plain onPress={flip}>
           <Box>
             <Text>{e.props.source}</Text>
           </Box>
-        </Button>
+        </Button>,
       )
     }
 
@@ -114,12 +131,12 @@ export const register: Register = on => {
 
     const maxColumns = Math.max(1, (e.viewport?.columns ?? 80) - MARGIN)
     const { columns, rows } = cellsOf(picture, await cellSize($), maxColumns)
-    return (
+    return withCopy(
       <Button key="flip" label="Show the mermaid source" plain onPress={flip}>
         <Box>
           <Image source={{ png: picture.png }} columns={columns} rows={rows} alt="Mermaid diagram (images are off in this terminal)" />
         </Box>
-      </Button>
+      </Button>,
     )
   })
 }

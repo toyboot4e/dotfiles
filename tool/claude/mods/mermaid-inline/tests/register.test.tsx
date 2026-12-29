@@ -122,6 +122,35 @@ test('a click flips one diagram and /mermaid flips them all', async ($, on) => {
   await other.unmount()
 })
 
+test('a diagram copies its source, drawn or not', async ($, on) => {
+  const copied: string[] = []
+  const toasts: string[] = []
+  on('env.get', () => ({ value: '/home' }))
+  on('config.list', () => ({ value: [{ key: 'theme', value: 'light' }] }) as never)
+  on('fs.read', () => ({ value: { base64: base64(png(1600, 320)) } }) as never)
+  on('process.run', () => ({ value: { exitCode: 0, stdout: '17 39', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }) as never)
+  on('ui.copy', (_, e) => {
+    copied.push(e.text)
+    return { value: { isCopied: copied.length === 1 } } as never
+  })
+  on('ui.toast', (_, e) => {
+    toasts.push(JSON.stringify(e))
+    return { value: undefined } as never
+  })
+
+  const source = 'graph LR\n C --> D'
+  const ui = await $.ui.mount(block(source))
+  expect((await ui.find({ type: 'Image' })) !== undefined).toBe(true)
+  await ui.press({ key: 'copy' })
+  await ui.press({ key: 'flip' })
+  expect(await ui.find({ type: 'Image' })).toBe(undefined)
+  await ui.press({ key: 'copy' })
+  expect(copied).toEqual([source, source])
+  expect(toasts[0]).toMatch(/Copied/)
+  expect(toasts[1]).toMatch(/Could not copy/)
+  await ui.unmount()
+})
+
 test('a drawing outlives the aborted one it waited for', async ($, on) => {
   let runs = 0
   let isWritten = false
