@@ -6,7 +6,6 @@ See the above repository for updates as well as full license text. */
  */
 
 :root{
-  --uc-autohide-toolbox-delay: 200ms; /* Wait 0.1s before hiding toolbars */
   --uc-toolbox-rotation: 82deg;  /* This may need to be lower on mac - like 75 or so */
 }
 
@@ -26,8 +25,6 @@ See the above repository for updates as well as full license text. */
   position: fixed !important;
   background: inherit;
   background-color: var(--lwt-accent-color,black) !important;
-  transition: transform 82ms linear, opacity 82ms linear !important;
-  transition-delay: var(--uc-autohide-toolbox-delay) !important;
   transform-origin: top;
   transform: rotateX(var(--uc-toolbox-rotation));
   opacity: 0;
@@ -44,7 +41,6 @@ See the above repository for updates as well as full license text. */
 :root[sessionrestored]:not([mini-window]) #urlbar:popover-open{
   pointer-events: none;
   opacity: 0;
-  transition: transform 82ms linear var(--uc-autohide-toolbox-delay), opacity 0ms calc(var(--uc-autohide-toolbox-delay) + 82ms);
   transform-origin: 0px calc(0px - var(--tab-min-height) - var(--tab-margin-block,var(--tab-block-margin,0px)) * 2);
   transform: rotateX(89.9deg);
 }
@@ -58,7 +54,6 @@ See the above repository for updates as well as full license text. */
 :where(:root[sessionrestored],:root:not([mini-window])) #urlbar-container > #urlbar:popover-open:is([focused],[open]){
   pointer-events: auto;
   opacity: 1;
-  transition-delay: 33ms;
   transform: rotateX(0deg);
 }
 
@@ -67,7 +62,6 @@ See the above repository for updates as well as full license text. */
 :root:not([mini-window]) #navigator-toolbox:has(#urlbar:is([open],[focus-within])),
 :root:not([mini-window]) #navigator-toolbox:has(.urlbar:is([open],[focus-within])),
 :root:not([mini-window]) #navigator-toolbox:is(:hover,:focus-within,[movingtab]){
-  transition-delay: 33ms !important;
   transform: rotateX(0);
   opacity: 1;
 }
@@ -79,7 +73,6 @@ See the above repository for updates as well as full license text. */
     :root:not([mini-window]) #navigator-toolbox:not(:-moz-window-inactive),
     :root:not([mini-window]) #searchbar-new:popover-open:not(:-moz-window-inactive),
     :root:not([mini-window]) #urlbar:popover-open:not(:-moz-window-inactive){
-      transition-delay: 33ms !important;
       transform: rotateX(0);
       opacity: 1;
     }

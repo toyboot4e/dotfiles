@@ -12,16 +12,12 @@
 
 @import "autohide_toolbox.css";
 
-/* The hidden toolbar stays unrotated, only transparent, so the hover area is as tall as the bar */
-:root,
-:root[sizemode="maximized"] {
-  --uc-toolbox-rotation: 0deg;
-}
-
-/* Show and hide without delay or fade */
-:root:not([mini-window]) #navigator-toolbox,
-:root:not([mini-window]) :is(#urlbar, #searchbar-new):popover-open {
-  transition: none !important;
+/* Taller hover strip while the toolbar is hidden */
+@media (-moz-platform: macos) {
+  :root,
+  :root[sizemode="maximized"] {
+    --uc-toolbox-rotation: 75deg;
+  }
 }
 
 /* Semi-transparent toolbar while shown */
