@@ -1,22 +1,23 @@
 kitty-graphics: keep the screen row of point when scrolling over images
 
-scroll-preserve-screen-position loses the screen row of point over images, which show several
-rows of a display string: put point back on its row after a scroll command, and on its
-column on a line of text. Run it, and the forgetting of the start a window had at another
-size, from a post-command-hook of the buffers that show images, with the state the last
-command left, and give back such a start only to a window that shows images.
+scroll-preserve-screen-position loses the screen row of point over images, which show several rows of a display string:
+put point back on its row after a scroll command, and on its column on a line of text, but out of the scroll margin,
+where redisplay would undo the scroll. Run it, and the forgetting of the start a window had at another size, from a
+post-command-hook of the buffers that show images, with the state the last command left. That hook runs after evil's,
+which moves point back from the end of a line. Give back such a start only to a window that shows images.
 
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -4862,6 +4862,7 @@
+@@ -4862,6 +4862,8 @@
      ;; Don't set evaporate — zero-width overlays (beg==end) would be
      ;; deleted immediately if evaporate is set.
      (add-hook 'change-major-mode-hook #'kitty-graphics--remove-buffer-graphics nil t)
-+    (add-hook 'post-command-hook #'kitty-graphics--after-command nil t)
++    ;; After evil's, which moves point back from the end of a line, up a row of an image
++    (add-hook 'post-command-hook #'kitty-graphics--after-command 90 t)
      (push ov kitty-graphics--overlays)
      (kitty-graphics--log "make-overlay: id=%d pid=%d cols=%d rows=%d beg=%d end=%d buf=%s (total=%d)"
                       image-id pid cols rows beg end (buffer-name) (length kitty-graphics--overlays))
-@@ -5164,7 +5165,8 @@
+@@ -5164,7 +5166,8 @@
      (kitty-graphics--org-remove-heading-sizes)
      (kitty-graphics--heading-restore-modes))
    (when kitty-graphics--overlays
@@ -26,7 +27,7 @@ command left, and give back such a start only to a window that shows images.
  
  (defun kitty-graphics-clear-all ()
    "Remove all images from all buffers and the terminal."
-@@ -5428,17 +5430,38 @@
+@@ -5428,17 +5431,45 @@
      (cancel-timer kitty-graphics--transmit-drain-timer)
      (setq kitty-graphics--transmit-drain-timer nil)))
  
@@ -60,9 +61,16 @@ command left, and give back such a start only to a window that shows images.
 +`scroll-preserve-screen-position' loses that row over images, which show several rows of a
 +display string: after a scroll command, put point back there, and on its column on a line
 +of text. Not by `this-command', which evil sets to `next-line' when it keeps the column."
-+  (when (and (get real-this-command 'scroll-command) scroll-preserve-screen-position)
++  (when (and (symbolp real-this-command) (get real-this-command 'scroll-command)
++             scroll-preserve-screen-position)
 +    (let ((row (count-screen-lines start (save-excursion (goto-char pos) (vertical-motion 0) (point))))
-+          (column (save-excursion (goto-char pos) (current-column))))
++          (column (save-excursion (goto-char pos) (current-column)))
++          (margin (min scroll-margin (floor (* maximum-scroll-margin (window-body-height))))))
++      ;; Redisplay undoes a scroll that leaves point in the margin
++      (unless (= (window-start) (point-min))
++        (setq row (max row margin)))
++      (unless (pos-visible-in-window-p (point-max))
++        (setq row (min row (- (window-body-height) margin 1))))
 +      (unless (eql row (when-let* ((posn (posn-at-point))) (cdr (posn-col-row posn))))
 +        (move-to-window-line row)
 +        (let ((display (get-char-property (point) 'display)))
@@ -74,7 +82,7 @@ command left, and give back such a start only to a window that shows images.
  (defun kitty-graphics--keep-window-starts (frame)
    "Give the windows of FRAME back their starts when they change size.
  
-@@ -5462,7 +5485,7 @@
+@@ -5462,7 +5493,7 @@
                 (seen (window-parameter win 'kitty-graphics-starts))
                 (back (cdr (assoc size seen)))
                 (target (cond
@@ -83,7 +91,7 @@ command left, and give back such a start only to a window that shows images.
                          ((and kitty-graphics--overlays
                                (> start (point-min))
                                (/= (char-before start) ?\n))
-@@ -5490,7 +5513,6 @@
+@@ -5490,7 +5521,6 @@
    (add-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
    (add-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
    (add-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)
@@ -91,7 +99,7 @@ command left, and give back such a start only to a window that shows images.
    (add-hook 'window-buffer-change-functions #'kitty-graphics--on-buffer-change)
    (add-hook 'post-command-hook #'kitty-graphics--on-redisplay)
    (add-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)
-@@ -5504,7 +5526,6 @@
+@@ -5504,7 +5534,6 @@
    (remove-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
    (remove-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
    (remove-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)
