@@ -124,8 +124,7 @@ const run = (command: string[], env: Record<string, string | undefined>) =>
   Bun.spawnSync(command, { stdio: ["inherit", "inherit", "inherit"], env }).exitCode ?? 1;
 
 const open = async (args: string[]) => {
-  // As bin/emr: keep rust-analyzer's builds apart from cargo's
-  const env = { ...process.env, CARGO_TARGET_DIR: "target/ra", PWD: process.cwd() };
+  const env = { ...process.env, PWD: process.cwd() };
   const plain = () => run(["emacs", "-nw", "--init-directory", initDir, ...args], env);
   const fn = args[0] === "-f" && args.length === 2 ? args[1] : undefined;
   // Emacs options aren't emacsclient's
