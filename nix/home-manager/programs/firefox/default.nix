@@ -9,6 +9,20 @@ let
   cfg = config.programs.firefox;
   profile = "default";
   addons = inputs.firefox-addons.packages.${pkgs.stdenv.hostPlatform.system};
+  inherit (inputs.firefox-addons.lib.${pkgs.stdenv.hostPlatform.system}) buildFirefoxXpiAddon;
+  markdown-lens = buildFirefoxXpiAddon {
+    pname = "markdown-lens";
+    version = "0.2.7";
+    addonId = "markdown-lens@ebal";
+    url = "https://addons.mozilla.org/firefox/downloads/file/5322282/markdown_lens-0.2.7.xpi";
+    sha256 = "78cf325efb56113e9c93698cc9279363a9ff69bb48fc163f9d537d8e0dfd0012";
+    meta = {
+      homepage = "https://github.com/ebal/MarkdownLens";
+      description = "Render local and plain-text Markdown files as HTML, fully offline";
+      license = lib.licenses.mit;
+      platforms = lib.platforms.all;
+    };
+  };
   violentmonkeyStorage = import ./violentmonkey.nix { inherit lib; };
 in
 {
@@ -29,6 +43,7 @@ in
       extensions = {
         packages = with addons; [
           bitwarden
+          markdown-lens
           tree-style-tab
           vimium
           violentmonkey
