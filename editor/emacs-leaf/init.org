@@ -2481,6 +2481,19 @@ Use unicode for log graph like lazygit: =◯= commits, =⏣= merges, and lanes t
     (magit-log-lanes-mode 1)))
 #+END_SRC
 
+**** CI status
+
+Mark the commits in logs with the result of their checks on GitHub, =✓=, =✗= or =●= while they run: [[./packages/magit-log-ci.el/magit-log-ci.el][magit-log-ci]]. =M-x magit-log-ci-update= asks for them again after a rerun.
+
+#+BEGIN_SRC elisp
+(leaf magit-log-ci
+  :ensure nil
+  :commands magit-log-ci-mode
+  :init
+  (with-eval-after-load 'magit-log
+    (magit-log-ci-mode 1)))
+#+END_SRC
+
 **** Loading
 
 Like in Doom Emacs, load magit library by library once Emacs has been idle for a second.
