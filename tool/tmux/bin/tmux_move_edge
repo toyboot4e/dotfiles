@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Move the right or bottom edge of a tmux pane, or do nothing at the edge of the window.
+
+`resize-pane` only knows the borders of the innermost split, so it moves the
+opposite edge of the last pane of a row or column. The layout is rebuilt instead.
+
+    tmux_move_edge WINDOW PANE x|y DELTA LAYOUT   (LAYOUT is `#{window_layout}`)
+"""
+
+import json
+import subprocess
+import sys
+
+MINIMUM = 2  # Leaves a row for the content under a pane title
+SIZE = {"x": "w", "y": "h"}
+SPLIT = {"x": "h", "y": "v"}
+
+
+def tiled(cell: dict) -> list[dict]:
+    # Floating panes ("z") sit outside the tiling
+    return [child for child in cell.get("c", []) if "z" not in child]
+
+
+def find(cell: dict, pane: str) -> list[dict]:
+    """The cells from this one down to the pane, or none."""
+    if cell.get("I") == pane:
+        return [cell]
+    for child in tiled(cell):
+        if path := find(child, pane):
+            return [cell, *path]
+    return []
+
+
+def spare(cell: dict, axis: str) -> int:
+    """How much the cell can shrink."""
+    if cell["t"] == "p":
+        return max(0, cell[SIZE[axis]] - MINIMUM)
+    spares = [spare(child, axis) for child in tiled(cell)]
+    return sum(spares) if cell["t"] == SPLIT[axis] else min(spares)
+
+
+def resize(cell: dict, axis: str, delta: int, side: int) -> None:
+    """Resize the cell, starting from the panes at its near (0) or far (-1) side."""
+    cell[SIZE[axis]] += delta
+    children = tiled(cell)
+    if cell["t"] != SPLIT[axis]:
+        for child in children:
+            resize(child, axis, delta, side)
+        return
+    for child in children if side == 0 else reversed(children):
+        part = max(delta, -spare(child, axis))
+        resize(child, axis, part, side)
+        delta -= part
+
+
+def place(cell: dict, x: int, y: int) -> None:
+    cell.update(x=x, y=y)
+    for child in tiled(cell):
+        place(child, x, y)
+        if cell["t"] == "h":
+            x += child["w"] + 1
+        else:
+            y += child["h"] + 1
+
+
+def main() -> None:
+    window, pane, axis, delta, layout = sys.argv[1:]
+    delta, layout = int(delta), json.loads(layout)
+    root = layout["L"]
+    path = find(root, pane)
+    for parent, cell in reversed(list(zip(path, path[1:]))):
+        children = tiled(parent)
+        if parent["t"] == SPLIT[axis] and cell is not children[-1]:
+            break
+    else:
+        return
+    after = children[[child is cell for child in children].index(True) + 1]
+    if delta > 0:
+        delta = min(delta, spare(after, axis))
+    else:
+        delta = -min(-delta, spare(cell, axis), spare(path[-1], axis))
+    if delta == 0:
+        return
+    resize(cell, axis, delta, -1)
+    resize(after, axis, -delta, 0)
+    place(root, root["x"], root["y"])
+    subprocess.run(["tmux", "select-layout", "-t", window, json.dumps(layout, separators=(",", ":"))], check=True)
+
+
+if __name__ == "__main__":
+    main()

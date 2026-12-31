@@ -42,10 +42,10 @@ const config: Config = {
     J: ["Swap pane with next", "swap-pane -t +1"],
     K: ["Swap pane with previous", "swap-pane -t -1"],
     L: ["Swap pane with next", "swap-pane -t +1"],
-    "C-h": ["Narrow pane", ...resize("x", -12)],
-    "C-j": ["Heighten pane", ...resize("y", 3)],
-    "C-k": ["Shorten pane", ...resize("y", -3)],
-    "C-l": ["Widen pane", ...resize("x", 12)],
+    "C-h": ["Move right edge left", ...moveEdge("x", -12)],
+    "C-j": ["Move bottom edge down", ...moveEdge("y", 3)],
+    "C-k": ["Move bottom edge up", ...moveEdge("y", -3)],
+    "C-l": ["Move right edge right", ...moveEdge("x", 12)],
     a: ["Split left", `split-window -h ${here}`, "swap-pane -t -1", "last-pane"],
     s: ["Split below", `split-window -v ${here}`],
     d: ["Split right", `split-window -h ${here}`],
@@ -184,19 +184,11 @@ function focus(direction: string) {
   return `if -F "#{window_zoomed_flag}" "${select} ; resize-pane -Z" "${select}"`;
 }
 
-/**
- * Grows or shrinks the pane, whichever of its borders has to move. `resize-pane -L/-D/-U/-R` moves a border instead,
- * so the same key would grow a pane but shrink the last one of a row or column.
- */
-function resize(axis: "x" | "y", delta: number) {
-  const size = axis === "x" ? "pane_width" : "pane_height";
-  const target =
-    delta > 0
-      ? `#{e|+:#{${size}},${delta}}`
-      : match([`#{e|>:#{${size}},${-delta}}`, `#{e|-:#{${size}},${-delta}}`], [otherwise, "1"]);
-  // A zoomed pane reports the size of the window, so unzoom before reading it
+/** Moves the right (x) or bottom (y) edge of the pane, after leaving the zoom. */
+function moveEdge(axis: "x" | "y", delta: number) {
   const unzoom = 'if -F "#{window_zoomed_flag}" "set -wu pane-border-status ; resize-pane -Z"';
-  return [unzoom, `run-shell -C 'resize-pane -${axis} "${target}"'`] as const;
+  const move = run(`${bin}/tmux_move_edge #{window_id} #{pane_id} ${axis} ${delta} #{q:window_layout}`);
+  return [unzoom, move] as const;
 }
 
 function run(...shell: string[]) {
