@@ -2483,7 +2483,7 @@ Use unicode for log graph like lazygit: =◯= commits, =⏣= merges, and lanes t
 
 **** CI status
 
-Mark the commits in logs with the result of their checks on GitHub, =✓=, =✗= or =●= while they run: [[./packages/magit-log-ci.el/magit-log-ci.el][magit-log-ci]]. =M-x magit-log-ci-update= asks for them again after a rerun.
+Mark the commits in logs with the result of their checks on GitHub, =✓=, =✗= or =●= while they run, and how many passed, like =[3/5]=: [[./packages/magit-log-ci.el/magit-log-ci.el][magit-log-ci]]. =M-x magit-log-ci-update= asks for them again after a rerun.
 
 #+BEGIN_SRC elisp
 (leaf magit-log-ci
