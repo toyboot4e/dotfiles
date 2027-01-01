@@ -100,6 +100,7 @@ switch-wayland:
     just sync
 
 [private]
+[linux]
 alias sw-wayland := switch-wayland
 
 boot:
