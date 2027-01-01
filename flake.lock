@@ -310,11 +310,11 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1798816136,
-        "narHash": "sha256-yS0dJVgQOAbRkN6mp9MY8M9L7xdqFdZc+agFPY9Nyk8=",
+        "lastModified": 1798816918,
+        "narHash": "sha256-QJ1WLzvcSmH7Yb8xiZxPLhe2gS1ila5OI0PWOfgC5Ss=",
         "owner": "toyboot4e",
         "repo": "qlover",
-        "rev": "9b4964773dd8032fdf7e2a6bbc3b56432cdfa600",
+        "rev": "b30404a1238b372b1f8db044c7f15bcc84ba4e20",
         "type": "github"
       },
       "original": {
