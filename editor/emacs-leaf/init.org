@@ -5820,6 +5820,16 @@ FIXME
   (defun org-zenn-export-to-markdown-as (outfile &optional async subtreep visible-only)
     (interactive "sOutfile: ")
     (org-export-to-file 'zennmd outfile async subtreep visible-only))
+  (defun org-zenn-export-buffer-to-article ()
+    "`$zenn/org/$article.org' -> `$zenn/articles/$article.md' (alternative to `just a')."
+    (interactive)
+    (require 'ox-zenn)
+    (let* ((src-file (or (buffer-file-name) (user-error "Not visiting a file")))
+           ;; `$zenn/'
+           (zenn (file-name-directory (directory-file-name (file-name-directory src-file))))
+           (dst-file (concat zenn "articles/" (file-name-base src-file) ".md")))
+      (org-zenn-export-to-markdown-as dst-file)
+      (message "Exported to %s" dst-file)))
   (defun org-babel-execute:shell (body params)
     "Execute a block of Shell commands with Babel.
         This function is called by `org-babel-execute-src-block'."
@@ -6368,6 +6378,7 @@ leaves `org-appear' nothing to hide."
     ;; " ota" #'org-roam-tag-add
     ;; " otm" #'org-roam-tag-remove
     " oz" #'org-zenn-export-buffer-to-book
+    " oZ" #'org-zenn-export-buffer-to-article
     " oq" #'org-qiita-export-buffer-to-book))
 #+END_SRC
 
