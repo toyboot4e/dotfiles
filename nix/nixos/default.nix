@@ -97,6 +97,13 @@
 
   programs.fish.enable = true;
 
+  # Plover's HID machine reads the Uni v4 from /dev/hidraw*, which is root-only by default
+  services.udev.packages = [
+    (pkgs.writeTextDir "lib/udev/rules.d/70-plover-uni-v4.rules" ''
+      KERNEL=="hidraw*", ATTRS{idVendor}=="9000", ATTRS{idProduct}=="400d", TAG+="uaccess"
+    '')
+  ];
+
   users.users.tbm = {
     shell = pkgs.fish;
     isNormalUser = true;
