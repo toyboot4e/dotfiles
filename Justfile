@@ -93,6 +93,15 @@ switch:
 [private]
 alias sw := switch
 
+# switches NixOS to sway on Wayland; `switch` goes back to i3 on X11
+[linux]
+switch-wayland:
+    sudo nixos-rebuild --flake .#$(whoami)-wayland switch
+    just sync
+
+[private]
+alias sw-wayland := switch-wayland
+
 boot:
     #!/usr/bin/env -S bash -euE
     host="$(whoami)"

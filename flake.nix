@@ -60,7 +60,6 @@
       ...
     }:
     let
-      useX = true;
       # https://isabelroses.com/blog/im-not-mad-im-disappointed/
       forAllSystems =
         f:
@@ -136,21 +135,31 @@
         }
       );
 
-      nixosConfigurations.tbm = nixpkgs.lib.nixosSystem {
-        specialArgs = {
-          inherit useX;
-        };
-        modules = commonModules ++ [
-          { nixpkgs.overlays = [ nix-claude-code.overlays.default ]; }
-          ./nix/nixos
+      # `tbm` runs i3 on X11 and `tbm-wayland` runs sway
+      nixosConfigurations =
+        let
+          mkNixos =
+            useX:
+            nixpkgs.lib.nixosSystem {
+              specialArgs = {
+                inherit useX;
+              };
+              modules = commonModules ++ [
+                { nixpkgs.overlays = [ nix-claude-code.overlays.default ]; }
+                ./nix/nixos
 
-          home-manager.nixosModules.home-manager
-          {
-            home-manager.extraSpecialArgs = { inherit useX; };
-            home-manager.users.tbm = import ./nix/hosts/tbm;
-          }
-        ];
-      };
+                home-manager.nixosModules.home-manager
+                {
+                  home-manager.extraSpecialArgs = { inherit useX; };
+                  home-manager.users.tbm = import ./nix/hosts/tbm;
+                }
+              ];
+            };
+        in
+        {
+          tbm = mkNixos true;
+          tbm-wayland = mkNixos false;
+        };
 
       # `<user>-first-boot` leaves out input-grabbing agents until Accessibility is granted
       darwinConfigurations =
