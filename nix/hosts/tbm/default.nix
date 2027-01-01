@@ -20,6 +20,7 @@ in
       home = config.home;
       inherit sources;
     })
+    ../../home-manager/programs/qlover
     (import ../../home-manager/programs/emacs sources)
     ./desktop.nix
     ./de/x.nix

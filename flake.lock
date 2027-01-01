@@ -1,5 +1,20 @@
 {
   "nodes": {
+    "crane": {
+      "locked": {
+        "lastModified": 1780532242,
+        "narHash": "sha256-D+BsdpxmtUwtqGoY0IXPhHgTlmqgcZKCEo1oMyn7ep0=",
+        "owner": "ipetkov",
+        "repo": "crane",
+        "rev": "59a82a1222dd3b2080b5cc52a1a2e8d5f1b77f37",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ipetkov",
+        "repo": "crane",
+        "type": "github"
+      }
+    },
     "emacs-lsp-booster": {
       "inputs": {
         "nixpkgs": [
@@ -283,6 +298,47 @@
         "type": "github"
       }
     },
+    "qlover": {
+      "inputs": {
+        "crane": "crane",
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "qlover-defaults": [
+          "qlover-defaults"
+        ],
+        "rust-overlay": "rust-overlay"
+      },
+      "locked": {
+        "lastModified": 1798815406,
+        "narHash": "sha256-8TVgJMICCVFdk6V/xkVVeiozRKI6dg6i0ot2Cf0zV8E=",
+        "owner": "toyboot4e",
+        "repo": "qlover",
+        "rev": "3f6445437b822da1783903c507e8fe7b41aa2ad7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "toyboot4e",
+        "repo": "qlover",
+        "type": "github"
+      }
+    },
+    "qlover-defaults": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1798812432,
+        "narHash": "sha256-w1C8+4GB6du0K5vtITA4/QSCOjokot5lWIrZm5o7JTY=",
+        "owner": "toyboot4e",
+        "repo": "qlover-defaults",
+        "rev": "11f9383dc754f416665299528a23cf51562146ed",
+        "type": "github"
+      },
+      "original": {
+        "owner": "toyboot4e",
+        "repo": "qlover-defaults",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "emacs-lsp-booster": "emacs-lsp-booster",
@@ -294,7 +350,9 @@
         "nix-claude-code": "nix-claude-code",
         "nix-darwin": "nix-darwin",
         "nixpkgs": "nixpkgs_2",
-        "plover-flake": "plover-flake"
+        "plover-flake": "plover-flake",
+        "qlover": "qlover",
+        "qlover-defaults": "qlover-defaults"
       }
     },
     "rtf-tokenize": {
@@ -327,6 +385,27 @@
         "owner": "rust-lang",
         "ref": "nightly",
         "repo": "rust-analyzer",
+        "type": "github"
+      }
+    },
+    "rust-overlay": {
+      "inputs": {
+        "nixpkgs": [
+          "qlover",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797752985,
+        "narHash": "sha256-7OztTGEjvu6ZBxzPvShvTuGO+hN85R8HHRMrDNWEkFQ=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "61811966f23788444354669db4eaaa843e5a45fb",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
         "type": "github"
       }
     },

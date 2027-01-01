@@ -4,6 +4,7 @@
   imports = [
     ../darwin/home.nix
     ../../home-manager/packages-rich.nix
+    ../../home-manager/programs/qlover
   ];
 
   home.packages = with pkgs; [

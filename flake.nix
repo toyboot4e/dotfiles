@@ -42,6 +42,13 @@
     # plover-flake.inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     # plover-flake.url = "github:toyboot4e/plover-flake?ref=macos";
 
+    # https://github.com/toyboot4e/qlover
+    qlover.url = "github:toyboot4e/qlover";
+    qlover.inputs.nixpkgs.follows = "nixpkgs";
+    qlover.inputs.qlover-defaults.follows = "qlover-defaults";
+    qlover-defaults.url = "github:toyboot4e/qlover-defaults";
+    qlover-defaults.flake = false;
+
     # https://github.com/ryoppippi/nix-claude-code
     nix-claude-code.url = "github:ryoppippi/nix-claude-code";
   };
