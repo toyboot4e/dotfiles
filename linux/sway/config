@@ -23,7 +23,9 @@ bindsym $mod+Shift+c reload
 # --------------------------------------------------------------------------------
 
 # set $menu wmenu-run
-set $menu "rofi -modi drun,run -show drun -font 'hack 20'"
+# rofi is X11-only → runs via XWayland and looks blurry. fuzzel is native Wayland (crisp).
+# set $menu "rofi -modi drun,run -show drun -font 'hack 20'"
+set $menu fuzzel
 
 # --------------------------------------------------------------------------------
 # Global configuration

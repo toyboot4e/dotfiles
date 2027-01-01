@@ -19,6 +19,7 @@ lib.mkIf (!useX) {
     mako # notification system developed by swaywm maintainer
     way-displays # auto-scale outputs from DPI + handle hotplug
     wlogout # graphical logout/lock/reboot/shutdown menu
+    fuzzel # native Wayland app launcher ($menu / $mod+d) — crisp, unlike XWayland rofi
   ];
 
   environment.etc."way-displays/cfg.yaml".text = ''
