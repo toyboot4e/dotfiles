@@ -24,6 +24,8 @@ in
     text = "{}";
     force = true;
   };
+  # Plover replaces the link with a plain file on save, which a stale .hm-backup then blocks
+  home.file."${plover-dir}/plover.cfg".force = true;
 
   imports = [
     plover-flake.homeManagerModules.plover
