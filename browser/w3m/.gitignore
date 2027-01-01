@@ -3,3 +3,7 @@ history
 w3mcache*
 w3msrc*
 w3mtmp*
+.cookie
+.arrived
+.sessions
+w3mel*
