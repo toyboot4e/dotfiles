@@ -106,6 +106,10 @@
       KERNEL=="hidraw*", ATTRS{idVendor}=="2784", ATTRS{idProduct}=="0001", TAG+="uaccess"
     '')
   ];
+  # Permissive alternative from plover-flake's readme: every HID device, for the whole `dialout` group
+  # services.udev.extraRules = ''
+  #   KERNEL=="hidraw*", SUBSYSTEM=="hidraw", MODE="0660", GROUP="dialout"
+  # '';
 
   users.users.tbm = {
     shell = pkgs.fish;
