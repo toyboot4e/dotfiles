@@ -167,6 +167,7 @@ hex-vocabulary:
     bun tool/hex/vocabulary.ts
 
 [private]
+[macos]
 alias hv := hex-vocabulary
 
 # lists code-sign clones that apps left behind when they did not quit cleanly; `--fix` deletes them
