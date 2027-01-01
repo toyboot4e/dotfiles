@@ -32,6 +32,9 @@ in
   # boot.kernelPackages = pkgs.linuxPackages_latest;
 
   home.packages = with pkgs; [
+    # Runs `bin/em` and `bin/wt`; macOS gets it from Homebrew
+    bun
+
     emacs-lsp-booster
 
     # ryoppippi/nix-claude-code
