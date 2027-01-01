@@ -102,6 +102,11 @@ in
     packageRequires = [ epkgs.magit ];
   })
   (fromSource {
+    pname = "magit-log-ci";
+    src = "magit-log-ci";
+    packageRequires = [ epkgs.magit ];
+  })
+  (fromSource {
     pname = "evil-block-ghost";
     src = "evil-block-ghost";
     packageRequires = [ epkgs.evil ];

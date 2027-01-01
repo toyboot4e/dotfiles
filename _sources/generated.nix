@@ -78,6 +78,18 @@
     };
     date = "2026-12-20";
   };
+  emacs-magit-log-ci = {
+    pname = "emacs-magit-log-ci";
+    version = "62ff4c12442fcae1367ffd2e21cb8e406885350a";
+    src = fetchFromGitHub {
+      owner = "toyboot4e";
+      repo = "magit-log-ci.el";
+      rev = "62ff4c12442fcae1367ffd2e21cb8e406885350a";
+      fetchSubmodules = false;
+      sha256 = "sha256-vVVHVMsDPnq3uit/LnEjwgDHKJcMPOHw1/BSKjdz58Y=";
+    };
+    date = "2026-12-31";
+  };
   emacs-magit-log-lanes = {
     pname = "emacs-magit-log-lanes";
     version = "b8a172c9005dbdd6c76fcd30e3ca06eccea5372c";

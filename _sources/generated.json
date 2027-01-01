@@ -125,6 +125,27 @@
         },
         "version": "41a070e3783cd300cc0a1e978e2eddee0c32171e"
     },
+    "emacs-magit-log-ci": {
+        "cargoLock": null,
+        "date": "2026-12-31",
+        "extract": null,
+        "name": "emacs-magit-log-ci",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "toyboot4e",
+            "repo": "magit-log-ci.el",
+            "rev": "62ff4c12442fcae1367ffd2e21cb8e406885350a",
+            "sha256": "sha256-vVVHVMsDPnq3uit/LnEjwgDHKJcMPOHw1/BSKjdz58Y=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "62ff4c12442fcae1367ffd2e21cb8e406885350a"
+    },
     "emacs-magit-log-lanes": {
         "cargoLock": null,
         "date": "2026-12-20",

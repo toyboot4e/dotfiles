@@ -53,6 +53,11 @@ src.git = "https://github.com/toyboot4e/magit-hook-output.el"
 src.branch = "main"
 fetch.github = "toyboot4e/magit-hook-output.el"
 
+[emacs-magit-log-ci]
+src.git = "https://github.com/toyboot4e/magit-log-ci.el"
+src.branch = "main"
+fetch.github = "toyboot4e/magit-log-ci.el"
+
 [emacs-magit-log-lanes]
 src.git = "https://github.com/toyboot4e/magit-log-lanes.el"
 src.branch = "main"
