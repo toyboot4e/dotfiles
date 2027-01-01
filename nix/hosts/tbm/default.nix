@@ -36,6 +36,9 @@ in
 
     # ryoppippi/nix-claude-code
     claude-code-fhs
+    # `sandbox.failIfUnavailable` in ~/.claude/settings.json needs both
+    bubblewrap
+    socat
 
     # appimage-run
     # aider-chat

@@ -63,6 +63,7 @@
     qutebrowser
     firefox
     chromium
+    zenity # Chromium/Electron pre-init error dialogs (e.g. "profile in use")
     ffmpeg
     dmenu
     rofi
