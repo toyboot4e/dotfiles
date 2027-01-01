@@ -1991,6 +1991,15 @@ WebKit plays a file that a page links to, not one that it opens itself."
               "300)</script></body></html>"))
     page))
 
+;; Defined in C only by builds with xwidgets, which Linux builds lack
+(defvar xwidget-list)
+(declare-function make-xwidget "xwidget.c")
+(declare-function kill-xwidget "xwidget.c")
+(declare-function set-xwidget-query-on-exit-flag "xwidget.c")
+(declare-function xwidget-webkit-execute-script "xwidget.c")
+(declare-function xwidget-webkit-goto-uri "xwidget.c")
+(declare-function xwidget-webkit-title "xwidget.c")
+
 (defun toy/play-video-in-gui (file beg end)
   "Play the video FILE over the text from BEG to END, or pause or resume it if it plays there."
   (if-let* ((player (seq-find (lambda (ov) (overlay-get ov 'toy/video-player))
