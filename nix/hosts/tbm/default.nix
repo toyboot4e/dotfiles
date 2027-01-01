@@ -119,7 +119,8 @@ in
     # sxhkd
 
     # GUI
-    drawio
+    # broken in nixos-unstable: npm-lockfile-fix 0.1.1 fails its metadata check, which says 0.1.0
+    # drawio
     # vkmark
     # steamtinkerlaunch
     # simplescreenrecorder

@@ -60,7 +60,8 @@
     feh
     tree
     difftastic
-    qutebrowser
+    # broken in nixos-unstable: pykeepass's OTP tests use secrets shorter than pyotp 2.12.5 accepts
+    # qutebrowser
     firefox
     chromium
     zenity # Chromium/Electron pre-init error dialogs (e.g. "profile in use")
