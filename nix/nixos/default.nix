@@ -97,10 +97,13 @@
 
   programs.fish.enable = true;
 
-  # Plover's HID machine reads the Uni v4 from /dev/hidraw*, which is root-only by default
+  # Plover's HID machine reads the keyboards from /dev/hidraw*, which is root-only by default
   services.udev.packages = [
-    (pkgs.writeTextDir "lib/udev/rules.d/70-plover-uni-v4.rules" ''
+    (pkgs.writeTextDir "lib/udev/rules.d/70-plover-hid.rules" ''
+      # Uni v4
       KERNEL=="hidraw*", ATTRS{idVendor}=="9000", ATTRS{idProduct}=="400d", TAG+="uaccess"
+      # Mejiro31
+      KERNEL=="hidraw*", ATTRS{idVendor}=="2784", ATTRS{idProduct}=="0001", TAG+="uaccess"
     '')
   ];
 
