@@ -13,7 +13,9 @@
   boot = {
     kernelParams = [
       # "iommu=pt"
-      "intel_iommu=on"
+      # `igfx_off` keeps VT-d enabled for VM passthrough but leaves the iGPU out
+      # of IOMMU translation, which is one less variable in the i915 GPU hangs.
+      "intel_iommu=on,igfx_off"
 
       # what?: https://github.com/whimbree/nixos-configuration/blob/main/megakill/modules/vfio.nix
       # "intel_iommu=igfx_off"
@@ -26,10 +28,12 @@
     # extraModprobeConfig ="options vfio-pci ids=10de:2488,10de:228b";
 
     kernelModules = [
-      "vfio"
-      "vfio_iommu_type1"
-      "vfio_pci"
-      "vfio_virqfd"
+      # Only needed for PCI passthrough, which is not set up on this host
+      # anymore; libvirt/KVM works without them.
+      # "vfio"
+      # "vfio_iommu_type1"
+      # "vfio_pci"
+      # "vfio_virqfd"
 
       # "nvidia"
       # "nvidia_modeset"
