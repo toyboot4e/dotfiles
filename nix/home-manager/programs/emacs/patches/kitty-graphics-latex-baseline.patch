@@ -11,7 +11,7 @@ by an odd factor to fit its cells. Render at twice the size, for the terminal to
 
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -87,6 +87,8 @@
+@@ -86,6 +86,8 @@
  (defvar org-image-actual-width)
  (defvar org-preview-latex-image-directory)
  (defvar org-format-latex-options)
@@ -20,17 +20,17 @@ by an odd factor to fit its cells. Render at twice the size, for the terminal to
  (declare-function org-combine-plists "org-macs" (&rest plists))
  (declare-function org-get-heading "org" (&optional no-tags no-todo no-priority no-comment))
  (declare-function org-link-display-format "ol" (s))
-@@ -4694,6 +4696,9 @@
- 
+@@ -4762,6 +4764,9 @@ other daemon clients."
  (defvar kitty-graphics--inline nil
    "Non-nil while making the overlay of an image that sits within a line of text.")
-+
+ 
 +(defvar kitty-graphics--dims nil
 +  "When non-nil, the (COLS . ROWS) that `kitty-graphics-display-image' gives an image.")
- 
++
  (defun kitty-graphics--line-end (ov)
    "Return what ends the last row of OV's image: nothing for an image within a line."
-@@ -5019,11 +5024,12 @@
+   (if (overlay-get ov 'kitty-graphics-inline) "" "\n"))
+@@ -5086,11 +5091,12 @@ BEG/END span the overlay region.  MAX-COLS/MAX-ROWS limit size."
           (image-id (or cached-id (kitty-graphics--alloc-id)))
           ;; Always compute dimensions fresh — they depend on max-cols/rows
           ;; which vary by display context (org inline vs image-mode vs dired).
@@ -45,15 +45,14 @@ by an odd factor to fit its cells. Render at twice the size, for the terminal to
           (cols (car dims))
           (rows (cdr dims))
           (start (or beg (point)))
-@@ -5930,7 +5936,67 @@
-     (apply orig-fn args)))
+@@ -5998,6 +6004,66 @@ commented line is removed, matching the org-mode comment behaviour."
  
  ;;;; LaTeX fragment preview integration
-+
+ 
 +(defconst kitty-graphics--latex-supersample 2
 +  "How many times larger than shown LaTeX previews are rendered, for the terminal to shrink.
 +Rendered at the size shown, their edges have a few shades only.")
- 
++
 +(defcustom kitty-graphics-latex-baseline 0.8
 +  "Where the baseline of the terminal font is in a cell, as a fraction of its height from the top.
 +A LaTeX preview within a line puts its baseline there."
@@ -113,9 +112,9 @@ by an odd factor to fit its cells. Render at twice the size, for the terminal to
  (defun kitty-graphics--org-latex-preview-advice (orig-fn &optional arg beg end)
    "Around advice for `org-latex-preview'.
  Bypasses org's `display-graphic-p' guard so LaTeX fragments are
-@@ -5984,9 +6050,26 @@
-                         ;; terminal's, which a monospace cell is 0.6 of wide, while its height
-                         ;; has the line spacing too
+@@ -6051,9 +6117,26 @@ The image generation pipeline does not require a GUI."
+                         ;; image.  Size by the cell width, 0.6 of the font size in a monospace
+                         ;; font; the cell height includes line spacing.
                          :scale (* (or (plist-get org-format-latex-options :scale) 1.0)
 -                                  (/ (* 12 (car (kitty-graphics--cell-pixel-size))) 140.0))))))
 +                                  kitty-graphics--latex-supersample
@@ -142,7 +141,7 @@ by an odd factor to fit its cells. Render at twice the size, for the terminal to
                (org--latex-preview-region start stop))))))
      (funcall orig-fn arg)))
  
-@@ -6002,13 +6085,13 @@
+@@ -6069,13 +6152,13 @@ image via Kitty graphics instead of an Emacs image spec."
            ;; Size like org inline images so a wide display equation fits
            ;; the window; `fit' never enlarges, so normal text-sized
            ;; fragments are unchanged (`kitty-graphics-org-image-scale').

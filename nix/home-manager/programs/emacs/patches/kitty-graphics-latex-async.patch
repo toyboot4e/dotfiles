@@ -6,11 +6,10 @@ the commands as it does, but run them in background processes, a few at a time, 
 again with the images they made.
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -6035,7 +6035,86 @@
-                                              kitty-graphics-org-image-fit-height))
+@@ -6103,6 +6103,85 @@ row, and a display one at most the box that org images fit in."
                 (fit (min 1.0 (/ (float (car box)) cols) (/ (float (cdr box)) rows))))
            (cons (max 1 (round (* cols fit))) (max 1 (round (* rows fit)))))))))
-+
+ 
 +(defvar kitty-graphics--latex-batch nil
 +  "A list whose car collects the jobs of the previews being made, or nil to make them now.")
 +
@@ -51,7 +50,7 @@ again with the images they made.
 +            (file-missing nil)))
 +        (when output
 +          (push (list directory commands output tofile) (car kitty-graphics--latex-batch))))))))
- 
++
 +(defun kitty-graphics--latex-run (jobs buffer start stop)
 +  "Run JOBS in the background, then preview START..STOP of BUFFER again with their images."
 +  (let ((left (length jobs)))
@@ -93,7 +92,7 @@ again with the images they made.
  (defun kitty-graphics--org-latex-preview-advice (orig-fn &optional arg beg end)
    "Around advice for `org-latex-preview'.
  Bypasses org's `display-graphic-p' guard so LaTeX fragments are
-@@ -6110,9 +6189,13 @@
+@@ -6177,9 +6256,13 @@ The image generation pipeline does not require a GUI."
                                               "\n\\usepackage[active,tightpage,textmath]{preview}"))
                                      (org-preview-latex-process-alist
                                       (kitty-graphics--latex-process-alist)))

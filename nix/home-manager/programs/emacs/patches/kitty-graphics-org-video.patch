@@ -5,7 +5,7 @@ larger than the 640 pixels that fit a side window. A video or an animated GIF, W
 as a still, so put a badge with its type in the top right corner.
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -4849,13 +4849,51 @@
+@@ -4895,12 +4895,50 @@ A window can only start at a character, so this lets it start within the image."
  (defun kitty-graphics--draw-native-cells (ov image-id rows shown)
    "Put the first SHOWN columns of the ROWS rows of IMAGE-ID in the slices of OV."
    (overlay-put ov 'kitty-graphics-shown-cols shown)
@@ -28,7 +28,7 @@ as a still, so put a badge with its type in the top right corner.
 +                                   (kitty-graphics--native-row image-id row shown))
 +                                 (if (= row (1- rows)) (kitty-graphics--line-end ov) "\n")))
 +                              (overlay-get slice 'kitty-graphics-slice-rows) "")))))
- 
++
 +(defface kitty-graphics-badge '((t :inherit default :inverse-video t))
 +  "Face of the badge on a still image of a video or an animation."
 +  :group 'kitty-graphics)
@@ -59,11 +59,10 @@ as a still, so put a badge with its type in the top right corner.
 +  (when-let* ((moving (or kitty-graphics--video (and (kitty-graphics--animated-p file) file))))
 +    (propertize (format " ► %s " (downcase (file-name-extension moving)))
 +                'face 'kitty-graphics-badge)))
-+
+ 
  (defun kitty-graphics--columns-at (pos)
    "Return the columns from POS to the edge of the narrowest window of the current buffer.
- Nil when no window shows the buffer."
-@@ -4906,6 +4944,8 @@
+@@ -4952,6 +4990,8 @@ delete step, avoiding visual glitches in some terminals."
    (let ((ov (make-overlay beg end nil t nil))
          (pid (or reuse-pid (kitty-graphics--alloc-placement-id))))
      (overlay-put ov 'kitty-graphics-inline kitty-graphics--inline)
@@ -72,7 +71,7 @@ as a still, so put a badge with its type in the top right corner.
      ;; Always reserve screen space with blank cells.  For placeholder
      ;; mode the actual U+10EEEE + diacritic cells get painted on top
      ;; by `kitty-graphics--emit-placeholder-cells' during refresh (Emacs's
-@@ -5829,7 +5869,7 @@
+@@ -5883,7 +5923,7 @@ user knows why their videos have no thumbnails."
        (let* ((file (expand-file-name file))
               (attrs (file-attributes file))
               (mtime (format-time-string "%s" (nth 5 attrs)))
@@ -81,7 +80,7 @@ as a still, so put a badge with its type in the top right corner.
               (out (expand-file-name (concat key ".png")
                                      kitty-graphics--video-thumbnail-cache-dir)))
          (if (file-exists-p out)
-@@ -5840,7 +5880,7 @@
+@@ -5894,7 +5934,7 @@ user knows why their videos have no thumbnails."
                                 "-ss" kitty-graphics-video-thumbnail-seek
                                 "-i" file
                                 "-frames:v" "1"
@@ -90,7 +89,7 @@ as a still, so put a badge with its type in the top right corner.
                                 out)
                           kitty-graphics-process-timeout nil)))
              (kitty-graphics--log "video-thumbnail: status=%s file=%s out=%s"
-@@ -5979,15 +6019,22 @@
+@@ -6033,15 +6073,22 @@ would otherwise make every relative image path fail to resolve."
                                  (t path))))
                      (when (and file
                                 (file-exists-p (expand-file-name file))

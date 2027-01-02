@@ -43,7 +43,7 @@
     },
     "emacs-kitty-graphics": {
         "cargoLock": null,
-        "date": "2026-11-08",
+        "date": "2027-01-02",
         "extract": null,
         "name": "emacs-kitty-graphics",
         "passthru": null,
@@ -55,12 +55,12 @@
             "name": null,
             "owner": "cashmeredev",
             "repo": "kitty-graphics.el",
-            "rev": "7f3a3a187d01e464920248651bccd6094bdd8bf5",
-            "sha256": "sha256-coi/HAZ6GGzf1W2vsmW/X5m3iSXylZ9FHD2zScdnwug=",
+            "rev": "14600ba049eed62b236f7476ffca14010e1ef9db",
+            "sha256": "sha256-1fBjDQnOwpOvYsAbWvY3r2kcB6L6koTaGr2CSCl2lKQ=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "7f3a3a187d01e464920248651bccd6094bdd8bf5"
+        "version": "14600ba049eed62b236f7476ffca14010e1ef9db"
     },
     "emacs-koka": {
         "cargoLock": null,

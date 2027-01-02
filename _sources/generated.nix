@@ -32,15 +32,15 @@
   };
   emacs-kitty-graphics = {
     pname = "emacs-kitty-graphics";
-    version = "7f3a3a187d01e464920248651bccd6094bdd8bf5";
+    version = "14600ba049eed62b236f7476ffca14010e1ef9db";
     src = fetchFromGitHub {
       owner = "cashmeredev";
       repo = "kitty-graphics.el";
-      rev = "7f3a3a187d01e464920248651bccd6094bdd8bf5";
+      rev = "14600ba049eed62b236f7476ffca14010e1ef9db";
       fetchSubmodules = false;
-      sha256 = "sha256-coi/HAZ6GGzf1W2vsmW/X5m3iSXylZ9FHD2zScdnwug=";
+      sha256 = "sha256-1fBjDQnOwpOvYsAbWvY3r2kcB6L6koTaGr2CSCl2lKQ=";
     };
-    date = "2026-11-08";
+    date = "2027-01-02";
   };
   emacs-koka = {
     pname = "emacs-koka";

@@ -6,7 +6,7 @@ the buffer. Draw only the columns that fit the narrowest window showing the imag
 graphical frame does, and draw them again when a window changes size or buffer.
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -4838,15 +4838,56 @@
+@@ -4884,14 +4884,55 @@ A window can only start at a character, so this lets it start within the image."
           slices)
      (dotimes (i count)
        (let ((slice (make-overlay (+ beg i) (if (= i (1- count)) end (+ beg i 1)) nil t nil)))
@@ -33,7 +33,7 @@ graphical frame does, and draw them again when a window changes size or buffer.
 +                              (concat (kitty-graphics--native-row image-id row shown)
 +                                      (if (= row (1- rows)) (kitty-graphics--line-end ov) "\n")))
 +                            (overlay-get slice 'kitty-graphics-slice-rows) ""))))
- 
++
 +(defun kitty-graphics--columns-at (pos)
 +  "Return the columns from POS to the edge of the narrowest window of the current buffer.
 +Nil when no window shows the buffer."
@@ -65,11 +65,10 @@ graphical frame does, and draw them again when a window changes size or buffer.
 +              (kitty-graphics--draw-native-cells
 +               ov (overlay-get ov 'kitty-graphics-id) (overlay-get ov 'kitty-graphics-rows)
 +               shown))))))))
-+
+ 
  (defun kitty-graphics--make-overlay (beg end image-id cols rows file &optional reuse-pid)
    "Create overlay from BEG to END for image IMAGE-ID (COLS x ROWS).
- FILE is the source file path (needed by some backends for re-encoding).
-@@ -5537,6 +5578,8 @@
+@@ -5591,6 +5632,8 @@ that, and puts the start back once it has happened."
    (add-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
    (add-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
    (add-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)
@@ -78,7 +77,7 @@ graphical frame does, and draw them again when a window changes size or buffer.
    (add-hook 'window-buffer-change-functions #'kitty-graphics--on-buffer-change)
    (add-hook 'post-command-hook #'kitty-graphics--on-redisplay)
    (add-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)
-@@ -5550,6 +5593,8 @@
+@@ -5604,6 +5647,8 @@ that, and puts the start back once it has happened."
    (remove-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
    (remove-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
    (remove-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)

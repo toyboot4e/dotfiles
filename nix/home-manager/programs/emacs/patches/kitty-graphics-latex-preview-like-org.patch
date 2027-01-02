@@ -11,7 +11,7 @@ In a graphical frame, pass org-latex-preview the one argument that it takes.
 
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -5942,13 +5942,31 @@
+@@ -6009,13 +6009,31 @@ The image generation pipeline does not require a GUI."
         ;; C-u = clear previews in region/subtree
         ((equal arg '(4))
          (kitty-graphics--org-clear-latex-preview beg end))
@@ -48,12 +48,3 @@ In a graphical frame, pass org-latex-preview the one argument that it takes.
            ;; In terminal, face attributes may return "unspecified-fg" which
            ;; breaks org-latex-color-format.  Force concrete colors.
            (let ((org-format-latex-options
-@@ -5970,7 +5988,7 @@
-             ;; Suppress clear-image-cache which requires a GUI frame.
-             (cl-letf (((symbol-function 'clear-image-cache) #'ignore))
-               (org--latex-preview-region start stop))))))
--    (funcall orig-fn arg beg end)))
-+    (funcall orig-fn arg)))
- 
- (defun kitty-graphics--org-make-preview-overlay-advice (orig-fn beg end movefile imagetype)
-   "Around advice for `org--make-preview-overlay'.

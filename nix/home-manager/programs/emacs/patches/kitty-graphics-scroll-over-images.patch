@@ -8,7 +8,7 @@ which moves point back from the end of a line. Give back such a start only to a 
 
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -4862,6 +4862,8 @@
+@@ -4911,6 +4911,8 @@ delete step, avoiding visual glitches in some terminals."
      ;; Don't set evaporate — zero-width overlays (beg==end) would be
      ;; deleted immediately if evaporate is set.
      (add-hook 'change-major-mode-hook #'kitty-graphics--remove-buffer-graphics nil t)
@@ -17,7 +17,7 @@ which moves point back from the end of a line. Give back such a start only to a 
      (push ov kitty-graphics--overlays)
      (kitty-graphics--log "make-overlay: id=%d pid=%d cols=%d rows=%d beg=%d end=%d buf=%s (total=%d)"
                       image-id pid cols rows beg end (buffer-name) (length kitty-graphics--overlays))
-@@ -5164,7 +5166,8 @@
+@@ -5213,7 +5215,8 @@ placements."
      (kitty-graphics--org-remove-heading-sizes)
      (kitty-graphics--heading-restore-modes))
    (when kitty-graphics--overlays
@@ -27,7 +27,7 @@ which moves point back from the end of a line. Give back such a start only to a 
  
  (defun kitty-graphics-clear-all ()
    "Remove all images from all buffers and the terminal."
-@@ -5428,17 +5431,45 @@
+@@ -5477,16 +5480,44 @@ stored images need no explicit deletion - they vanish with the terminal."
      (cancel-timer kitty-graphics--transmit-drain-timer)
      (setq kitty-graphics--transmit-drain-timer nil)))
  
@@ -55,7 +55,7 @@ which moves point back from the end of a line. Give back such a start only to a 
 +       (kitty-graphics--keep-scroll-row start pos))))
 +  (setq kitty-graphics--last-command-state
 +        (list (selected-window) (current-buffer) (window-start) (point))))
- 
++
 +(defun kitty-graphics--keep-scroll-row (start pos)
 +  "Put point back on the screen row that POS had in the window starting at START.
 +`scroll-preserve-screen-position' loses that row over images, which show several rows of a
@@ -78,11 +78,10 @@ which moves point back from the end of a line. Give back such a start only to a 
 +          (unless (or (and (stringp display) (string-search "\n" display))
 +                      (eq (car-safe display) 'image))
 +            (move-to-column column)))))))
-+
+ 
  (defun kitty-graphics--keep-window-starts (frame)
    "Give the windows of FRAME back their starts when they change size.
- 
-@@ -5462,7 +5493,7 @@
+@@ -5511,7 +5542,7 @@ that, and puts the start back once it has happened."
                 (seen (window-parameter win 'kitty-graphics-starts))
                 (back (cdr (assoc size seen)))
                 (target (cond
@@ -91,7 +90,7 @@ which moves point back from the end of a line. Give back such a start only to a 
                          ((and kitty-graphics--overlays
                                (> start (point-min))
                                (/= (char-before start) ?\n))
-@@ -5490,7 +5521,6 @@
+@@ -5539,7 +5570,6 @@ that, and puts the start back once it has happened."
    (add-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
    (add-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
    (add-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)
@@ -99,7 +98,7 @@ which moves point back from the end of a line. Give back such a start only to a 
    (add-hook 'window-buffer-change-functions #'kitty-graphics--on-buffer-change)
    (add-hook 'post-command-hook #'kitty-graphics--on-redisplay)
    (add-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)
-@@ -5504,7 +5534,6 @@
+@@ -5553,7 +5583,6 @@ that, and puts the start back once it has happened."
    (remove-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
    (remove-hook 'window-size-change-functions #'kitty-graphics--on-window-change)
    (remove-hook 'window-size-change-functions #'kitty-graphics--keep-window-starts)

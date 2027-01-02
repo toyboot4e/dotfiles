@@ -8,11 +8,10 @@ Remember such starts before a resize, and put them back once Emacs has looked.
 
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -5396,11 +5396,36 @@
-              kitty-graphics--transmit-drain-timer)
+@@ -5464,10 +5464,35 @@ stored images need no explicit deletion - they vanish with the terminal."
      (cancel-timer kitty-graphics--transmit-drain-timer)
      (setq kitty-graphics--transmit-drain-timer nil)))
-+
+ 
 +(defun kitty-graphics--keep-window-starts (frame)
 +  "Give the windows of FRAME back the starts within a line that they had before a resize.
 +Emacs looks for such a start again after a window changes size, row by row from the start
@@ -36,7 +35,7 @@ Remember such starts before a resize, and put them back once Emacs has looked.
 +             ;; Selected, so that setting it does not make Emacs look for the start again
 +             (with-selected-window win
 +               (set-window-start win start t)))))))))
- 
++
  (defun kitty-graphics--install-hooks ()
    "Install redisplay hooks for image refresh."
    (add-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
@@ -45,7 +44,7 @@ Remember such starts before a resize, and put them back once Emacs has looked.
    (add-hook 'window-buffer-change-functions #'kitty-graphics--on-buffer-change)
    (add-hook 'post-command-hook #'kitty-graphics--on-redisplay)
    (add-hook 'kill-buffer-hook #'kitty-graphics--kill-buffer-hook)
-@@ -5413,6 +5438,7 @@
+@@ -5480,6 +5505,7 @@ stored images need no explicit deletion - they vanish with the terminal."
    "Remove redisplay hooks."
    (remove-hook 'window-scroll-functions #'kitty-graphics--on-window-scroll)
    (remove-hook 'window-size-change-functions #'kitty-graphics--on-window-change)

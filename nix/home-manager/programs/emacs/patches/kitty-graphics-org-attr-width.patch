@@ -7,11 +7,10 @@ and a fraction up to 2 are that part of the window width, and pixels are those o
 whose 16px text is the size of the terminal font, 9.6 to a cell.
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -5777,12 +5777,64 @@
-             (kitty-graphics--log "video-thumbnail: status=%s file=%s out=%s"
+@@ -5835,11 +5835,63 @@ user knows why their videos have no thumbnails."
                              status file out)
              (when (and (eql status 0) (file-exists-p out)) out))))))))
-+
+ 
 +(defun kitty-graphics--org-attr-columns (pos)
 +  "Return the columns that the :width of the image link at POS asks for, or nil.
 +As org reads it when `org-image-actual-width' is nil or a list: from #+ATTR_ORG, else from
@@ -45,7 +44,7 @@ whose 16px text is the size of the terminal font, 9.6 to a cell.
 +          (let ((part (string-to-number width)))
 +            (and (<= part 2) (round (* window-columns part)))))
 +         (t (max 1 (round (string-to-number width) 9.6))))))))
- 
++
  (defun kitty-graphics--org-display-image (file start end)
    "Display org inline image FILE honoring `kitty-graphics-org-image-scale'.
  Mirrors `kitty-graphics--shr-display-image': `fit' scales into a

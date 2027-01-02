@@ -3,7 +3,7 @@ kitty-graphics: play a video when it is visited
 Visiting one showed its bytes, unless from dired.
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -95,6 +95,7 @@
+@@ -94,6 +94,7 @@
  (declare-function org-current-level "org" ())
  (declare-function org-in-regexp "org-macs" (regexp &optional nlines visually))
  (defvar org-link-any-re)
@@ -11,11 +11,10 @@ Visiting one showed its bytes, unless from dired.
  (declare-function org-get-todo-state "org" ())
  (declare-function org-get-tags "org" (&optional pos local))
  (declare-function org-get-todo-face "org" (kwd))
-@@ -8742,7 +8743,101 @@
-   (message "SPC pause/resume  q stop+back  ? help"))
+@@ -8816,6 +8817,100 @@ works from M-x regardless of which buffer the user is in."
  
  (define-obsolete-function-alias 'kitty-gfx-video-help 'kitty-graphics-video-help "1.3.0")
-+
+ 
 +;; Visiting a video plays it. Its buffer has no `buffer-file-name', as saving it would replace
 +;; the video
 +
@@ -41,7 +40,7 @@ Visiting one showed its bytes, unless from dired.
 +    (define-key map (kbd "p") #'kitty-graphics-video-play-or-pause)
 +    (define-key map (kbd "q") #'kill-current-buffer)
 +    map))
- 
++
 +(define-derived-mode kitty-graphics-video-mode special-mode "Video"
 +  "Major mode of a buffer that plays a video."
 +  (when (fboundp 'evil-local-set-key)
@@ -113,7 +112,7 @@ Visiting one showed its bytes, unless from dired.
  (defun kitty-graphics--mpv-set-paused-mark (paused)
    "Set the visible pause indicator on the mpv overlay.
  PAUSED non-nil shows \" \\u23F8\" as a `before-string'; nil clears.
-@@ -9387,6 +9482,7 @@
+@@ -9460,6 +9555,7 @@ translated to casty IPC commands."
    (with-eval-after-load 'image-mode
      (advice-add 'image-mode :around
                  #'kitty-graphics--image-mode-advice))
@@ -121,7 +120,7 @@ Visiting one showed its bytes, unless from dired.
    (with-eval-after-load 'shr
      (advice-add 'shr-put-image :around
                  #'kitty-graphics--shr-put-image-advice))
-@@ -9478,6 +9574,7 @@
+@@ -9551,6 +9647,7 @@ translated to casty IPC commands."
    (advice-remove 'image-bob #'kitty-graphics--doc-view-image-bob-advice)
    (advice-remove 'image-eob #'kitty-graphics--doc-view-image-eob-advice)
    (advice-remove 'image-mode #'kitty-graphics--image-mode-advice)

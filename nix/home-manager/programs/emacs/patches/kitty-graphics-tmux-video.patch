@@ -5,7 +5,7 @@ each frame the data of an image that Emacs draws as placeholder cells instead. P
 at point over its still, rather than over lines inserted into the file.
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -93,6 +93,8 @@
+@@ -92,6 +92,8 @@
  (declare-function org-get-heading "org" (&optional no-tags no-todo no-priority no-comment))
  (declare-function org-link-display-format "ol" (s))
  (declare-function org-current-level "org" ())
@@ -14,7 +14,7 @@ at point over its still, rather than over lines inserted into the file.
  (declare-function org-get-todo-state "org" ())
  (declare-function org-get-tags "org" (&optional pos local))
  (declare-function org-get-todo-face "org" (kwd))
-@@ -1773,6 +1775,7 @@
+@@ -1772,6 +1774,7 @@ returns nil while FILE's async PNG conversion is still in flight."
      nil)
     ((not (and (eq kitty-graphics--active-backend 'kitty) file image-id)) t)
     ((kitty-graphics--transmitted-p image-id) t)
@@ -22,7 +22,7 @@ at point over its still, rather than over lines inserted into the file.
     (t
      (kitty-graphics--transmit-enqueue
       (or kitty-graphics--target-terminal (frame-terminal))
-@@ -5093,6 +5096,9 @@
+@@ -5140,6 +5143,9 @@ the next placement lands at a different position or size
           (placement-id-backend (memq kitty-graphics--active-backend '(kitty)))
           (must-delete (or (not keep-placement)
                            (not placement-id-backend))))
@@ -32,7 +32,7 @@ at point over its still, rather than over lines inserted into the file.
      (when (and keep-placement placement-id-backend)
        ;; Kitty: drop the per-window placement records so the next
        ;; placement starts fresh with the reused PID.  Sixel needs the
-@@ -7831,13 +7837,14 @@
+@@ -7887,13 +7893,14 @@ nil means the active backend has no usable mpv video output."
  (defun kitty-graphics--mpv-available-p ()
    "Return non-nil if mpv video playback is available.
  Available on the Kitty backend, and on the Sixel backend when mpv was
@@ -51,7 +51,7 @@ at point over its still, rather than over lines inserted into the file.
         (executable-find "mpv")
         (kitty-graphics--mpv-backend-vo)
         t))
-@@ -7852,8 +7859,9 @@
+@@ -7908,8 +7915,9 @@ Returns nil when mpv playback is available."
      "kitty-graphics-mode is disabled")
     ((display-graphic-p)
      "running in GUI Emacs (inline mpv is a terminal feature)")
@@ -63,7 +63,7 @@ at point over its still, rather than over lines inserted into the file.
     ((not (memq (kitty-graphics--mpv-backend) '(kitty sixel)))
      "no Kitty or Sixel backend active")
     ((not (executable-find "mpv"))
-@@ -8033,7 +8041,7 @@
+@@ -8100,7 +8108,7 @@ the video to the top of the screen."
               (list "set_property" "pause" :false)))
            (let ((pos (kitty-graphics--mpv-overlay-position win))
                  (ov kitty-graphics--mpv-overlay))
@@ -72,11 +72,10 @@ at point over its still, rather than over lines inserted into the file.
                (let* ((row (car pos))
                       (col (cdr pos))
                       (record (kitty-graphics--image-placement ov win))
-@@ -8069,7 +8077,169 @@
-       (with-current-buffer b
+@@ -8137,6 +8145,168 @@ PROC is the mpv process, EVENT describes the state change."
          (when (eq kitty-graphics--mpv-process proc)
            (kitty-graphics--mpv-cleanup))))))
-+
+ 
 +;; Where Emacs draws images as placeholder cells, a video is an image whose data each frame
 +;; replaces. mpv only says where a frame is in shared memory, as it would to a terminal
 +
@@ -127,7 +126,7 @@ at point over its still, rather than over lines inserted into the file.
 +    (overlay-put ov 'kitty-graphics-still (cons (overlay-get ov 'kitty-graphics-id)
 +                                                (overlay-get ov 'kitty-graphics-badge)))
 +    ov))
- 
++
 +(defun kitty-graphics--video-geometry (ov file)
 +  "Return the geometry of FILE on OV, as `kitty-graphics--mpv-compute-geometry' does.
 +The frames keep the proportions of FILE and are no larger than its still: the terminal scales
@@ -242,7 +241,7 @@ at point over its still, rather than over lines inserted into the file.
  (defun kitty-graphics--mpv-cleanup ()
    "Clean up mpv state in the current buffer."
    (when kitty-graphics--mpv-ipc-timer
-@@ -8097,6 +8267,16 @@
+@@ -8165,6 +8335,16 @@ PROC is the mpv process, EVENT describes the state change."
             (kitty-graphics--blank-rect-string
              kitty-graphics--mpv-last-row kitty-graphics--mpv-last-col cols rows)
             kitty-graphics--mpv-terminal)))))
@@ -259,16 +258,16 @@ at point over its still, rather than over lines inserted into the file.
    (when kitty-graphics--mpv-overlay
      ;; Drop the per-window placement records before deleting the
      ;; overlay, mirroring image-overlay cleanup.
-@@ -8128,7 +8308,7 @@
-   (ignore-errors (send-string-to-terminal "\e[?25h" kitty-graphics--mpv-terminal))
-   (setq kitty-graphics--mpv-terminal nil)
-   (force-mode-line-update t)
--  (when (fboundp 'redraw-display) (redraw-display)))
-+  (when (fboundp 'redraw-display) (redraw-display))))
+@@ -8201,7 +8381,7 @@ PROC is the mpv process, EVENT describes the state change."
+     (force-mode-line-update t)
+     (when (fboundp 'redraw-display) (redraw-display))
+     (when (and kitty-vo term (terminal-live-p term))
+-      (kitty-graphics--schedule-refresh))))
++      (kitty-graphics--schedule-refresh)))))
  
  (defun kitty-graphics--mpv-vo-args (vo col row width-px height-px video-cols video-rows)
    "Return the mpv argument list selecting and configuring video output VO.
-@@ -8171,22 +8351,35 @@
+@@ -8244,22 +8424,35 @@ reqcolors requires to take effect)."
                (format "--vo-sixel-reqcolors=%d" kitty-graphics-sixel-colors)))))))
  
  ;;;###autoload
@@ -310,7 +309,7 @@ at point over its still, rather than over lines inserted into the file.
           (col (nth 0 geom))
           (row (nth 1 geom))
           (width-px (nth 2 geom))
-@@ -8195,6 +8388,8 @@
+@@ -8268,6 +8461,8 @@ Sixel backend (mpv built with libsixel)."
           (video-rows (nth 5 geom))
           (socket (make-temp-name (expand-file-name "kitty-graphics-mpv-" temporary-file-directory)))
           (socket-path (concat socket ".sock")))
@@ -319,7 +318,7 @@ at point over its still, rather than over lines inserted into the file.
      ;; Create overlay to reserve space
      (let* ((start (point))
             (inhibit-read-only t))
-@@ -8226,7 +8421,7 @@
+@@ -8299,7 +8494,7 @@ Sixel backend (mpv built with libsixel)."
          (kitty-graphics--record-image-placement
           kitty-graphics--mpv-overlay win row col 0 0 0)
          (setq kitty-graphics--mpv-last-row row
@@ -328,7 +327,7 @@ at point over its still, rather than over lines inserted into the file.
      ;; Store socket path
      (setq kitty-graphics--mpv-ipc-socket socket-path)
      ;; Spawn mpv on a pty so its VO escape stream can be captured.
-@@ -8266,12 +8461,21 @@
+@@ -8339,12 +8534,21 @@ Sixel backend (mpv built with libsixel)."
                           "--hwdec=auto-safe")
                     (kitty-graphics--mpv-vo-args vo col row width-px height-px
                                             video-cols video-rows)
@@ -351,7 +350,7 @@ at point over its still, rather than over lines inserted into the file.
        (setq kitty-graphics--mpv-process proc)
        (setq kitty-graphics--mpv-vo vo)
        ;; Bind playback to the launching terminal: the filter forwards mpv's
-@@ -8280,7 +8484,7 @@
+@@ -8353,7 +8557,7 @@ Sixel backend (mpv built with libsixel)."
        (process-put proc 'kitty-graphics-terminal kitty-graphics--mpv-terminal)
        (kitty-graphics--log "mpv: started pid=%s file=%s" (process-id proc) file)
        ;; Connect IPC after mpv creates the socket
@@ -360,7 +359,7 @@ at point over its still, rather than over lines inserted into the file.
  
  (define-obsolete-function-alias 'kitty-gfx-play-video 'kitty-graphics-play-video "1.3.0")
  
-@@ -8346,12 +8550,19 @@
+@@ -8419,12 +8623,19 @@ works from M-x regardless of which buffer the user is in."
  
  (defun kitty-graphics--mpv-set-paused-mark (paused)
    "Set the visible pause indicator on the mpv overlay.

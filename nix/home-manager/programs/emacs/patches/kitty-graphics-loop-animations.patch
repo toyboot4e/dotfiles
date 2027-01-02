@@ -4,7 +4,7 @@ GIF, WebP and PNG animations showed as stills. Have each frame replace the data 
 those of a video do, while a window shows it.
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -4175,9 +4175,16 @@
+@@ -4179,9 +4179,16 @@ the next placement."
    "Send the images again to each terminal in tmux that gains focus.
  It may have lost them meanwhile, or be another one that attached to the session."
    (dolist (frame (frame-list))
@@ -21,7 +21,7 @@ those of a video do, while a window shows it.
        (kitty-graphics--forget-terminal-transmits (frame-terminal frame))
        (kitty-graphics--invalidate-window-signatures)
        (kitty-graphics--schedule-refresh))))
-@@ -4961,7 +4968,10 @@
+@@ -5007,7 +5014,10 @@ delete step, avoiding visual glitches in some terminals."
          (pid (or reuse-pid (kitty-graphics--alloc-placement-id))))
      (overlay-put ov 'kitty-graphics-inline kitty-graphics--inline)
      (unless kitty-graphics--inline
@@ -33,7 +33,7 @@ those of a video do, while a window shows it.
      ;; Always reserve screen space with blank cells.  For placeholder
      ;; mode the actual U+10EEEE + diacritic cells get painted on top
      ;; by `kitty-graphics--emit-placeholder-cells' during refresh (Emacs's
-@@ -8119,9 +8129,12 @@
+@@ -8186,9 +8196,12 @@ Without BEG, show it over lines inserted at point."
                                        (= (overlay-end ov) end)))
                                 (overlays-in beg end)))))
      (unless ov
@@ -49,7 +49,7 @@ those of a video do, while a window shows it.
          (if beg
              (setq ov (kitty-graphics--org-display-image still beg end))
            (let* ((px (kitty-graphics--image-pixel-size still))
-@@ -8140,6 +8153,8 @@
+@@ -8207,6 +8220,8 @@ Without BEG, show it over lines inserted at point."
      (overlay-put ov 'kitty-graphics-playing (if beg 'over-text 'inserted))
      (overlay-put ov 'kitty-graphics-still (cons (overlay-get ov 'kitty-graphics-id)
                                                  (overlay-get ov 'kitty-graphics-badge)))
@@ -58,7 +58,7 @@ those of a video do, while a window shows it.
      ov))
  
  (defun kitty-graphics--video-geometry (ov file)
-@@ -8212,8 +8227,173 @@
+@@ -8279,7 +8294,172 @@ Drop the rest, which moves the cursor, sets the mouse mode and deletes all image
            (unless (eql id (overlay-get ov 'kitty-graphics-id))
              (kitty-graphics--video-show
               ov id (and kitty-graphics--mpv-paused
@@ -95,7 +95,7 @@ those of a video do, while a window shows it.
 +                             kitty-graphics--animations))))
 +      (kitty-graphics--animation-schedule anim 0)
 +      (kitty-graphics--animation-frames anim))))
- 
++
 +(defun kitty-graphics--animating-p ()
 +  "Return non-nil when an animation plays, or waits to be in sight."
 +  (catch 'found
@@ -229,11 +229,10 @@ those of a video do, while a window shows it.
 +                          "display-message" "-p" "-t" pane "#{window_active}"))
 +          (set-terminal-parameter (frame-terminal frame) 'kitty-graphics-hidden
 +                                  (equal "0" (string-trim (buffer-string)))))))))
-+
+ 
  (defun kitty-graphics--video-redraw (id)
    "Return non-nil if ID is a video on the target terminal, which lost it.
- The next frame brings it back. A paused mpv has none, so make it draw the current one again."
-@@ -8245,6 +8425,8 @@
+@@ -8312,6 +8492,8 @@ The next frame brings it back. A paused mpv has none, so make it draw the curren
          (delete-region beg end)))
       (t
        (kitty-graphics--video-show ov (car still) (cdr still))
@@ -242,7 +241,7 @@ those of a video do, while a window shows it.
        (kitty-graphics--schedule-refresh t)))
      (when (and (not (eql id (car still))) (terminal-live-p term))
        (kitty-graphics--with-terminal term
-@@ -8570,7 +8752,10 @@
+@@ -8643,7 +8825,10 @@ Placeholder cells would move to the side of it: they get the badge of the still.
        (let* ((ov kitty-graphics--mpv-overlay)
               (still (overlay-get ov 'kitty-graphics-still))
               (id (overlay-get ov 'kitty-graphics-id)))

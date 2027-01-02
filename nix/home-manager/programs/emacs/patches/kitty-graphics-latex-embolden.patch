@@ -6,7 +6,7 @@ pixels at twice its size, before the terminal halves it.
 
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -5998,6 +5998,12 @@
+@@ -6047,6 +6047,12 @@ strokes as heavy as those of the terminal font."
    :type 'string
    :group 'kitty-graphics)
  
@@ -19,7 +19,7 @@ pixels at twice its size, before the terminal halves it.
  (defcustom kitty-graphics-latex-baseline 0.8
    "Where the baseline of the terminal font is in a cell, as a fraction of its height from the top.
  A LaTeX preview within a line puts its baseline there."
-@@ -6017,24 +6023,34 @@
+@@ -6066,24 +6072,34 @@ A LaTeX preview within a line puts its baseline there."
                 (zerop (call-process "kpsewhich" nil nil nil "preview.sty")))))
    kitty-graphics--latex-preview-sty)
  
@@ -66,7 +66,7 @@ pixels at twice its size, before the terminal halves it.
      alist))
  
  (defun kitty-graphics--latex-dims (file inline)
-@@ -6192,7 +6208,8 @@
+@@ -6241,7 +6257,8 @@ The image generation pipeline does not require a GUI."
                          ;; Org names an image after these options, not after the command
                          :kitty-graphics-cell (list (kitty-graphics--cell-pixel-size)
                                                     kitty-graphics--latex-supersample
@@ -76,7 +76,7 @@ pixels at twice its size, before the terminal halves it.
                  (org-format-latex-header (concat org-format-latex-header "\n"
                                                   kitty-graphics-latex-preamble)))
              ;; Suppress clear-image-cache which requires a GUI frame.
-@@ -6206,9 +6223,11 @@
+@@ -6255,9 +6272,11 @@ The image generation pipeline does not require a GUI."
                                       (concat org-format-latex-header
                                               "\n\\usepackage[active,tightpage,textmath]{preview}"))
                                      (org-preview-latex-process-alist

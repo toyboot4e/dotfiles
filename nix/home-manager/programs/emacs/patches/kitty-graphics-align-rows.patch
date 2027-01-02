@@ -4,11 +4,10 @@ Only the first row of an image followed the text before it, such as the spaces t
 image file: the others started at the edge of the window.
 --- a/kitty-graphics.el
 +++ b/kitty-graphics.el
-@@ -4848,16 +4848,27 @@
-     (overlay-put ov 'kitty-graphics-native slices)
+@@ -4895,15 +4895,26 @@ A window can only start at a character, so this lets it start within the image."
      (kitty-graphics--draw-native-cells
       ov image-id rows (min cols (or (kitty-graphics--columns-at beg) cols)))))
-+
+ 
 +(defun kitty-graphics--image-column (ov)
 +  "Return the column that all rows of OV's image start at: that of the text it follows."
 +  (if (overlay-get ov 'kitty-graphics-inline)
@@ -16,7 +15,7 @@ image file: the others started at the edge of the window.
 +    (save-excursion
 +      (goto-char (overlay-start ov))
 +      (current-column))))
- 
++
  (defun kitty-graphics--draw-native-cells (ov image-id rows shown)
    "Put the first SHOWN columns of the ROWS rows of IMAGE-ID in the slices of OV."
    (overlay-put ov 'kitty-graphics-shown-cols shown)
@@ -33,7 +32,7 @@ image file: the others started at the edge of the window.
                                   ;; At the end of the row: a cell after it would have to name
                                   ;; its column
                                   (if (and badge (= row 0) (> free 3))
-@@ -4924,7 +4935,9 @@
+@@ -4970,7 +4981,9 @@ Nil when no window shows the buffer."
          (when (and (overlay-buffer ov) (overlay-get ov 'kitty-graphics-native))
            (let ((shown (min (overlay-get ov 'kitty-graphics-cols)
                              (kitty-graphics--columns-at (overlay-start ov)))))

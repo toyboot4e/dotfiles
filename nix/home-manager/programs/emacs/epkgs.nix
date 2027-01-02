@@ -40,20 +40,17 @@ in
     patches = [
       ./patches/kitty-graphics-draw-cells-in-emacs.patch
       ./patches/kitty-graphics-inline-latex.patch
-      ./patches/kitty-graphics-latex-resolution.patch
       ./patches/kitty-graphics-latex-preview-like-org.patch
       ./patches/kitty-graphics-latex-baseline.patch
       ./patches/kitty-graphics-keep-window-start-on-resize.patch
       ./patches/kitty-graphics-latex-terminal-options.patch
       ./patches/kitty-graphics-latex-async.patch
-      ./patches/kitty-graphics-png-size.patch
       ./patches/kitty-graphics-latex-embolden.patch
       ./patches/kitty-graphics-place-on-resend.patch
       ./patches/kitty-graphics-keep-window-start-across-zoom.patch
       ./patches/kitty-graphics-scroll-over-images.patch
       ./patches/kitty-graphics-org-attr-width.patch
       ./patches/kitty-graphics-id-per-size.patch
-      ./patches/kitty-graphics-probe-keep-line.patch
       ./patches/kitty-graphics-crop-at-window-edge.patch
       ./patches/kitty-graphics-org-video.patch
       ./patches/kitty-graphics-tmux-video.patch
