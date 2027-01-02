@@ -8,27 +8,27 @@
 {
   emacs-evil-block-ghost = {
     pname = "emacs-evil-block-ghost";
-    version = "5d91695ffeaf292e4b2d0b9a8e42ddafa22c63f7";
+    version = "75e73788c0e39c4ed9198bed84c6f541e74e130f";
     src = fetchFromGitHub {
       owner = "toyboot4e";
       repo = "evil-block-ghost.el";
-      rev = "5d91695ffeaf292e4b2d0b9a8e42ddafa22c63f7";
+      rev = "75e73788c0e39c4ed9198bed84c6f541e74e130f";
       fetchSubmodules = false;
-      sha256 = "sha256-Jf0FDKr9HVRLtYrcLCjRfC0aAd+mDEDgTszGkEcTwb0=";
+      sha256 = "sha256-tiBpUO6TvkuHcyYQO7WCareVX6KShC8SvM1xCD6X4LE=";
     };
-    date = "2026-12-20";
+    date = "2026-12-21";
   };
   emacs-forge-guard = {
     pname = "emacs-forge-guard";
-    version = "1e1cf164c8bd23d0b4dcb519ee6997f61875f481";
+    version = "d9bfe33b9f1132a3dbe092e29616d598e9f0c118";
     src = fetchFromGitHub {
       owner = "toyboot4e";
       repo = "forge-guard.el";
-      rev = "1e1cf164c8bd23d0b4dcb519ee6997f61875f481";
+      rev = "d9bfe33b9f1132a3dbe092e29616d598e9f0c118";
       fetchSubmodules = false;
-      sha256 = "sha256-c1ZGOMps1PUOKT8fMKp3Bwp5/RzAi3jtD0SSdFWQ3hI=";
+      sha256 = "sha256-kkdjZCaSEBDQqtir14EIIrG/5zzOUsbmHskoBpXT+YM=";
     };
-    date = "2026-12-20";
+    date = "2026-12-21";
   };
   emacs-kitty-graphics = {
     pname = "emacs-kitty-graphics";
@@ -44,15 +44,15 @@
   };
   emacs-koka = {
     pname = "emacs-koka";
-    version = "6ae33558b7e2d92d7f2799b02a5c0f6daa84f616";
+    version = "a9a8d4bb9a29b063d3c8276c56ea377957d82e9f";
     src = fetchFromGitHub {
       owner = "koka-lang";
       repo = "koka";
-      rev = "6ae33558b7e2d92d7f2799b02a5c0f6daa84f616";
+      rev = "a9a8d4bb9a29b063d3c8276c56ea377957d82e9f";
       fetchSubmodules = false;
-      sha256 = "sha256-o5mvlbBse7uKxbGrinLehjfV2lZnbCONWJRKkqUX7wI=";
+      sha256 = "sha256-D/0l5Vo7cLb9w8yfJ1I+eC0xTRGBwK8cmhdwJTdWJ74=";
     };
-    date = "2026-12-09";
+    date = "2026-12-31";
   };
   emacs-lsp-biome = {
     pname = "emacs-lsp-biome";
@@ -68,15 +68,15 @@
   };
   emacs-magit-hook-output = {
     pname = "emacs-magit-hook-output";
-    version = "41a070e3783cd300cc0a1e978e2eddee0c32171e";
+    version = "8b1763c6e56967c8fb9cfeba92024273141b842e";
     src = fetchFromGitHub {
       owner = "toyboot4e";
       repo = "magit-hook-output.el";
-      rev = "41a070e3783cd300cc0a1e978e2eddee0c32171e";
+      rev = "8b1763c6e56967c8fb9cfeba92024273141b842e";
       fetchSubmodules = false;
-      sha256 = "sha256-MzojUfj6peTk1h34jb/DxIl3s9gnb+JcK4WlkqNYFAQ=";
+      sha256 = "sha256-pbj9ZzIAO4TQO+yYCygZ/+T7SdKbDSEhWdu57fJypkM=";
     };
-    date = "2026-12-20";
+    date = "2026-12-21";
   };
   emacs-magit-log-ci = {
     pname = "emacs-magit-log-ci";
@@ -92,39 +92,39 @@
   };
   emacs-magit-log-lanes = {
     pname = "emacs-magit-log-lanes";
-    version = "b8a172c9005dbdd6c76fcd30e3ca06eccea5372c";
+    version = "0929e4cae19b4edaad039e4d886e1391f0fe78c7";
     src = fetchFromGitHub {
       owner = "toyboot4e";
       repo = "magit-log-lanes.el";
-      rev = "b8a172c9005dbdd6c76fcd30e3ca06eccea5372c";
+      rev = "0929e4cae19b4edaad039e4d886e1391f0fe78c7";
       fetchSubmodules = false;
-      sha256 = "sha256-Qlf1KchX6l5ziONheHrHb846KKbFZ8Bh9pgT1XzLdsU=";
+      sha256 = "sha256-eA6D0VwdIV3kppDozJzcDzHIOmko4ObCFgqb9mn8nns=";
     };
-    date = "2026-12-20";
+    date = "2026-12-21";
   };
   emacs-markdown-appear = {
     pname = "emacs-markdown-appear";
-    version = "2c58c8402d388e82b5003a1907c5834e2f709773";
+    version = "3347b609bfa1e20bd3a276781dd7977e9abb622e";
     src = fetchFromGitHub {
       owner = "toyboot4e";
       repo = "markdown-appear.el";
-      rev = "2c58c8402d388e82b5003a1907c5834e2f709773";
+      rev = "3347b609bfa1e20bd3a276781dd7977e9abb622e";
       fetchSubmodules = false;
-      sha256 = "sha256-hJVFaO0VoXhFZEUsUMWg4IxpFrnY/JXYCAEKoSo2Af4=";
+      sha256 = "sha256-MLYqQ5h00Rcad8crarklkG+FR5VPJRDNWqYcGdx0epA=";
     };
-    date = "2026-12-20";
+    date = "2026-12-21";
   };
   emacs-mermaid-inline = {
     pname = "emacs-mermaid-inline";
-    version = "ae0d29d474788fc9508d67d14971c8e04ed57961";
+    version = "2cc0a96b363a9c4b5f93a2e4f9c1bfcc5ba7bad0";
     src = fetchFromGitHub {
       owner = "toyboot4e";
       repo = "mermaid-inline.el";
-      rev = "ae0d29d474788fc9508d67d14971c8e04ed57961";
+      rev = "2cc0a96b363a9c4b5f93a2e4f9c1bfcc5ba7bad0";
       fetchSubmodules = false;
-      sha256 = "sha256-vPVSHePvHEHTmvfBhLoI7AmdZVfwvmUyPn+lz4oDK/o=";
+      sha256 = "sha256-CvVITvakwvKawsny3JWWa6blvmlYrotBO7kFRuWfX/w=";
     };
-    date = "2026-12-20";
+    date = "2026-12-21";
   };
   emacs-org-include-inline = {
     pname = "emacs-org-include-inline";
@@ -140,15 +140,15 @@
   };
   emacs-quint = {
     pname = "emacs-quint";
-    version = "18a709556058137f54f94033e0580757aa9138a8";
+    version = "2cc1e378af2d6099e952de647182488c54e7d4be";
     src = fetchFromGitHub {
       owner = "informalsystems";
       repo = "quint";
-      rev = "18a709556058137f54f94033e0580757aa9138a8";
+      rev = "2cc1e378af2d6099e952de647182488c54e7d4be";
       fetchSubmodules = false;
-      sha256 = "sha256-04cKz9q86de6jf8pyUdyaJVk4DxO0eZuYYpZRcB7DSY=";
+      sha256 = "sha256-dHuSPfSQRzFdTXPsBwQMyeC/NJ8T5vW3HA39onWEvWI=";
     };
-    date = "2026-12-05";
+    date = "2026-12-23";
   };
   emacs-smyx = {
     pname = "emacs-smyx";

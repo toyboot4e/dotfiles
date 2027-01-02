@@ -1,7 +1,7 @@
 {
     "emacs-evil-block-ghost": {
         "cargoLock": null,
-        "date": "2026-12-20",
+        "date": "2026-12-21",
         "extract": null,
         "name": "emacs-evil-block-ghost",
         "passthru": null,
@@ -13,16 +13,16 @@
             "name": null,
             "owner": "toyboot4e",
             "repo": "evil-block-ghost.el",
-            "rev": "5d91695ffeaf292e4b2d0b9a8e42ddafa22c63f7",
-            "sha256": "sha256-Jf0FDKr9HVRLtYrcLCjRfC0aAd+mDEDgTszGkEcTwb0=",
+            "rev": "75e73788c0e39c4ed9198bed84c6f541e74e130f",
+            "sha256": "sha256-tiBpUO6TvkuHcyYQO7WCareVX6KShC8SvM1xCD6X4LE=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "5d91695ffeaf292e4b2d0b9a8e42ddafa22c63f7"
+        "version": "75e73788c0e39c4ed9198bed84c6f541e74e130f"
     },
     "emacs-forge-guard": {
         "cargoLock": null,
-        "date": "2026-12-20",
+        "date": "2026-12-21",
         "extract": null,
         "name": "emacs-forge-guard",
         "passthru": null,
@@ -34,12 +34,12 @@
             "name": null,
             "owner": "toyboot4e",
             "repo": "forge-guard.el",
-            "rev": "1e1cf164c8bd23d0b4dcb519ee6997f61875f481",
-            "sha256": "sha256-c1ZGOMps1PUOKT8fMKp3Bwp5/RzAi3jtD0SSdFWQ3hI=",
+            "rev": "d9bfe33b9f1132a3dbe092e29616d598e9f0c118",
+            "sha256": "sha256-kkdjZCaSEBDQqtir14EIIrG/5zzOUsbmHskoBpXT+YM=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "1e1cf164c8bd23d0b4dcb519ee6997f61875f481"
+        "version": "d9bfe33b9f1132a3dbe092e29616d598e9f0c118"
     },
     "emacs-kitty-graphics": {
         "cargoLock": null,
@@ -64,7 +64,7 @@
     },
     "emacs-koka": {
         "cargoLock": null,
-        "date": "2026-12-09",
+        "date": "2026-12-31",
         "extract": null,
         "name": "emacs-koka",
         "passthru": null,
@@ -76,12 +76,12 @@
             "name": null,
             "owner": "koka-lang",
             "repo": "koka",
-            "rev": "6ae33558b7e2d92d7f2799b02a5c0f6daa84f616",
-            "sha256": "sha256-o5mvlbBse7uKxbGrinLehjfV2lZnbCONWJRKkqUX7wI=",
+            "rev": "a9a8d4bb9a29b063d3c8276c56ea377957d82e9f",
+            "sha256": "sha256-D/0l5Vo7cLb9w8yfJ1I+eC0xTRGBwK8cmhdwJTdWJ74=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "6ae33558b7e2d92d7f2799b02a5c0f6daa84f616"
+        "version": "a9a8d4bb9a29b063d3c8276c56ea377957d82e9f"
     },
     "emacs-lsp-biome": {
         "cargoLock": null,
@@ -106,7 +106,7 @@
     },
     "emacs-magit-hook-output": {
         "cargoLock": null,
-        "date": "2026-12-20",
+        "date": "2026-12-21",
         "extract": null,
         "name": "emacs-magit-hook-output",
         "passthru": null,
@@ -118,12 +118,12 @@
             "name": null,
             "owner": "toyboot4e",
             "repo": "magit-hook-output.el",
-            "rev": "41a070e3783cd300cc0a1e978e2eddee0c32171e",
-            "sha256": "sha256-MzojUfj6peTk1h34jb/DxIl3s9gnb+JcK4WlkqNYFAQ=",
+            "rev": "8b1763c6e56967c8fb9cfeba92024273141b842e",
+            "sha256": "sha256-pbj9ZzIAO4TQO+yYCygZ/+T7SdKbDSEhWdu57fJypkM=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "41a070e3783cd300cc0a1e978e2eddee0c32171e"
+        "version": "8b1763c6e56967c8fb9cfeba92024273141b842e"
     },
     "emacs-magit-log-ci": {
         "cargoLock": null,
@@ -148,7 +148,7 @@
     },
     "emacs-magit-log-lanes": {
         "cargoLock": null,
-        "date": "2026-12-20",
+        "date": "2026-12-21",
         "extract": null,
         "name": "emacs-magit-log-lanes",
         "passthru": null,
@@ -160,16 +160,16 @@
             "name": null,
             "owner": "toyboot4e",
             "repo": "magit-log-lanes.el",
-            "rev": "b8a172c9005dbdd6c76fcd30e3ca06eccea5372c",
-            "sha256": "sha256-Qlf1KchX6l5ziONheHrHb846KKbFZ8Bh9pgT1XzLdsU=",
+            "rev": "0929e4cae19b4edaad039e4d886e1391f0fe78c7",
+            "sha256": "sha256-eA6D0VwdIV3kppDozJzcDzHIOmko4ObCFgqb9mn8nns=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "b8a172c9005dbdd6c76fcd30e3ca06eccea5372c"
+        "version": "0929e4cae19b4edaad039e4d886e1391f0fe78c7"
     },
     "emacs-markdown-appear": {
         "cargoLock": null,
-        "date": "2026-12-20",
+        "date": "2026-12-21",
         "extract": null,
         "name": "emacs-markdown-appear",
         "passthru": null,
@@ -181,16 +181,16 @@
             "name": null,
             "owner": "toyboot4e",
             "repo": "markdown-appear.el",
-            "rev": "2c58c8402d388e82b5003a1907c5834e2f709773",
-            "sha256": "sha256-hJVFaO0VoXhFZEUsUMWg4IxpFrnY/JXYCAEKoSo2Af4=",
+            "rev": "3347b609bfa1e20bd3a276781dd7977e9abb622e",
+            "sha256": "sha256-MLYqQ5h00Rcad8crarklkG+FR5VPJRDNWqYcGdx0epA=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "2c58c8402d388e82b5003a1907c5834e2f709773"
+        "version": "3347b609bfa1e20bd3a276781dd7977e9abb622e"
     },
     "emacs-mermaid-inline": {
         "cargoLock": null,
-        "date": "2026-12-20",
+        "date": "2026-12-21",
         "extract": null,
         "name": "emacs-mermaid-inline",
         "passthru": null,
@@ -202,12 +202,12 @@
             "name": null,
             "owner": "toyboot4e",
             "repo": "mermaid-inline.el",
-            "rev": "ae0d29d474788fc9508d67d14971c8e04ed57961",
-            "sha256": "sha256-vPVSHePvHEHTmvfBhLoI7AmdZVfwvmUyPn+lz4oDK/o=",
+            "rev": "2cc0a96b363a9c4b5f93a2e4f9c1bfcc5ba7bad0",
+            "sha256": "sha256-CvVITvakwvKawsny3JWWa6blvmlYrotBO7kFRuWfX/w=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "ae0d29d474788fc9508d67d14971c8e04ed57961"
+        "version": "2cc0a96b363a9c4b5f93a2e4f9c1bfcc5ba7bad0"
     },
     "emacs-org-include-inline": {
         "cargoLock": null,
@@ -232,7 +232,7 @@
     },
     "emacs-quint": {
         "cargoLock": null,
-        "date": "2026-12-05",
+        "date": "2026-12-23",
         "extract": null,
         "name": "emacs-quint",
         "passthru": null,
@@ -244,12 +244,12 @@
             "name": null,
             "owner": "informalsystems",
             "repo": "quint",
-            "rev": "18a709556058137f54f94033e0580757aa9138a8",
-            "sha256": "sha256-04cKz9q86de6jf8pyUdyaJVk4DxO0eZuYYpZRcB7DSY=",
+            "rev": "2cc1e378af2d6099e952de647182488c54e7d4be",
+            "sha256": "sha256-dHuSPfSQRzFdTXPsBwQMyeC/NJ8T5vW3HA39onWEvWI=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "18a709556058137f54f94033e0580757aa9138a8"
+        "version": "2cc1e378af2d6099e952de647182488c54e7d4be"
     },
     "emacs-smyx": {
         "cargoLock": null,

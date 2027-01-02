@@ -35,8 +35,8 @@ type Idea = { idea: string; why: string; checks: Check[] };
 const list = (xs: string[]) => `(${xs.join(" ")})`;
 const strings = (xs: string[]) => list(xs.map((x) => JSON.stringify(x)));
 
-// Packages that replace their builtin copy on purpose
-const overrides: string[] = [];
+// Packages that replace their builtin copy on purpose: magit requires transient 0.14, and Emacs 31.1 has 0.13
+const overrides = ["transient"];
 // Package modes kept over the builtin tree-sitter mode that would replace them
 const keptModes = ["rust-mode", "php-mode"];
 
@@ -94,7 +94,7 @@ const ideas: Idea[] = [
     idea: "Prefer builtin packages",
     why: "a package copy of a builtin library costs load-path lookups and can hide what Emacs ships",
     checks: [
-      { in: "noarg", name: "builtin library folders come first", at: "settled", form: "(toy-moments-load-path-front)", is: strings(overrides) === "()" ? "nil" : strings(overrides) },
+      { in: "noarg", name: "builtin library folders come first", at: "settled", form: "(toy-moments-load-path-front)", is: strings(overrides) },
       { in: "noarg", name: "no package shadows a builtin library", at: "settled", form: `(seq-difference (toy-moments-builtin-shadows) '${strings(overrides)})`, is: "nil" },
       { in: "noarg", name: "no package mode stands in for a builtin tree-sitter mode", at: "settled", form: `(seq-difference (toy-moments-ts-replaced-modes) '${list(keptModes)})`, is: "nil" },
       { in: "shell", name: "shell scripts open in the builtin tree-sitter mode", at: "settled", form: "major-mode", is: "bash-ts-mode" },

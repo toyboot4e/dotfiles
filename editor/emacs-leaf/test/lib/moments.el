@@ -35,13 +35,14 @@
        t))
 
 (defun toy-moments-load-path-front ()
-  "The package folders on `load-path' ahead of the first builtin one."
+  "The packages whose folders are on `load-path' ahead of the first builtin one."
   (let (front)
     (catch 'done
       (dolist (dir load-path)
         (if (toy-moments--builtin-p dir)
             (throw 'done nil)
-          (push (file-name-nondirectory (directory-file-name dir)) front))))
+          (push (replace-regexp-in-string "-[0-9.]+\\'" "" (file-name-nondirectory (directory-file-name dir)))
+                front))))
     (nreverse front)))
 
 (defun toy-moments-builtin-shadows ()
