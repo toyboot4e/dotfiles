@@ -100,3 +100,4 @@ Opus: opis, oh puss
 # Projects
 AtCoder: at coder, at-coder
 Plover: pluver, plovver
+QWERTY: quirty, kwerty, cwerty, quarty, q w e r t y
